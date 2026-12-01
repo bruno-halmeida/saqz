@@ -73,12 +73,14 @@ para `app.saqz`; não substitui a verificação do domínio.
 
 ## Sem o app instalado
 
-No celular a página redireciona sozinha, sem clique; os botões ficam de reserva.
+No celular a página redireciona sozinha, sem clique; os botões ficam de reserva. A exceção é o
+link de presença (`/attendance/<código>`), que no celular responde na própria página (seção
+"Vou na web", abaixo) e só cai no caminho da loja se o Firebase ou o script não carregarem.
 
 - **Android:** tenta abrir o app pelo `intent://` com o mesmo link. Sem o app, o Chrome
   segue para o Google Play; se o navegador recusar o intent sem toque, a página vai
   para a loja depois de 1,5 s.
-- **iPhone:** vai direto para a App Store, também no link de presença. Nenhum link tenta
+- **iPhone:** vai direto para a App Store (o link de presença fica na web). Nenhum link tenta
   o esquema `saqz://` sozinho: com o app, o link universal já abriu direto; quem chega à
   página costuma não ter o app, e o Safari responderia com o alerta de endereço inválido.
   O esquema fica no botão "Já instalei, abrir o app".
@@ -99,3 +101,79 @@ No celular a página redireciona sozinha, sem clique; os botões ficam de reserv
 - **App Store**: `appStore` em `index.html` já aponta para
   `https://apps.apple.com/br/app/id6812743525`. O iPhone sem o app vai à App Store; com o app,
   o link universal abre o app. No computador, a página mostra o QR e as duas lojas.
+
+## Vou na web (onboarding web, fatia 5)
+
+Os botões da lista no grupo do WhatsApp ("😍 Vou, me confirma!" e "😢 Não conseguirei ir!") abrem
+`https://links.saqz.app/attendance/<código>` (com `?saqz_intent=decline` no "não vou"). No celular, em vez
+de mandar à loja, o `index.html` carrega `assets/presenca.css`, o Firebase (compat 10.14.1, o mesmo do
+`/comecar/`), `assets/links-config.js` e `assets/presenca.js`, e a pessoa termina ali, sem o app. Quadros do
+canvas: Nova-atleta-convite, Nova-atleta-telefone e Nova-atleta-confirmado.
+
+1. **Convite:** a prévia (`POST /api/invites/preview`, sem token) mostra grupo, quem mandou a lista, data e
+   local do próximo jogo e "Você tocou em Vou/Não vou". Entra com o Google (janela; se a janela for bloqueada,
+   o redirecionamento) ou com e-mail e senha (criar conta pede nome e senha de 8+; conta nova recebe o
+   "Confirme seu e-mail"). No navegador do Instagram, Facebook, TikTok e nas WebViews do Android o e-mail vira
+   o botão principal, porque o Google recusa o login ali.
+2. **WhatsApp:** `PUT /api/session`; se a conta não tem telefone, a tela pede (só DDD + número, sem o +55) e
+   salva com `PATCH /api/session/profile`, que dispara o link de confirmação pelo WhatsApp (não bloqueia nada).
+3. **Grupo e resposta, sem tocar de novo:** `POST /api/attendance-links/resolve`; quem não é do grupo entra pelo
+   próprio código (`POST /api/invites/redeem`, o código do lembrete vale como convite) e resolve de novo; a
+   resposta do link vai em `PUT /api/groups/{g}/games/{j}/attendance`. A tela final lê o jogo e a lista
+   (`GET .../games/{j}` e `.../attendance/roster`) e oferece "Não vou mais" / "Mudei de ideia, vou".
+   Quem já tem conta e telefone pula direto para este passo.
+
+- **Grupo com aprovação:** o resgate vira pedido; a página mostra "Pedido enviado" com o jogo (local escondido)
+  e "Já fui aprovado", que confere de novo e grava a resposta quando a pessoa já é membro. Nada é gravado antes.
+- **Jogo começado, cancelado ou fora da lista, link morto, lista pausada (plano do organizador) ou fechada:**
+  aviso com o motivo, sem erro genérico. Espera com vaga sobrando (prioridade de mensalista) não diz "lotou".
+- **Posição e cadastro de atleta ficam para depois:** o fluxo não pergunta; em jogo com posições o backend
+  escolhe a posição pelo perfil ou pela que tem mais vaga (como nos apps 1.0.6 a 1.0.9).
+- **Ida e volta do Google:** o código e o Vou/Não vou ficam em `localStorage` (`saqz_presenca`) até a resposta
+  ser gravada; se a volta cair em `https://links.saqz.app/` sem o código (até 30 min), o celular retoma o link.
+- **Recarregar não grava de novo:** depois da resposta a URL ganha `#respondido` (no pedido de entrada, `#pedido`),
+  e a página só mostra o estado: um "Não vou mais" não vira confirmação no F5, e o pedido não é refeito. Um toque
+  novo no WhatsApp abre o link sem a marca e responde.
+- **Computador:** segue com o QR e as lojas (versão para computador fora do escopo).
+- **App instalado:** o link universal / App Link continua abrindo o app direto; a página oferece "Já tem o app?
+  Abrir no app" (`intent://` no Android, `saqz:///` no iPhone).
+
+`assets/links-config.js` é a config de produção: projeto Firebase `saquz-app`, API `https://api.saqz.app` e
+`authDomain: "saqz.app"`, o mesmo do `/comecar/`. O `/__/auth/` de `saqz.app` já chega ao Firebase pelo
+`nginx-landing.conf`, e `links.saqz.app` é o mesmo site que `saqz.app`, então a janela do Google devolve a
+sessão também no Safari do iPhone (que bloqueia o armazenamento de outro site). Não há proxy `/__/` aqui de
+propósito: o App Link do Android declara todo o host `links.saqz.app` e poderia capturar a volta do OAuth.
+
+### Configuração fora do repositório (antes de publicar)
+
+Nada disso foi feito; é console ou deploy, com o OK do Bruno:
+
+1. **Firebase Console → saquz-app → Authentication → Settings → Authorized domains:** adicionar
+   `links.saqz.app` (sem ele a janela do Google responde `auth/unauthorized-domain`).
+2. **Google Cloud Console → saquz-app → APIs e serviços → Credenciais → chave de API do navegador
+   (`AIzaSyC1wV…`):** se tiver restrição de referenciador HTTP, incluir `https://links.saqz.app/*`.
+3. **Cliente OAuth Web:** nada a mudar se `https://saqz.app/__/auth/handler` já está nos URIs de
+   redirecionamento (é o que o `/comecar/` usa); só conferir.
+4. **Backend de produção:** `SAQZ_LINKS_ORIGINS=https://links.saqz.app` já está no
+   `deploy/k8s/overlays/prod/kustomization.yaml`; vale no próximo deploy de produção do backend. A página só
+   pode ir ao ar depois dele, senão o navegador recusa as chamadas (CORS) e a pessoa vê "Não deu para
+   responder agora".
+5. **Publicar a página:** como o resto da links-page (push e `git pull` no servidor).
+
+### Testar local
+
+Com o Auth Emulator e o backend local (por exemplo o `tests/multi-aparelhos/stack.sh`, acrescentando
+`SAQZ_LINKS_ORIGINS=http://127.0.0.1:<porta da página>` ao backend), sirva a pasta com o `try_files` do
+`nginx-links.conf` e troque `assets/links-config.js` por uma config local:
+
+```js
+window.SAQZ_LINKS_CONFIG = {
+  apiKey: "fake-saqz-local-api-key", authDomain: "127.0.0.1", projectId: "saqz-local",
+  authEmulatorUrl: "http://127.0.0.1:9099", apiBaseUrl: "http://127.0.0.1:18080",
+};
+```
+
+O código de um lembrete sai do banco (`notification_attendance_links`, como em
+`tests/atores/cenarios/link-presenca.mjs`). Abra `/attendance/<código>` com o navegador em modo celular
+(o computador mostra o QR). Os testes de unidade: `node --test links-page/tests/*.test.cjs`.
+

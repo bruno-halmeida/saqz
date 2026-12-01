@@ -32,6 +32,8 @@ services:
       SAQZ_PASSWORD_RESET_SECRET: apenas-para-desenvolvimento-local-nao-use-em-producao
       # Origens liberadas para o adm-web (CORS de /admin/**). Vazio = nada liberado.
       SAQZ_ADMINWEB_ORIGINS: ${SAQZ_ADMINWEB_ORIGINS:-}
+      # Origens da página de links (CORS só do "Vou" do atleta na web). Vazio = nada liberado.
+      SAQZ_LINKS_ORIGINS: ${SAQZ_LINKS_ORIGINS:-}
       # App Store: XCODE aceita as compras do arquivo .storekit do scheme SaqzDev, que nao
       # tem assinatura da Apple. Nunca em producao.
       SAQZ_APP_STORE_ENVIRONMENTS: ${SAQZ_APP_STORE_ENVIRONMENTS:-SANDBOX,XCODE}
