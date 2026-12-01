@@ -77,6 +77,7 @@ class AdminWebCorsIntegrationTest {
         val origin = "http://127.0.0.1:8123"
         val groupId = UUID.randomUUID()
         listOf(
+            "/api/email-verification/request" to "POST",
             "/api/onboarding/group-and-game" to "POST",
             "/api/groups/$groupId" to "GET",
             "/api/groups/$groupId/games/${UUID.randomUUID()}" to "GET",
@@ -86,6 +87,7 @@ class AdminWebCorsIntegrationTest {
             assertEquals(origin, response.headers().firstValue("Access-Control-Allow-Origin").orElse(""))
             assertEquals(403, options(path, "https://malicioso.example", method).statusCode())
         }
+        assertEquals(403, options("/api/email-verification/request", origin, "GET").statusCode())
         assertEquals(403, options("/api/onboarding/group-and-game", origin, "PUT").statusCode())
         assertEquals(403, options("/api/groups/$groupId", origin, "PATCH").statusCode())
         assertEquals(403, options("/api/groups/$groupId", origin, "DELETE").statusCode())

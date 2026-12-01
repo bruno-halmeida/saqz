@@ -162,6 +162,10 @@ class IdentitySecurityConfiguration {
             source.registerCorsConfiguration("/api/session/onboarding", CorsConfiguration(configuration).apply {
                 allowedMethods = listOf("GET", "PUT", "OPTIONS")
             })
+            // "Confirme seu e-mail no Saqz" da conta criada por e-mail no /comecar/ e no /criar/ (antes falhava calado).
+            source.registerCorsConfiguration("/api/email-verification/request", CorsConfiguration(configuration).apply {
+                allowedMethods = listOf("POST", "OPTIONS")
+            })
             // Onboarding na web (saqz.app/criar/): grupo e primeiro jogo gravados de uma vez depois do login.
             source.registerCorsConfiguration("/api/onboarding/group-and-game", CorsConfiguration(configuration).apply {
                 allowedMethods = listOf("POST", "OPTIONS")
