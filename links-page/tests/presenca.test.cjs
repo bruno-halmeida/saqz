@@ -199,7 +199,7 @@ test('quem chega pelo Vou sem conta entra com o Google, informa o WhatsApp e cai
   await settle();
   assert.equal(JSON.stringify(page.auth.calls[0]), JSON.stringify(['popup', { prompt: 'select_account' }]));
   assert.deepEqual(visible(page), ['screen-phone']);
-  assert.match(page.text('phone-note-text'), /^Seu Vou no jogo de quinta, 3\/12 entra na lista assim que você continuar\.$/);
+  assert.match(page.text('phone-note-text'), /^Sua vaga no jogo de quinta, 3\/12 fica confirmada assim que você continuar\.$/);
   assert.equal(page.text('phone-submit'), 'Confirmar minha vaga');
   assert.equal(page.el('phone-name-field').hidden, true);
 
@@ -288,6 +288,32 @@ test('o Não vou grava a recusa, e "Mudei de ideia, vou" confirma com outro requ
   assert.notEqual(answers[1].body.requestId, answers[0].body.requestId);
   assert.equal(page.text('result-title'), 'Sua vaga está confirmada');
   assert.equal(page.text('result-action'), 'Não vou mais');
+});
+
+test('o telefone promete a vaga como no canvas; o resultado diz confirmada no CONFIRMED e espera só no WAITLISTED', async () => {
+  const answer = `PUT /api/groups/${GROUP}/games/${GAME}/attendance`;
+  const note = /^Sua vaga no jogo de quinta, 3\/12 fica confirmada assim que você continuar\.$/;
+  // Grupo do onboarding da web (prioridade dos mensalistas desligada): o Vou do avulso confirma direto.
+  const confirmed = open({ user: fakeUser(), routes: standard({ member: true }) });
+  await settle();
+  assert.match(confirmed.text('phone-note-text'), note);
+  await confirmed.phone('(11) 98765-4321');
+  assert.equal(confirmed.el('result-icon').className, 'status-icon ok');
+  assert.equal(confirmed.text('result-title'), 'Sua vaga está confirmada');
+  assert.equal(confirmed.text('result-text'), 'Seu nome já está na lista do Vôlei de quinta.');
+  assert.equal(confirmed.text('game-badge'), 'Você vai');
+
+  // Grupo do app com a prioridade ligada: o backend devolve espera e a tela diz a espera, não "confirmada".
+  const priority = [200, { ...mutation('WAITLISTED', { waitlistPosition: 2 })[1], detail: detail(3, { waitlistCount: 2 }) }];
+  const waiting = open({ user: fakeUser(), routes: standard({ member: true, [answer]: priority }) });
+  await settle();
+  assert.match(waiting.text('phone-note-text'), note);
+  await waiting.phone('(11) 98765-4321');
+  assert.equal(waiting.el('result-icon').className, 'status-icon wait');
+  assert.equal(waiting.text('result-title'), 'Você está na lista de espera');
+  assert.equal(waiting.text('result-text'), 'Você é o 2º da espera do Vôlei de quinta. Se ganhar uma vaga, seu nome entra na lista.');
+  assert.equal(waiting.text('game-badge'), 'Na espera');
+  assert.doesNotMatch(waiting.text('result-title') + waiting.text('result-text'), /confirmad/);
 });
 
 test('espera: jogo lotado diz que as vagas acabaram; com vaga sobrando (prioridade de mensalista) não', async () => {

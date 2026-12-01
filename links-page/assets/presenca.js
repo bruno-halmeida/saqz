@@ -185,12 +185,14 @@
     notice("auth-error", message || "");
     screen("screen-auth");
   }
+  // Texto do canvas: a nota aparece antes de saber o resultado. O grupo do onboarding da web nasce sem a prioridade dos
+  // mensalistas (o Vou do avulso confirma direto); onde ela está ligada, a tela do resultado diz a verdade (espera).
   function phoneNote() {
     var view = gameView();
     var when = view && view.day ? " de " + view.day.charAt(0).toLowerCase() + view.day.slice(1) : "";
     return link.decline
       ? "Avisamos que você não vai ao jogo" + when + " assim que você continuar."
-      : "Seu Vou no jogo" + when + " entra na lista assim que você continuar.";
+      : "Sua vaga no jogo" + when + " fica confirmada assim que você continuar.";
   }
   function showPhone() {
     $("phone-name-field").hidden = Boolean(session.user.displayName);
