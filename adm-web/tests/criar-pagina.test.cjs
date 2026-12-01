@@ -101,14 +101,99 @@ test('sem framework: só os scripts do Firebase (CDN fixo) e os da própria pág
   assert.doesNotMatch(html, /react|vue|jquery|gsap|lottie/i);
 });
 
-test('Lista no grupo: rota com o grupo e o jogo carregados, sem o conteúdo da fatia 4', () => {
-  assert.match(lista, /Passo 3 de 3 · Lista no grupo/);
-  assert.match(lista, /Coloque a lista no seu grupo/);
-  assert.match(lista, /<script src="lista\.js\?v=1" defer><\/script>/);
-  assert.match(listaJs, /"\/api\/groups\/" \+ g, pedido/);
-  assert.match(listaJs, /"\/api\/groups\/" \+ g \+ "\/games\/" \+ encodeURIComponent\(jogoId\)/);
-  assert.match(listaJs, /saqz:lista-carregada/);
+function secaoDaLista(id) {
+  const inicio = lista.indexOf('id="' + id + '"');
+  assert.ok(inicio > 0, id);
+  const fim = lista.indexOf('\n    </section>', inicio);
+  return lista.slice(inicio, fim > 0 ? fim : undefined);
+}
+
+test('Lista no grupo (Nova-lista): passos do WhatsApp, o campo com Colar e as duas saídas', () => {
+  const tela = secaoDaLista('tela-lista');
+  assert.ok(tela.includes('Passo 3 de 3 · Lista no grupo'));
+  assert.ok(tela.includes('Coloque a lista no seu grupo'));
+  assert.ok(tela.includes('Abra o grupo do vôlei no WhatsApp e toque no nome dele.'));
+  assert.ok(tela.includes('Toque em <strong>Convidar via link</strong> e depois em <strong>Copiar link</strong>.'));
+  assert.ok(tela.includes('Volte aqui e toque em <strong>Colar</strong>.'));
+  assert.ok(tela.includes('<label for="link-grupo">Link do grupo do WhatsApp</label>'));
+  assert.match(tela, /<button class="colar" id="colar" type="button">[\s\S]*?Colar\s*<\/button>/);
+  assert.ok(tela.includes('<span class="so-campo">Colocar a lista no grupo</span>'));
+  assert.ok(tela.includes('<span class="so-campo">Não sou admin / prefiro mandar eu</span>'));
+  // O Colar usa a área de transferência quando o navegador deixa; senão, o campo comum com a dica.
+  assert.match(listaJs, /navigator\.clipboard/);
+  assert.match(listaJs, /typeof area\.readText !== "function"/);
+  assert.ok(tela.includes('Toque e segure no campo e escolha Colar.'));
+});
+
+test('espera da aprovação (Nova-lista-pendente): a mesma tela e o mesmo campo, conferir repete o PUT', () => {
+  const tela = secaoDaLista('tela-lista');
+  assert.ok(tela.includes('Quase lá'));
+  assert.ok(tela.includes('Falta um admin aprovar o Saqz'));
+  assert.ok(tela.includes('Já aprovaram, conferir'));
+  assert.ok(tela.includes('<span class="so-pendente">Prefiro mandar eu</span>'));
+  assert.match(css, /#tela-lista\[data-estado="campo"\] \.so-pendente,\s*#tela-lista\[data-estado="pendente"\] \.so-campo \{ display: none !important; \}/);
+  // Um PUT só, o mesmo no "Colocar" e no "conferir"; a volta à página lê o GET do vínculo.
+  assert.equal((listaJs.match(/api\("PUT", rotaDoGrupo\(\) \+ "\/whatsapp-binding"/g) || []).length, 1);
+  assert.match(listaJs, /api\("GET", g \+ "\/whatsapp-binding"\)/);
+  // Na volta, o link vem do GET do vínculo (vale em outro navegador) ou do que ficou guardado neste.
+  assert.match(listaJs, /linkDoPedido = \(r\[2\]\.ok && r\[2\]\.dados && L\.linkDoGrupo\(r\[2\]\.dados\.inviteLink\)\) \|\| "";/);
+  assert.match(listaJs, /if \(pendente && !campo\.value\) campo\.value = linkDoPedido \|\| registro\.link \|\| "";/);
+});
+
+test('Eu mando a lista (Nova-lista-eu-mando): texto do backend, compartilhar do celular ou wa.me', () => {
+  const tela = secaoDaLista('tela-eu-mando');
+  assert.ok(tela.includes('Mande a lista você mesmo'));
+  assert.ok(tela.includes('Abrimos o WhatsApp com a lista e o convite prontos. Você escolhe o grupo e envia.'));
+  assert.ok(tela.includes('A mensagem que vai'));
+  assert.ok(tela.includes('Neste modo, a cada jogo você manda a lista por este mesmo botão. Com o Saqz no grupo, ela sai sozinha.'));
+  assert.match(tela, /<button class="btn" id="mandar" type="button" disabled>[\s\S]*?Abrir o WhatsApp e escolher o grupo/);
+  assert.ok(tela.includes('Colocar o Saqz no grupo'));
+  assert.match(listaJs, /api\("POST", rotaDoJogo\(\) \+ "\/whatsapp-share", \{ requestId: pedidoDoJogo\(\) \}\)/);
+  assert.match(listaJs, /L\.compartilhar\(mensagem\.texto, \{ navigator: navigator, telaDeToque: telaDeToque\(\), abrir: abrirNoWhatsApp \}\)/);
+  // O texto do backend é desenhado com textContent, nunca como HTML.
+  assert.doesNotMatch(listaJs, /innerHTML|insertAdjacentHTML|outerHTML/);
+});
+
+test('Pronto (Nova-pronto): placar, avisos no WhatsApp do dono (pode pular), quem confirmou e o app', () => {
+  const tela = secaoDaLista('tela-pronto');
+  assert.ok(tela.includes('Sua lista está no grupo'));
+  for (const rotulo of ['<dt>Vão</dt>', '<dt>Espera</dt>', '<dt>Não vai</dt>']) assert.ok(tela.includes(rotulo), rotulo);
+  assert.ok(tela.includes('Receba os avisos no seu WhatsApp'));
+  // Decisão do PO: o WhatsApp do dono serve para o aviso de quem entra pelo link; nada de lista fechando, desistência,
+  // espera ou mensalidade.
+  assert.ok(tela.includes('<span class="apoio">Avisamos no seu WhatsApp quando alguém entrar no grupo pelo link.</span>'));
+  assert.doesNotMatch(tela, /lista fechar|desistir|entrar na espera|mensalidade|mensalista/i);
+  assert.ok(tela.includes('<label for="telefone">Seu WhatsApp com DDD</label>'));
+  assert.ok(tela.includes('Receber os avisos'));
+  assert.ok(tela.includes('Agora não'));
+  assert.ok(tela.includes('<h2>Quem confirmou</h2>'));
+  assert.ok(tela.includes('O Saqz também tem app, se você preferir. Nada aqui depende dele.'));
+  assert.match(listaJs, /api\("PATCH", "\/api\/session\/profile", \{ phone: digitos \}\)/);
+  assert.match(listaJs, /api\("GET", rotaDoJogo\(\) \+ "\/attendance\/roster"\)/);
+  // Atualiza sozinho a cada 30 s com a aba à vista e ao voltar a ela, sem exagero.
+  assert.match(listaJs, /var ATUALIZAR_MS = 30000;/);
+  assert.match(listaJs, /document\.addEventListener\("visibilitychange", voltouParaAba\)/);
+  assert.match(listaJs, /if \(Date\.now\(\) - ultimaLista > 5000\) atualizarLista\(\);/);
+});
+
+test('quem volta outro dia cai no Pronto: o grupo fica guardado e o /criar/ sem rascunho manda para lá', () => {
+  assert.match(lista, /<script src="logica\.js\?v=1" defer><\/script>\s*<script src="lista\.js\?v=3" defer><\/script>/);
+  assert.match(listaJs, /var guardado = L\.lerGrupo\(local\);/);
+  assert.match(js, /var GRUPO_CRIADO = "saqz-criar-grupo";/);
+  assert.match(js, /if \(grupoJaCriado\(params\)\) \{ window\.location\.replace\("lista\/"\); return; \}/);
+  assert.match(js, /if \(window\.location\.hash \|\| params\.get\("cupom"\) \|\| rascunho\.weekday \|\| rascunho\.venue\) return false;/);
   assert.match(js, /window\.location\.replace\("lista\/\?grupo=" \+ encodeURIComponent\(grupo\.id\) \+ "&jogo=" \+ encodeURIComponent\(jogo\.id\)\)/);
+  assert.ok(lista.includes('<a class="link outro-grupo" href="../#jogo">Criar outro grupo</a>'));
+});
+
+test('computador: Lista e Eu mando com a mensagem ao lado; Pronto com quem confirmou ao lado dos avisos', () => {
+  const ultimo = css.slice(css.lastIndexOf('@media (min-width: 760px) {'));
+  assert.match(ultimo, /#tela-eu-mando \.mensagem-aqui \{ display: none; \}/);
+  assert.match(ultimo, /grid-template-columns: minmax\(0, 1\.1fr\) minmax\(0, 1fr\);/);
+  assert.match(ultimo, /\.pronto-corpo > \.confirmados \{ grid-column: 1; grid-row: 1 \/ span 5; \}/);
+  assert.match(ultimo, /\.pronto-corpo > :not\(\.confirmados\) \{ grid-column: 2; margin-bottom: 20px; \}/);
+  assert.match(lista, /<section class="tela painel" id="tela-lista"[\s\S]*?<aside class="ao-vivo"[\s\S]*?Assim chega no seu grupo/);
+  assert.match(lista, /<section class="tela painel" id="tela-eu-mando"[\s\S]*?<aside class="ao-vivo"[\s\S]*?data-mensagem/);
 });
 
 test('o /assinar/ devolve quem veio do /criar/ para salvar o jogo', () => {

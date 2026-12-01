@@ -27,4 +27,10 @@ class GroupCommunicationConfiguration {
     @Bean fun groupCommunicationController(actors: VerifiedGroupActorResolver, service: GroupCommunicationService,
         photos: br.com.saqz.groups.application.photo.MemberPhotoDirectory) =
         GroupCommunicationController(actors, service, photos)
+    /** "Eu mando a lista" do onboarding na web: o texto com o Vou e o Não vou como links. */
+    @Bean fun shareGameList(transaction: JdbcTransactionRunner, groups: JdbcGroupReadRepository, repository: JdbcGroupCommunicationRepository,
+        links: br.com.saqz.groups.adapter.output.link.PublicAttendanceLinkFactory) =
+        br.com.saqz.groups.application.communication.ShareGameList(transaction, groups, repository, links)
+    @Bean fun gameListShareController(actors: VerifiedGroupActorResolver, shareGameList: br.com.saqz.groups.application.communication.ShareGameList) =
+        br.com.saqz.groups.adapter.input.http.GameListShareController(actors, shareGameList)
 }

@@ -2,6 +2,8 @@ package br.com.saqz.groups.adapter.output.jdbc.communication
 
 import br.com.saqz.groups.application.attendance.share.AttendanceLinkCode
 import br.com.saqz.groups.application.attendance.share.AttendanceLinkFactory
+import br.com.saqz.groups.application.communication.ATTENDANCE_CONFIRM_LABEL
+import br.com.saqz.groups.application.communication.ATTENDANCE_DECLINE_LABEL
 import br.com.saqz.groups.application.communication.NotificationWhatsAppGroupSender
 import br.com.saqz.groups.application.communication.QueueRun
 import br.com.saqz.groups.application.communication.QueueStep
@@ -196,7 +198,7 @@ class JdbcNotificationWhatsAppGroup(
     private data class GroupContent(val text: String, val buttons: List<WhatsAppGroupButton>, val image: String? = null)
 
     private companion object {
-        const val CONFIRM_LABEL = "😍 Vou, me confirma!"
-        const val DECLINE_LABEL = "😢 Não conseguirei ir!"
+        const val CONFIRM_LABEL = ATTENDANCE_CONFIRM_LABEL
+        const val DECLINE_LABEL = ATTENDANCE_DECLINE_LABEL
     }
 }

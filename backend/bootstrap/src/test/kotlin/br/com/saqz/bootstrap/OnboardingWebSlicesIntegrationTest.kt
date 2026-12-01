@@ -150,19 +150,102 @@ class OnboardingWebSlicesIntegrationTest {
             assertEquals(LINKS, allowedOrigin(path, method, LINKS), "$method $path")
             assertEquals("", allowedOrigin(path, method, WEB), "$method $path")
         }
-        // Só do organizador (fatias 1 e 2): a página de links não ganha nenhuma.
-        listOf("/api/onboarding/group-and-game" to "POST", group to "GET").forEach { (path, method) ->
+        // Só do organizador (fatias 1, 2 e 4): a página de links não ganha nenhuma.
+        listOf(
+            "/api/onboarding/group-and-game" to "POST", group to "GET", "$group/games" to "GET",
+            "$group/whatsapp-binding" to "GET", "$group/whatsapp-binding" to "PUT", "$game/whatsapp-share" to "POST",
+        ).forEach { (path, method) ->
             assertEquals(WEB, allowedOrigin(path, method, WEB), "$method $path")
             assertEquals("", allowedOrigin(path, method, LINKS), "$method $path")
         }
+        // Quem confirmou (o Pronto do organizador e o Vou do atleta): a mesma leitura nas duas superfícies.
+        assertEquals(WEB, allowedOrigin("$game/attendance/roster", "GET", WEB))
+        assertEquals(LINKS, allowedOrigin("$game/attendance/roster", "GET", LINKS))
         // A soma é de origens, não de métodos de outra rota: a leitura do jogo não vira escrita.
         assertEquals("", allowedOrigin(game, "PUT", WEB))
         assertEquals("", allowedOrigin(game, "PUT", LINKS))
-        // Vínculo do WhatsApp e convite seguem só nos apps.
-        listOf("$group/whatsapp-binding" to "PUT", "$group/invite" to "POST").forEach { (path, method) ->
+        assertEquals("", allowedOrigin("$group/whatsapp-binding", "PATCH", WEB))
+        assertEquals("", allowedOrigin("$game/attendance/roster", "POST", WEB))
+        // Convite segue só nos apps.
+        listOf("$group/invite" to "POST").forEach { (path, method) ->
             assertEquals("", allowedOrigin(path, method, LINKS), "$method $path")
             assertEquals("", allowedOrigin(path, method, WEB), "$method $path")
         }
+    }
+
+    @Test
+    fun `the organizer on the web waits for the group approval, sends the list himself, and sees who confirmed`() {
+        val weekday = LocalDate.now(zone).plusDays(2).dayOfWeek
+        assertEquals(200, fromOrigin(WEB, "ana", "PUT", "/api/session", "{}").statusCode())
+        val created = fromOrigin(WEB, "ana", "POST", "/api/onboarding/group-and-game", draft(weekday.name))
+        assertEquals(201, created.statusCode(), created.body())
+        val group = json.readTree(created.body())["group"]["id"].stringValue()
+        val game = json.readTree(created.body())["game"]["id"].stringValue()
+        val binding = "/api/groups/$group/whatsapp-binding"
+
+        // Fatia 4, Lista no grupo: o grupo pede aprovação (202), a volta à página lê a espera, e o "conferir" repete o PUT.
+        assertEquals(false, json.readTree(fromOrigin(WEB, "ana", "GET", binding).body())["bound"].booleanValue())
+        directory.member = false
+        val waiting = fromOrigin(WEB, "ana", "PUT", binding, """{"inviteLink":"$INVITE"}""")
+        assertEquals(202, waiting.statusCode(), waiting.body())
+        assertEquals("PENDING_APPROVAL", json.readTree(waiting.body())["status"].stringValue())
+        val pending = json.readTree(fromOrigin(WEB, "ana", "GET", binding).body())
+        assertEquals("PENDING_APPROVAL", pending["status"].stringValue())
+        assertEquals(INVITE, pending["inviteLink"].stringValue())
+        assertEquals(0, count("SELECT count(*) FROM notification_whatsapp_group_queue"))
+
+        // "Eu mando a lista": o texto com a lista do jogo e os dois botões do lembrete como links, sem entregar nada.
+        val request = UUID.randomUUID()
+        val shared = fromOrigin(WEB, "ana", "POST", "/api/groups/$group/games/$game/whatsapp-share", """{"requestId":"$request"}""")
+        assertEquals(200, shared.statusCode(), shared.body())
+        val code = text("SELECT code FROM notification_attendance_links")
+        val confirm = "$LINKS/attendance/$code"
+        val sharedText = json.readTree(shared.body())["text"].stringValue()
+        assertTrue(sharedText.startsWith("*Lista do Vôlei da semana*\nJogo: "), sharedText)
+        assertTrue(Regex("Confirmados:\\n(1\\. )?Ana Souza").containsMatchIn(sharedText), sharedText)
+        assertTrue(
+            sharedText.endsWith("\n\n😍 Vou, me confirma!\n$confirm\n\n😢 Não conseguirei ir!\n$confirm?saqz_intent=decline"),
+            sharedText,
+        )
+        assertEquals(confirm, json.readTree(shared.body())["confirmUrl"].stringValue())
+        assertEquals(0, count("SELECT count(*) FROM group_notifications"))
+        assertEquals(0, count("SELECT count(*) FROM notification_whatsapp_group_queue"))
+        // O mesmo toque repetido devolve o mesmo código.
+        val again = fromOrigin(WEB, "ana", "POST", "/api/groups/$group/games/$game/whatsapp-share", """{"requestId":"$request"}""")
+        assertEquals(sharedText, json.readTree(again.body())["text"].stringValue())
+        assertEquals(1, count("SELECT count(*) FROM notification_attendance_links"))
+
+        // Aprovaram: o "Já aprovaram, conferir" vincula e a lista sai na hora pela fila do grupo.
+        directory.member = true
+        val linked = fromOrigin(WEB, "ana", "PUT", binding, """{"inviteLink":"$INVITE"}""")
+        assertEquals(200, linked.statusCode(), linked.body())
+        assertEquals(true, json.readTree(linked.body())["listSent"].booleanValue())
+        assertEquals("ACTIVE", json.readTree(fromOrigin(WEB, "ana", "GET", binding).body())["status"].stringValue())
+        assertEquals(1, count("SELECT count(*) FROM notification_whatsapp_group_queue"))
+        // Com o grupo do WhatsApp ligado, o texto do "Eu mando" continua sem ir ao grupo: a fila tem só a lista do vínculo.
+        val afterLink = fromOrigin(WEB, "ana", "POST", "/api/groups/$group/games/$game/whatsapp-share", """{"requestId":"${UUID.randomUUID()}"}""")
+        assertEquals(200, afterLink.statusCode(), afterLink.body())
+        assertEquals(1, count("SELECT count(*) FROM notification_whatsapp_group_queue"))
+        assertEquals(3, count("SELECT count(*) FROM notification_attendance_links"))
+
+        // O atleta novo entra pelo Vou do texto que o organizador mandou e fica confirmado.
+        assertEquals(200, fromLinks("bia", "PUT", "/api/session", "{}").statusCode())
+        assertEquals(200, fromLinks("bia", "PATCH", "/api/session/profile", """{"phone":"11977776666"}""").statusCode())
+        val joined = fromLinks("bia", "POST", "/api/invites/redeem", """{"code":"$code"}""")
+        assertEquals("JOINED", json.readTree(joined.body())["status"].stringValue(), joined.body())
+        val vou = fromLinks(
+            "bia", "PUT", "/api/groups/$group/games/$game/attendance",
+            """{"requestId":"${UUID.randomUUID()}","intent":"CONFIRM"}""",
+        )
+        assertEquals("CONFIRMED", json.readTree(vou.body())["attendance"]["status"].stringValue(), vou.body())
+
+        // Pronto: o organizador vê quem confirmou e deixa o WhatsApp dele para os avisos.
+        val roster = json.readTree(fromOrigin(WEB, "ana", "GET", "/api/groups/$group/games/$game/attendance/roster").body())
+        val confirmed = roster["confirmed"]
+        assertEquals(listOf("Ana Souza", "Bia Lima"), (0 until confirmed.size()).map { confirmed[it]["displayName"].stringValue() })
+        val phone = fromOrigin(WEB, "ana", "PATCH", "/api/session/profile", """{"phone":"11966665555"}""")
+        assertEquals(200, phone.statusCode(), phone.body())
+        assertEquals("+5511966665555", json.readTree(phone.body())["user"]["phone"].stringValue())
     }
 
     private fun allowedOrigin(path: String, method: String, origin: String): String = HttpClient.newHttpClient().send(

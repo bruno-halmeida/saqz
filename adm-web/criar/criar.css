@@ -91,6 +91,7 @@ h1:focus { outline: none; }
 .btn:hover { background: var(--azul-escuro); }
 .btn:focus-visible { outline: 3px solid rgba(6, 56, 223, 0.35); outline-offset: 2px; }
 .btn[disabled] { opacity: 0.6; cursor: default; }
+.btn > span { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .btn-contorno { border: 1.5px solid var(--azul); background: var(--branco); color: var(--azul); }
 .btn-contorno:hover { background: #F4F7FF; }
 .btn .g { width: 30px; height: 30px; flex: none; border-radius: 15px; background: var(--branco); display: flex; align-items: center; justify-content: center; }
@@ -252,6 +253,80 @@ body:has(.saqz-consent:not([hidden])) .rodape { padding-bottom: 120px; }
 /* Celular estreito (iPhone SE de 320px): o celular de exemplo encolhe para caber sem rolar para o lado. */
 @media (max-width: 370px) { .pp-phone > div { zoom: 0.76 !important; } }
 
+/* ---------- Lista no grupo, espera da aprovação, Eu mando e Pronto (fatia 4; quadros Nova-lista, Nova-lista-pendente,
+   Nova-lista-eu-mando e Nova-pronto) ---------- */
+#tela-lista[data-estado="campo"] .so-pendente,
+#tela-lista[data-estado="pendente"] .so-campo { display: none !important; }
+.cartao { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--branco); border: 1px solid var(--linha); border-radius: 16px; }
+.cartao-titulo { font-size: 17px; line-height: 22px; font-weight: 600; color: var(--tinta); }
+.passos { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.passos li { display: flex; align-items: flex-start; gap: 12px; font-size: 15px; line-height: 22px; }
+.passos li > span:last-child { padding-top: 3px; }
+.numero { width: 28px; height: 28px; flex: none; border-radius: 14px; background: var(--azul-claro); color: var(--azul); display: flex; align-items: center; justify-content: center; font-size: 14px; line-height: 18px; font-weight: 700; }
+.icone-redondo { width: 40px; height: 40px; flex: none; border-radius: 20px; background: var(--azul-claro); color: var(--azul); display: flex; align-items: center; justify-content: center; }
+.icone-redondo.ambar { width: 44px; height: 44px; border-radius: 22px; background: rgba(245, 166, 35, 0.14); color: #8F5600; }
+.espera { display: flex; align-items: flex-start; gap: 12px; }
+.espera-texto { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.espera .cartao-titulo { font-size: 18px; line-height: 24px; }
+.espera strong { color: var(--tinta); }
+.aviso.atencao { background: rgba(245, 166, 35, 0.14); color: var(--tinta); }
+.aviso.atencao svg { color: #8F5600; }
+.entrada.entrada-colar { padding: 0 6px 0 16px; }
+.colar { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; flex: none; padding: 0 16px; border: 0; border-radius: 999px; background: var(--azul-claro); color: var(--azul); font-size: 15px; line-height: 20px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.entrada .colar svg { color: var(--azul); }
+.colar:hover { background: rgba(6, 56, 223, 0.14); }
+.colar:focus-visible { outline: 3px solid rgba(6, 56, 223, 0.35); outline-offset: 1px; }
+
+/* A lista no grupo do WhatsApp: aviso do sistema e bolhas (a do Saqz, branca; a sua, verde). */
+.conversa-aviso { display: block; width: fit-content; max-width: 100%; margin: 0 auto 10px; padding: 5px 12px; border-radius: 8px; background: #FFFFFF; box-shadow: 0 1px 1px rgba(14, 23, 56, 0.10); font-size: 12px; line-height: 16px; color: var(--apoio); text-align: center; }
+.mensagem-aqui .conversa { padding: 14px 12px; border: 1px solid var(--linha); }
+.bolha-minha { margin-left: auto; padding: 8px 10px 6px; border-radius: 12px 4px 12px 12px; background: #D9FDD3; font-size: 15px; line-height: 21px; box-shadow: 0 1px 1px rgba(14, 23, 56, 0.10); }
+.bolha-minha .bolha-hora { margin: 2px 0 0; }
+.bolha-texto { overflow-wrap: anywhere; }
+.bolha-link { color: #046A9C; text-decoration: underline; }
+.bolha-carregando { color: var(--apoio); }
+
+/* Pronto: o placar azul em cima (o nome do grupo, o jogo e os números) e, embaixo, os avisos e quem confirmou. */
+#tela-pronto { gap: 0; }
+.placar { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 12px; padding: 16px 20px 20px; background: var(--azul); color: var(--branco); }
+.placar .bola-fundo { right: -58px; top: -6px; opacity: 0.2; }
+.placar h1 { position: relative; font-family: Anybody, "Arial Black", Inter, sans-serif; font-stretch: 110%; font-weight: 800; font-size: 30px; line-height: 32px; letter-spacing: -0.03em; color: var(--branco); }
+.placar-quando { position: relative; display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; overflow-wrap: anywhere; }
+.placar-quando svg { flex: none; margin-top: 1px; color: rgba(255, 255, 255, 0.82); }
+.placar-local { font-weight: 400; color: rgba(255, 255, 255, 0.82); }
+.placar-numeros { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 4px -20px -20px; background: rgba(255, 255, 255, 0.08); border-top: 1px solid rgba(255, 255, 255, 0.18); }
+.placar-numeros > div { position: relative; display: flex; flex-direction: column-reverse; align-items: center; gap: 4px; padding: 14px 4px 16px; }
+.placar-numeros dt { font-size: 12px; line-height: 16px; font-weight: 600; }
+.placar-numeros dd { display: flex; align-items: baseline; gap: 1px; min-height: 28px; margin: 0; font-family: Anybody, "Arial Black", Inter, sans-serif; font-stretch: 110%; font-weight: 800; font-size: 28px; line-height: 28px; letter-spacing: -0.03em; white-space: nowrap; }
+.placar-numeros small { font-family: Inter, sans-serif; font-size: 13px; line-height: 16px; font-weight: 600; letter-spacing: 0; color: rgba(255, 255, 255, 0.6); }
+.placar-numeros .vao::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 44px; margin-left: -22px; height: 4px; border-radius: 4px 4px 0 0; background: var(--lima); }
+.pronto-corpo { display: flex; flex-direction: column; gap: 20px; padding: 20px 16px 24px; }
+.avisos { gap: 14px; }
+.cartao-topo { display: flex; align-items: flex-start; gap: 12px; }
+.cartao-topo-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.avisos-form { display: flex; flex-direction: column; gap: 14px; }
+.avisos-form .link { align-self: center; margin-top: -6px; }
+.confirmados { display: flex; flex-direction: column; gap: 8px; }
+.confirmados-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.confirmados-topo h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; }
+.confirmados-topo .link { padding: 0; }
+.pessoas { margin: 0; padding: 0; list-style: none; background: var(--branco); border: 1px solid var(--linha); border-radius: 16px; overflow: hidden; }
+.pessoas li { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 16px; }
+.pessoas li + li { border-top: 1px solid var(--linha); }
+.pessoa-avatar { width: 40px; height: 40px; flex: none; border-radius: 20px; background: #F4F8FB; border: 1px solid var(--linha); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; color: var(--azul); }
+.pessoa-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pessoa-nome { font-size: 16px; line-height: 22px; font-weight: 600; overflow-wrap: anywhere; }
+.pessoa-detalhe { font-size: 14px; line-height: 20px; color: var(--apoio); }
+.confirmados-nota { margin-top: 2px; }
+.eu-mando-de-novo { gap: 10px; }
+.eu-mando-de-novo .link { align-self: center; }
+.linha-app { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 4px; border-radius: 12px; color: var(--tinta); text-decoration: none; }
+.linha-app svg { flex: none; color: var(--icone); }
+.linha-app-texto { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; color: var(--apoio); }
+.linha-app-acao { flex: none; font-size: 15px; font-weight: 600; color: var(--azul); }
+.linha-app:focus-visible { outline: 3px solid rgba(6, 56, 223, 0.35); }
+.outro-grupo { align-self: center; font-size: 14px; }
+
 /* ---------- Computador e tablet (a partir de 760 px): as MESMAS telas em layout responsivo ----------
    Sem a coluna de celular no meio da tela: cada passo vira um cartão de até 1120 px com duas colunas de conteúdo
    (quadros "Passo 1 no computador" e "Convite no computador"): à esquerda o formulário ou as ações; à direita, em
@@ -330,4 +405,44 @@ body:has(.saqz-consent:not([hidden])) .rodape { padding-bottom: 120px; }
   .painel > .conteudo { padding: 32px 28px 8px; }
   .painel > .rodape { padding: 12px 28px 32px; }
   .ao-vivo, .resumo { padding: 32px 28px; }
+}
+
+/* Computador: Lista no grupo e Eu mando com o campo e as ações de um lado e a mensagem do outro; o Pronto com o placar
+   em cima e quem confirmou ao lado dos avisos no WhatsApp. */
+@media (min-width: 760px) {
+  .painel > .rodape .link { max-width: 420px; }
+  .ao-vivo .conversa-aviso { margin-bottom: 12px; }
+  .ao-vivo .bolha strong { font-weight: 600; }
+  .ao-vivo .bolha-minha { max-width: 340px; }
+  #tela-eu-mando .mensagem-aqui { display: none; }
+  #tela-lista > .conteudo, #tela-eu-mando > .conteudo { gap: 22px; }
+
+  #tela-pronto.painel { display: flex; flex-direction: column; }
+  .placar { padding: 32px 40px 0; gap: 14px; }
+  .placar .bola-fundo { width: 300px; height: 300px; right: -40px; top: -60px; }
+  .placar h1 { font-size: 40px; line-height: 44px; }
+  .placar-quando { font-size: 16px; line-height: 22px; }
+  .placar-numeros { margin: 10px -40px 0; }
+  .placar-numeros > div { padding: 18px 4px 20px; }
+  .placar-numeros dd { font-size: 34px; line-height: 34px; }
+  .pronto-corpo {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    grid-template-rows: repeat(4, auto) 1fr;
+    column-gap: 40px;
+    row-gap: 0;
+    align-items: start;
+    padding: 32px 40px 40px;
+  }
+  /* Sem row-gap: as linhas que sobram (o cartão do "eu mando" escondido) não abrem espaço; a altura a mais de quem
+     confirmou vai para a última linha. */
+  .pronto-corpo > .confirmados { grid-column: 1; grid-row: 1 / span 5; }
+  .pronto-corpo > :not(.confirmados) { grid-column: 2; margin-bottom: 20px; }
+  .pronto-corpo > .outro-grupo { margin-bottom: 0; }
+  .outro-grupo { justify-self: start; padding-left: 4px; }
+}
+@media (min-width: 760px) and (max-width: 979px) {
+  .placar { padding: 28px 28px 0; }
+  .placar-numeros { margin: 10px -28px 0; }
+  .pronto-corpo { column-gap: 24px; padding: 28px; }
 }

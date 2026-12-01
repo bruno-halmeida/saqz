@@ -105,6 +105,15 @@ class MemoryCommunicationRepository : GroupCommunicationRepository {
         if (reminderOrigin == AttendanceUpdatesMode.ON_CHANGE) onChangeAt += groupId to clock
         return message(groupId, actor, MessageChannel.REMINDER, body, gameId)
     }
+    /** "Eu mando a lista": lembretes gravados sem entrega, por requestId, com o código do Vou. */
+    val shared = mutableMapOf<UUID, Pair<PublishedMessage, SharedReminder>>()
+    override fun publishForSharing(groupId: UUID, actor: UUID, gameId: UUID, requestId: UUID, body: String): SharedReminder {
+        val reminder = SharedReminder(gameId, "c".repeat(42) + shared.size.toString().last())
+        shared[requestId] = PublishedMessage(groupId, actor, MessageChannel.REMINDER, requestId, body, gameId) to reminder
+        return reminder
+    }
+    override fun findSharedReminder(groupId: UUID, actor: UUID, requestId: UUID) =
+        shared[requestId]?.takeIf { it.first.groupId == groupId && it.first.actor == actor }?.second
     override fun attendanceWindowCandidates() = windows
     override fun inbox(actor: UUID, before: Long?): List<GroupNotification> {
         lastBefore = before

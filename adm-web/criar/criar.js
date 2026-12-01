@@ -6,6 +6,7 @@
 
   var R = window.SaqzRascunho;
   var C = window.SaqzConta;
+  var M = window.SaqzMedicao;
   var TELAS = ["jogo", "previa", "conta"];
   var TITULOS = {
     jogo: "Quando é o seu vôlei? · Saqz",
@@ -14,6 +15,9 @@
   };
   // A tela Lista no grupo (lista/) mostra o grupo e o jogo na hora com o que a gravação devolveu.
   var SALVO = "saqz-criar-salvo";
+  // O grupo criado neste navegador (lista/logica.js guarda): quem volta sem rascunho vai à Lista no grupo / Pronto.
+  var GRUPO_CRIADO = "saqz-criar-grupo";
+  var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   function $(id) { return document.getElementById(id); }
   function todos(seletor, raiz) { return Array.prototype.slice.call((raiz || document).querySelectorAll(seletor)); }
@@ -32,6 +36,9 @@
   var local = armazenamento("localStorage");
   var sessao = armazenamento("sessionStorage");
   var rascunho = R.carregar(local) || R.novo();
+  // Um evento por tela (passo 1, prévia, conta), uma vez por rascunho (medicao.js). A medição nunca atrapalha a tela.
+  var medidor = M ? M.criarMedidor({ track: medir, armazenamento: local }) : null;
+  function medirTela(destino) { try { if (medidor) medidor.passo(M.telaDoCriar(destino), rascunho.draftId); } catch (ignorado) {} }
   var tela = null;
   var edicao = null;
   var errosPendentesDoJogo = null;
@@ -581,6 +588,7 @@
     if (destino === "previa") pintarDemo();
     if (destino === "conta") pintarConta();
     if (mudou) {
+      medirTela(destino);
       window.scrollTo(0, 0);
       if (focarTitulo && destino !== "jogo") {
         var titulo = $(destino + "-titulo");
@@ -589,9 +597,25 @@
     }
   }
 
+  /**
+   * Quem já criou o grupo neste navegador e volta outro dia (saqz.app/criar/, sem âncora e sem rascunho começado) cai na
+   * Lista no grupo, que abre o Pronto quando a lista já está no grupo. "Criar outro grupo" entra com #jogo e fica aqui.
+   */
+  function grupoJaCriado(params) {
+    if (window.location.hash || params.get("cupom") || rascunho.weekday || rascunho.venue) return false;
+    try { if (sessao && sessao.getItem(C.MARCA_REDIRECT)) return false; } catch (ignorado) {}
+    try {
+      var guardado = JSON.parse((local && local.getItem(GRUPO_CRIADO)) || "null");
+      return Boolean(guardado && UUID.test(String(guardado.groupId)) && UUID.test(String(guardado.gameId)));
+    } catch (ignorado) {
+      return false;
+    }
+  }
+
   function iniciar() {
-    guardar();
     var params = new URLSearchParams(window.location.search);
+    if (grupoJaCriado(params)) { window.location.replace("lista/"); return; }
+    guardar();
     // Link de campanha (?cupom=CODIGO): o cupom vai junto no rascunho e vale ao salvar.
     var cupomDaUrl = R.cupom(params.get("cupom"));
     if (cupomDaUrl) {

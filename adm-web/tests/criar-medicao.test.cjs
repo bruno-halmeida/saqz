@@ -1,0 +1,304 @@
+// Onboarding da web, fatia 6: um evento por passo, do passo 1 do /criar/ ao Pronto, para saber onde o organizador desiste.
+// O módulo (medicao.js) e os disparos nas páginas de verdade (criar.js e lista/lista.js num vm com DOM de mentira).
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const M = require('../criar/medicao.js');
+const R = require('../criar/rascunho.js');
+
+const GRUPO = '0b5f8a52-6c1e-4f3a-9d7b-2e4c6a8f0d11';
+const JOGO = '7c3e1d90-2b4a-4e6f-8a1c-5d9e7f3b2a60';
+const OUTRO = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
+const RASCUNHO = 'd4c3b2a1-f6e5-4b7a-9c8d-5c4b3a2f1e0d';
+const LINK = 'https://chat.whatsapp.com/AbCdEfGhIjKlMnOp';
+
+function memoria() {
+  const dados = new Map();
+  return {
+    dados,
+    getItem: (k) => (dados.has(k) ? dados.get(k) : null),
+    setItem: (k, v) => dados.set(k, String(v)),
+    removeItem: (k) => dados.delete(k),
+  };
+}
+
+// ---------- O módulo ----------
+
+test('cada passo vai uma vez por rascunho ou grupo; outro rascunho conta de novo', () => {
+  const enviados = [];
+  const local = memoria();
+  const medidor = M.criarMedidor({ track: (nome, params) => enviados.push([nome, params]), armazenamento: local });
+  assert.equal(medidor.passo('onboarding_jogo', RASCUNHO), true);
+  assert.equal(medidor.passo('onboarding_jogo', RASCUNHO), false, 'voltar ao passo 1 não conta de novo');
+  assert.equal(medidor.passo('onboarding_previa', RASCUNHO), true);
+  assert.equal(medidor.passo('onboarding_jogo', OUTRO), true, 'outro rascunho é outra pessoa no funil');
+  assert.deepEqual(enviados.map((e) => e[0]), ['onboarding_jogo', 'onboarding_previa', 'onboarding_jogo']);
+});
+
+test('sem dado pessoal: o evento leva só o nome do passo; o id fica no navegador', () => {
+  const enviados = [];
+  const local = memoria();
+  M.criarMedidor({ track: (nome, params) => enviados.push([nome, params]), armazenamento: local }).passo('onboarding_lista', GRUPO);
+  assert.deepEqual(enviados, [['onboarding_lista', {}]]);
+  assert.deepEqual(JSON.parse(local.dados.get(M.CHAVE)), [{ u: GRUPO, e: ['onboarding_lista'] }]);
+});
+
+test('recarregar a página (outro medidor, mesmo navegador) não conta de novo', () => {
+  const enviados = [];
+  const local = memoria();
+  const track = (nome) => enviados.push(nome);
+  M.criarMedidor({ track, armazenamento: local }).passo('onboarding_conta', RASCUNHO);
+  M.criarMedidor({ track, armazenamento: local }).passo('onboarding_conta', RASCUNHO);
+  assert.deepEqual(enviados, ['onboarding_conta']);
+});
+
+test('só os passos conhecidos; nome vazio, lixo no armazenamento ou erro no envio não quebram nada', () => {
+  const enviados = [];
+  const local = memoria();
+  local.setItem(M.CHAVE, '{"quebrado"');
+  const medidor = M.criarMedidor({ track: (nome) => enviados.push(nome), armazenamento: local });
+  assert.equal(medidor.passo(null, GRUPO), false);
+  assert.equal(medidor.passo('email_do_dono', GRUPO), false);
+  assert.equal(medidor.passo('onboarding_pronto', GRUPO), true);
+  assert.deepEqual(enviados, ['onboarding_pronto']);
+
+  local.setItem(M.CHAVE, JSON.stringify([{ u: GRUPO, e: ['onboarding_pronto', 'outra_coisa'] }, 'x', { u: 1 }]));
+  assert.equal(M.criarMedidor({ track: () => {}, armazenamento: local }).passo('onboarding_pronto', GRUPO), false);
+
+  const comErro = M.criarMedidor({ track: () => { throw new Error('gtag'); }, armazenamento: memoria() });
+  assert.equal(comErro.passo('onboarding_jogo', RASCUNHO), true);
+  assert.equal(M.criarMedidor({}).passo('onboarding_jogo', RASCUNHO), true, 'sem o carregador da landing');
+});
+
+test('sem localStorage (ou cheio) lembra enquanto a página está aberta', () => {
+  const enviados = [];
+  const semEspaco = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); }, removeItem() {} };
+  for (const armazenamento of [null, semEspaco]) {
+    enviados.length = 0;
+    const medidor = M.criarMedidor({ track: (nome) => enviados.push(nome), armazenamento });
+    medidor.passo('onboarding_previa', RASCUNHO);
+    medidor.passo('onboarding_previa', RASCUNHO);
+    assert.deepEqual(enviados, ['onboarding_previa']);
+  }
+});
+
+test('lembra os últimos 20 rascunhos ou grupos, não cresce sem fim', () => {
+  const local = memoria();
+  const medidor = M.criarMedidor({ track: () => {}, armazenamento: local });
+  for (let i = 0; i < 25; i++) medidor.passo('onboarding_jogo', 'r' + i);
+  const guardado = JSON.parse(local.dados.get(M.CHAVE));
+  assert.equal(guardado.length, M.LIMITE);
+  assert.equal(guardado[0].u, 'r5');
+});
+
+test('telas e vínculo viram os eventos certos', () => {
+  assert.equal(M.telaDoCriar('jogo'), 'onboarding_jogo');
+  assert.equal(M.telaDoCriar('previa'), 'onboarding_previa');
+  assert.equal(M.telaDoCriar('conta'), 'onboarding_conta');
+  assert.equal(M.telaDoCriar('outra'), null);
+  assert.equal(M.telaDaLista('lista'), 'onboarding_lista');
+  assert.equal(M.telaDaLista('eu-mando'), 'onboarding_eu_mando');
+  assert.equal(M.telaDaLista('pronto'), 'onboarding_pronto');
+  assert.equal(M.telaDaLista('pendente'), null, 'a espera conta pelo vínculo');
+  assert.equal(M.telaDaLista('carregando'), null);
+  assert.equal(M.vinculoDaLista('ativo'), 'onboarding_lista_ligada');
+  assert.equal(M.vinculoDaLista('pendente'), 'onboarding_lista_pendente');
+  for (const outro of ['nenhum', 'quebrado', 'desligado', 'erro', 'sessao']) assert.equal(M.vinculoDaLista(outro), null, outro);
+  assert.ok(Object.values(M.EVENTOS).every((nome) => /^onboarding_[a-z_]+$/.test(nome) && nome.length <= 40), 'nome de evento do GA4');
+});
+
+// ---------- As páginas ----------
+
+function elemento() {
+  return {
+    hidden: false, value: '', textContent: '', disabled: false, checked: false, innerHTML: '', className: '', open: false,
+    style: {}, filhos: [], ouvintes: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    addEventListener(nome, f) { (this.ouvintes[nome] = this.ouvintes[nome] || []).push(f); },
+    setAttribute(k, v) { this['@' + k] = String(v); },
+    getAttribute(k) { return '@' + k in this ? this['@' + k] : null; },
+    hasAttribute(k) { return '@' + k in this; },
+    removeAttribute(k) { delete this['@' + k]; },
+    appendChild(c) { this.filhos.push(c); return c; },
+    removeChild(c) { this.filhos.splice(this.filhos.indexOf(c), 1); },
+    get firstChild() { return this.filhos[0] || null; },
+    focus() {}, scrollIntoView() {}, querySelector() { return null; }, querySelectorAll() { return []; },
+  };
+}
+const esperar = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+
+/** Roda os scripts da página num vm com DOM de mentira; `api(metodo, caminho, corpo)` responde o fetch. */
+function pagina({ scripts, pathname, search = '', hash = '', local, sessao = memoria(), api, firebase, navegador, toque = false }) {
+  const els = new Map();
+  const $ = (id) => { if (!els.has(id)) els.set(id, elemento()); return els.get(id); };
+  const ouvintes = {};
+  const eventos = [];
+  const location = { pathname, search, hash, href: '', replace(url) { location.substituida = url; } };
+  const ctx = vm.createContext({
+    URLSearchParams, JSON, Promise, Date, Math, Array, Object, String, Number, Boolean, RegExp, Error, Uint8Array, setTimeout,
+    crypto: { randomUUID: () => OUTRO },
+    navigator: navegador || { userAgent: 'Mozilla/5.0 (Linux; Android 14)' },
+    history: { replaceState(_a, _b, url) { const i = url.indexOf('#'); location.hash = i >= 0 ? url.slice(i) : ''; } },
+    document: {
+      readyState: 'complete', title: '', visibilityState: 'visible',
+      getElementById: $, querySelector: () => null, querySelectorAll: () => [],
+      createElement: () => elemento(), createTextNode: (t) => ({ t }), addEventListener() {},
+    },
+    localStorage: local, sessionStorage: sessao, location,
+    SAQZ_FIREBASE_CONFIG: { apiKey: 'k', apiBaseUrl: 'https://api.saqz.test' },
+    firebase,
+    saqzTrack: (nome, params) => eventos.push([nome, params]),
+    addEventListener(nome, f) { (ouvintes[nome] = ouvintes[nome] || []).push(f); },
+    scrollTo() {}, setInterval: () => 1, clearInterval() {}, matchMedia: () => ({ matches: toque }), open: () => null,
+    fetch: async (url, opcoes = {}) => {
+      const [status, corpo] = await api(opcoes.method || 'GET', url.replace('https://api.saqz.test', ''), opcoes.body && JSON.parse(opcoes.body));
+      return { status, ok: status >= 200 && status < 300, text: async () => (corpo === undefined ? '' : JSON.stringify(corpo)) };
+    },
+  });
+  ctx.window = ctx;
+  for (const arquivo of scripts) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', arquivo), 'utf8'), ctx, { filename: arquivo });
+  return {
+    eventos, $, location,
+    passos: () => eventos.map((e) => e[0]).filter((n) => n.startsWith('onboarding_')),
+    tocar: async (id) => { for (const f of $(id).ouvintes.click || []) f({ preventDefault() {} }); await esperar(); },
+    navegar: async (ancora) => { location.hash = '#' + ancora; for (const f of ouvintes.hashchange || []) f(); await esperar(); },
+  };
+}
+
+const PAGINA_CRIAR = ['criar/rascunho.js', 'criar/medicao.js', 'criar/conta.js', 'criar/criar.js'];
+const PAGINA_LISTA = ['criar/rascunho.js', 'criar/medicao.js', 'criar/lista/logica.js', 'criar/lista/lista.js'];
+
+function rascunhoCompleto(local) {
+  const r = Object.assign(R.novo({ randomUUID: () => RASCUNHO }), { weekday: 'THURSDAY', startTime: '20:00', venue: 'Arena Praia' });
+  R.guardar(local, r);
+}
+
+test('/criar/: passo 1, prévia e conta, uma vez cada por rascunho, e quem volta não conta de novo', async () => {
+  const local = memoria();
+  rascunhoCompleto(local);
+  const abrir = (hash) => pagina({ scripts: PAGINA_CRIAR, pathname: '/criar/', hash, local, api: async () => [500] });
+
+  const p = abrir('#jogo');
+  assert.deepEqual(p.passos(), ['onboarding_jogo']);
+  await p.navegar('previa');
+  await p.tocar('colocar-lista');
+  assert.equal(p.location.hash, 'conta', '"Colocar a lista no meu grupo" leva à conta');
+  await p.navegar('conta');
+  await p.navegar('previa');
+  await p.navegar('jogo');
+  assert.deepEqual(p.passos(), ['onboarding_jogo', 'onboarding_previa', 'onboarding_conta']);
+  assert.ok(p.eventos.every(([, params]) => JSON.stringify(params) === '{}'), 'sem dado do rascunho no evento');
+
+  // Outro dia (ou a volta do Google): o mesmo rascunho cai na prévia e não conta de novo.
+  const volta = abrir('');
+  assert.equal(volta.location.hash, '#previa');
+  assert.deepEqual(volta.passos(), []);
+});
+
+test('/criar/: sem o medicao.js (falhou ao carregar) a página segue igual', () => {
+  const local = memoria();
+  const p = pagina({ scripts: PAGINA_CRIAR.filter((s) => !s.includes('medicao')), pathname: '/criar/', hash: '#jogo', local, api: async () => [500] });
+  assert.deepEqual(p.passos(), []);
+  assert.equal(p.$('tela-jogo').hidden, false);
+});
+
+function proximaQuinta() {
+  const d = new Date(Date.now() + 7 * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+function servidor({ vinculo = null, vincular = [] } = {}) {
+  const pedidos = [];
+  const respostas = vincular.slice();
+  const api = async (metodo, caminho, corpo) => {
+    pedidos.push([metodo, caminho, corpo]);
+    if (metodo === 'GET' && caminho === `/api/groups/${GRUPO}`) return [200, { id: GRUPO, name: 'Vôlei de quinta', profile: { modality: 'VOLLEYBALL' } }];
+    if (metodo === 'GET' && caminho === `/api/groups/${GRUPO}/games/${JOGO}`) {
+      return [200, { id: JOGO, status: 'PUBLISHED', startsAt: new Date(Date.now() + 7 * 86400000).toISOString(), localDate: proximaQuinta(), localTime: '20:00:00', capacity: 12, venue: { name: 'Arena' } }];
+    }
+    if (metodo === 'GET' && caminho.endsWith('/whatsapp-binding')) return vinculo ? [200, vinculo] : [404];
+    if (metodo === 'PUT' && caminho === '/api/session') return [200, { user: { id: 'dono', displayName: 'Ana Souza' } }];
+    if (metodo === 'PUT' && caminho.endsWith('/whatsapp-binding')) return respostas.shift();
+    if (metodo === 'POST' && caminho.endsWith('/whatsapp-share')) return [200, { text: 'Lista do *vôlei*\nVou: https://links.saqz.app/v/abc' }];
+    return [500];
+  };
+  return { api, pedidos };
+}
+const firebase = {
+  apps: [1],
+  auth: () => ({ onAuthStateChanged: (cb) => cb({ uid: 'fb', displayName: 'Ana', getIdToken: async () => 'token' }) }),
+};
+function abrirLista({ local, hash = '', srv, navegador, toque }) {
+  return pagina({ scripts: PAGINA_LISTA, pathname: '/criar/lista/', search: `?grupo=${GRUPO}&jogo=${JOGO}`, hash, local, api: srv.api, firebase, navegador, toque });
+}
+
+test('Lista no grupo: tela vista, esperando aprovação (202) e grupo ligado (200) com o Pronto', async () => {
+  const local = memoria();
+  const srv = servidor({ vincular: [[202, { groupName: 'Vôlei' }], [202, { groupName: 'Vôlei' }], [200, { groupName: 'Vôlei', listSent: true }]] });
+  const p = abrirLista({ local, srv });
+  await esperar();
+  assert.deepEqual(p.passos(), ['onboarding_lista']);
+
+  p.$('link-grupo').value = LINK;
+  await p.tocar('colocar');
+  assert.deepEqual(p.passos(), ['onboarding_lista', 'onboarding_lista_pendente']);
+  await p.tocar('colocar'); // "Já aprovei, conferir": segue esperando, não conta de novo
+  assert.deepEqual(p.passos(), ['onboarding_lista', 'onboarding_lista_pendente']);
+  await p.tocar('colocar');
+  assert.deepEqual(p.passos(), ['onboarding_lista', 'onboarding_lista_pendente', 'onboarding_lista_ligada', 'onboarding_pronto']);
+  assert.ok(p.eventos.every(([, params]) => JSON.stringify(params) === '{}'), 'nem o nome do grupo nem o link vão no evento');
+
+  // Outro dia: cai no Pronto e nada conta de novo.
+  const volta = abrirLista({ local, srv: servidor({ vinculo: { status: 'ACTIVE', groupName: 'Vôlei' } }) });
+  await esperar();
+  assert.equal(volta.$('tela-pronto').hidden, false);
+  assert.deepEqual(volta.passos(), []);
+});
+
+test('quem esperou a aprovação e volta com o grupo aprovado conta como ligado', async () => {
+  const local = memoria();
+  const espera = abrirLista({ local, srv: servidor({ vinculo: { status: 'PENDING_APPROVAL', groupName: 'Vôlei', inviteLink: LINK } }) });
+  await esperar();
+  assert.deepEqual(espera.passos(), ['onboarding_lista_pendente']);
+  const aprovado = abrirLista({ local, srv: servidor({ vinculo: { status: 'ACTIVE', groupName: 'Vôlei' } }) });
+  await esperar();
+  assert.deepEqual(aprovado.passos(), ['onboarding_lista_ligada', 'onboarding_pronto']);
+});
+
+test('Eu mando a lista: a tela, o WhatsApp aberto com o texto e o Pronto; erro do vínculo não conta', async () => {
+  const local = memoria();
+  const srv = servidor({ vincular: [[403, { code: 'FEATURE_DISABLED' }]] });
+  const p = abrirLista({ local, srv });
+  await esperar();
+  p.$('link-grupo').value = LINK;
+  await p.tocar('colocar');
+  assert.deepEqual(p.passos(), ['onboarding_lista'], '403 não é ligado nem esperando');
+
+  await p.navegar('eu-mando');
+  assert.deepEqual(p.passos(), ['onboarding_lista', 'onboarding_eu_mando']);
+  assert.equal(p.$('mandar').disabled, false, 'o texto do backend chegou');
+  await p.tocar('mandar');
+  assert.match(p.location.href, /^https:\/\/wa\.me\/\?text=/);
+  assert.deepEqual(p.passos(), ['onboarding_lista', 'onboarding_eu_mando', 'onboarding_lista_enviada', 'onboarding_pronto']);
+});
+
+test('Eu mando a lista: fechar a lista de apps do celular não conta como enviada; compartilhar conta', async () => {
+  let resposta = () => Promise.reject(Object.assign(new Error('fechou'), { name: 'AbortError' }));
+  const navegador = { userAgent: 'Mozilla/5.0 (iPhone)', share: () => resposta() };
+  const p = abrirLista({ local: memoria(), hash: '#eu-mando', srv: servidor(), navegador, toque: true });
+  await esperar();
+  await p.tocar('mandar');
+  assert.deepEqual(p.passos(), ['onboarding_eu_mando']);
+  assert.equal(p.$('tela-eu-mando').hidden, false, 'fica na tela');
+  resposta = () => Promise.resolve();
+  await p.tocar('mandar');
+  assert.deepEqual(p.passos(), ['onboarding_eu_mando', 'onboarding_lista_enviada', 'onboarding_pronto']);
+});
+
+test('as duas páginas carregam o medicao.js antes do próprio script, com a versão nova', () => {
+  const criar = fs.readFileSync(path.join(__dirname, '..', 'criar/index.html'), 'utf8');
+  const lista = fs.readFileSync(path.join(__dirname, '..', 'criar/lista/index.html'), 'utf8');
+  assert.match(criar, /analytics\.js" defer><\/script>[\s\S]*medicao\.js\?v=1" defer><\/script>[\s\S]*criar\.js\?v=3"/);
+  assert.match(lista, /analytics\.js" defer><\/script>[\s\S]*\.\.\/medicao\.js\?v=1" defer><\/script>[\s\S]*lista\.js\?v=3"/);
+});

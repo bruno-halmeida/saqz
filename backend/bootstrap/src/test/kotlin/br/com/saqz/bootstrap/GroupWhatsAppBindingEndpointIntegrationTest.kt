@@ -190,6 +190,8 @@ class GroupWhatsAppBindingEndpointIntegrationTest {
         assertEquals(false, read["bound"].booleanValue())
         assertEquals("PENDING_APPROVAL", read["status"].stringValue())
         assertEquals("Vôlei do CERET", read["groupName"].stringValue())
+        // A web confere de outro aparelho com o mesmo link: a espera devolve o link do convite colado.
+        assertEquals("https://chat.whatsapp.com/AbCdEf123456", read["inviteLink"].stringValue())
         assertEquals(0, reminders())
 
         directory.member = true

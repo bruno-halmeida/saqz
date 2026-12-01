@@ -1,90 +1,565 @@
-// "Lista no grupo" (saqz.app/criar/lista/?grupo=…&jogo=…), canvas Nova-lista. Esqueleto da fatia 2: confirma que o
-// jogo está salvo e carrega o grupo e o jogo da API (GET /api/groups/{id} e /api/groups/{id}/games/{id}). Colocar a
-// lista no grupo do WhatsApp é a fatia 4, que recebe os dois em window.SaqzListaNoGrupo e no evento
-// "saqz:lista-carregada".
+// Lista no grupo e Pronto (saqz.app/criar/lista/?grupo=…&jogo=…), fatia 4 do onboarding na web. Canvas "5 · Nova ordem":
+// Nova-lista e Nova-lista-pendente (a mesma tela, o mesmo campo), Nova-lista-eu-mando e Nova-pronto.
+// - Lista no grupo: o link do grupo do WhatsApp vai no PUT do whatsapp-binding. 200 vai ao Pronto (a lista sai no grupo
+//   pela fila); 202 espera a aprovação, e o "conferir" repete o mesmo PUT; o GET do vínculo diz em que pé está.
+// - Eu mando a lista: o texto pronto vem de POST .../whatsapp-share e sai pelo compartilhar do celular ou pelo wa.me.
+// - Pronto: o placar e quem confirmou (atualiza a cada 30 s com a aba à vista e ao voltar a ela), o WhatsApp do dono
+//   para os avisos (PATCH /api/session/profile, pode pular) e o app como opção.
+// O grupo fica guardado no navegador (logica.js): quem volta outro dia, pelo /criar/ ou por aqui, cai no Pronto.
 (function () {
   "use strict";
 
-  var R = window.SaqzRascunho;
+  var L = window.SaqzLista;
+  var M = window.SaqzMedicao;
   var SALVO = "saqz-criar-salvo";
+  var PEDIDO = "saqz-criar-eu-mando";
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  var ATUALIZAR_MS = 30000;
+  var TITULOS = {
+    lista: "Coloque a lista no seu grupo · Saqz",
+    pendente: "Quase lá · Saqz",
+    "eu-mando": "Mande a lista você mesmo · Saqz",
+    pronto: "Sua lista está no grupo · Saqz",
+  };
+  var TELAS = ["carregando", "lista", "eu-mando", "pronto"];
 
   function $(id) { return document.getElementById(id); }
+  function todos(seletor) { return Array.prototype.slice.call(document.querySelectorAll(seletor)); }
+  function armazenamento(nome) {
+    try {
+      var s = window[nome];
+      s.setItem("saqz-teste", "1");
+      s.removeItem("saqz-teste");
+      return s;
+    } catch (ignorado) {
+      return null;
+    }
+  }
+  function focar(el) { if (!el) return; try { el.focus({ preventScroll: true }); } catch (ignorado) { el.focus(); } }
 
+  var local = armazenamento("localStorage");
+  var sessao = armazenamento("sessionStorage");
   var params = new URLSearchParams(window.location.search);
-  var grupoId = params.get("grupo") || "";
-  var jogoId = params.get("jogo") || "";
+  var config = window.SAQZ_FIREBASE_CONFIG || {};
+  var base = String(config.apiBaseUrl || "").replace(/\/$/, "");
 
+  var registro = null;
+  var usuario = null;
+  var grupo = null;
+  var jogo = null;
+  var conta = null;
+  var vinculo = "nenhum";
+  var grupoDoWhatsApp = "";
+  // Link do convite do pedido que espera aprovação, devolvido pelo GET do vínculo (vale em outro navegador).
+  var linkDoPedido = "";
+  var tela = null;
+  var ocupado = false;
+  var mensagem = null;
+  var buscandoMensagem = false;
+  var buscandoLista = false;
+  var ultimaLista = 0;
+  var relogio = null;
+
+  // ---------- Medição ----------
+  // Um evento por passo (Lista no grupo, ligada, esperando aprovação, Eu mando, enviada, Pronto), uma vez por grupo neste
+  // navegador (medicao.js), pelo saqzTrack da landing. A medição nunca atrapalha a tela.
+  var medidor = M ? M.criarMedidor({
+    track: function (nome, params) { if (window.saqzTrack) window.saqzTrack(nome, params); },
+    armazenamento: local,
+  }) : null;
+  function medir(nome) { try { if (medidor && nome && registro) medidor.passo(nome, registro.groupId); } catch (ignorado) {} }
+
+  // ---------- API ----------
+  function api(metodo, caminho, corpo) {
+    return Promise.resolve().then(function () { return usuario.getIdToken(); }).then(function (token) {
+      var opcoes = { method: metodo, headers: { Authorization: "Bearer " + token } };
+      if (corpo !== undefined) {
+        opcoes.headers["Content-Type"] = "application/json";
+        opcoes.body = JSON.stringify(corpo);
+      }
+      return window.fetch(base + caminho, opcoes);
+    }).then(function (resposta) {
+      return resposta.text().then(function (texto) {
+        var dados = null;
+        try { dados = texto ? JSON.parse(texto) : null; } catch (ignorado) {}
+        return { status: resposta.status, ok: resposta.ok, dados: dados };
+      });
+    }).catch(function () { return { status: 0, ok: false, dados: null }; });
+  }
+  function rotaDoGrupo() { return "/api/groups/" + encodeURIComponent(registro.groupId); }
+  function rotaDoJogo() { return rotaDoGrupo() + "/games/" + encodeURIComponent(jogo.id); }
+
+  function guardar() { registro = L.guardarGrupo(local, registro) || registro; }
+  function atualizarUrl() {
+    var busca = "?grupo=" + encodeURIComponent(registro.groupId) + "&jogo=" + encodeURIComponent(registro.gameId);
+    try { history.replaceState(null, "", window.location.pathname + busca + window.location.hash); } catch (ignorado) {}
+  }
+
+  // ---------- Carga ----------
+  function erroDeCarga(texto, comCriar) {
+    mostrar("carregando");
+    $("carregando").hidden = true;
+    $("carregando-erro-texto").textContent = texto;
+    $("carregando-erro-acao").hidden = !comCriar;
+    $("carregando-erro").hidden = false;
+  }
+  function sessaoVencida() {
+    erroDeCarga("Sua sessão terminou. Recarregue a página e entre de novo na sua conta.", false);
+  }
+
+  /** O que a gravação da conta deixou (fatia 2): o aviso "Conta criada. O jogo de quinta, 3/12 está salvo." */
   function lerSalvo() {
     try {
-      var salvo = JSON.parse(window.sessionStorage.getItem(SALVO) || "null");
-      return salvo && salvo.groupId === grupoId && salvo.gameId === jogoId ? salvo : null;
+      var salvo = JSON.parse((sessao && sessao.getItem(SALVO)) || "null");
+      return salvo && salvo.groupId === registro.groupId ? salvo : null;
     } catch (ignorado) {
       return null;
     }
   }
 
-  function dataLocal(iso) {
-    var partes = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
-    return partes ? new Date(Number(partes[1]), Number(partes[2]) - 1, Number(partes[3])) : null;
-  }
-  function diaDa(data) {
-    return R.DIAS.filter(function (d) { return d.js === data.getDay(); })[0];
+  function carregar() {
+    var g = rotaDoGrupo();
+    Promise.all([
+      api("GET", g),
+      api("GET", g + "/games/" + encodeURIComponent(registro.gameId)),
+      api("GET", g + "/whatsapp-binding"),
+      api("PUT", "/api/session"),
+    ]).then(function (r) {
+      if (r[0].status === 401 || r[1].status === 401) { sessaoVencida(); return null; }
+      if ([403, 404].indexOf(r[0].status) >= 0 || [403, 404].indexOf(r[1].status) >= 0) {
+        // Grupo de outra conta (ou apagado): esquece, para o /criar/ não mandar de volta para cá.
+        try { if (local) local.removeItem(L.CHAVE); } catch (ignorado) {}
+        erroDeCarga("Não achamos este jogo nesta conta.", true);
+        return null;
+      }
+      if (!r[0].ok || !r[1].ok) { erroDeCarga("Não deu para carregar o seu jogo agora. Recarregue a página.", false); return null; }
+      grupo = r[0].dados;
+      jogo = r[1].dados;
+      conta = r[3].ok ? r[3].dados : null;
+      vinculo = r[2].ok ? L.estadoDoVinculo(r[2].dados) : "nenhum";
+      grupoDoWhatsApp = (r[2].ok && r[2].dados && r[2].dados.groupName) || "";
+      linkDoPedido = (r[2].ok && r[2].dados && L.linkDoGrupo(r[2].dados.inviteLink)) || "";
+      if (L.jogoAberto(jogo, Date.now())) return true;
+      // Outro dia: o jogo guardado já passou; o Pronto mostra o próximo da série.
+      return api("GET", g + "/games").then(function (lista) {
+        if (lista.ok && Array.isArray(lista.dados)) jogo = L.jogoAtual(jogo, lista.dados, Date.now());
+        return true;
+      });
+    }).then(function (pronto) {
+      if (!pronto) return;
+      if (registro.gameId !== jogo.id) { registro.gameId = jogo.id; guardar(); atualizarUrl(); }
+      pintarComum();
+      // Quem volta com o grupo já ligado (ou aprovado depois da espera) conta aqui; a resposta do PUT conta em colocar().
+      medir(M && M.vinculoDaLista(vinculo));
+      mostrar(telaPelaAncora());
+    });
   }
 
-  /** dados: nome, modalidade, data (AAAA-MM-DD), hora, local, vagas, diaria (centavos ou null), contaNova. */
-  function pintar(dados) {
-    var data = dataLocal(dados.data);
-    if (data) {
-      var dia = diaDa(data);
-      $("lista-salvo-texto").textContent = (dados.contaNova ? "Conta criada. " : "") +
-        "O jogo de " + dia.nome + ", " + data.getDate() + "/" + (data.getMonth() + 1) + " está salvo.";
-      $("lista-salvo").hidden = false;
-      $("lista-quando").textContent = dia.plural + ", " + dados.hora + (dados.local ? " · " + dados.local : "");
+  // ---------- Telas ----------
+  function ancora() { return String(window.location.hash || "").replace(/^#/, ""); }
+  function telaPelaAncora() {
+    var pedida = ancora();
+    var calculada = L.telaInicial(vinculo, registro, null);
+    if (pedida === "eu-mando") return "eu-mando";
+    if (pedida === "lista" && vinculo !== "ativo") return vinculo === "pendente" ? "pendente" : "lista";
+    if (pedida === "pronto" && (vinculo === "ativo" || registro.modo === "eu-mando")) return "pronto";
+    return calculada;
+  }
+  function irPara(destino, trocar) {
+    var alvo = destino === "pendente" ? "lista" : destino;
+    if (trocar) {
+      try { history.replaceState(null, "", window.location.pathname + window.location.search + "#" + alvo); } catch (ignorado) {}
+      mostrar(destino, true);
+    } else if (ancora() === alvo) {
+      mostrar(destino, true);
+    } else {
+      window.location.hash = alvo;
     }
-    var modalidade = R.modalidade(dados.modalidade) || R.MODALIDADES[0];
-    $("lista-nome").textContent = dados.nome || "";
-    $("lista-detalhes").textContent = dados.vagas + " vagas · " + modalidade.nome + " · " +
-      (dados.diaria ? "Diária " + R.reais(dados.diaria) : "Sem diária");
-    $("lista-cartao").hidden = false;
-    $("lista-carregando").hidden = true;
+  }
+  function mostrar(destino, focarTitulo) {
+    var secao = destino === "pendente" ? "lista" : destino;
+    var mudou = tela !== destino;
+    tela = destino;
+    TELAS.forEach(function (nome) { $("tela-" + nome).hidden = nome !== secao; });
+    if (TITULOS[destino]) document.title = TITULOS[destino];
+    if (secao === "lista") pintarLista();
+    if (destino === "eu-mando") prepararMensagem();
+    if (destino === "pronto") pintarPronto(); else pararAtualizacao();
+    if (mudou && destino !== "carregando") {
+      medir(M && M.telaDaLista(destino));
+      window.scrollTo(0, 0);
+      if (focarTitulo) {
+        var titulo = { lista: "lista-titulo", pendente: "pendente-titulo", "eu-mando": "eu-mando-titulo", pronto: "pronto-titulo" }[destino];
+        focar($(titulo));
+      }
+    }
   }
 
-  function erro(texto, comVolta) {
-    $("lista-erro-texto").textContent = texto;
-    $("lista-erro-acao").hidden = !comVolta;
-    $("lista-erro").hidden = false;
-    $("lista-carregando").hidden = true;
-  }
-
-  function dadosDaApi(grupo, jogo, contaNova) {
-    return {
-      nome: grupo.name,
+  function pintarComum() {
+    var nome = (conta && conta.user && conta.user.displayName) || (usuario && usuario.displayName) || "";
+    var avatar = L.iniciais(nome);
+    $("lista-avatar").textContent = avatar;
+    $("lista-avatar").hidden = !avatar;
+    var exemplo = L.exemploDaLista({
+      dono: nome,
       modalidade: grupo.profile && grupo.profile.modality,
       data: jogo.localDate,
-      hora: String(jogo.localTime || "").slice(0, 5),
+      hora: jogo.localTime,
       local: jogo.venue && jogo.venue.name,
       vagas: jogo.capacity,
-      diaria: jogo.noGameFee ? null : jogo.gameFeeCents,
-      contaNova: contaNova,
-    };
+    });
+    todos('[data-exemplo="intro"]').forEach(function (el) { el.textContent = exemplo.intro; });
+    todos('[data-exemplo="jogo"]').forEach(function (el) { el.textContent = exemplo.linhas[0]; });
+    todos('[data-exemplo="local"]').forEach(function (el) { el.textContent = exemplo.linhas[1]; });
+    todos('[data-exemplo="vagas"]').forEach(function (el) { el.textContent = exemplo.linhas[2]; });
+    todos('[data-exemplo="dono"]').forEach(function (el) { el.textContent = exemplo.confirmados[0]; });
   }
 
-  function iniciais(nome) {
-    var partes = String(nome || "").trim().split(/\s+/).filter(Boolean);
-    if (!partes.length) return "";
-    return (partes[0].charAt(0) + (partes.length > 1 ? partes[partes.length - 1].charAt(0) : "")).toUpperCase();
+  // ---------- Lista no grupo e espera da aprovação ----------
+  function pintarLista() {
+    var pendente = vinculo === "pendente";
+    $("tela-lista").setAttribute("data-estado", pendente ? "pendente" : "campo");
+    document.title = TITULOS[pendente ? "pendente" : "lista"];
+    var salvo = lerSalvo();
+    if (salvo && !pendente) {
+      var dia = L.diaCurto(salvo.data);
+      $("lista-salvo-texto").textContent = (salvo.contaNova ? "Conta criada. " : "") + (dia ? "O jogo de " + dia + " está salvo." : "O jogo está salvo.");
+      $("lista-salvo").hidden = false;
+    } else {
+      $("lista-salvo").hidden = true;
+    }
+    var nomeZap = grupoDoWhatsApp ? " " + grupoDoWhatsApp : "";
+    var avisoVinculo = "";
+    if (vinculo === "quebrado") avisoVinculo = "O Saqz saiu do grupo do WhatsApp" + nomeZap + ". Cole o link do grupo de novo para ele voltar.";
+    if (vinculo === "desligado") avisoVinculo = "A lista no grupo do WhatsApp" + nomeZap + " está desligada no app. Cole o link para ligar de novo.";
+    $("lista-vinculo-texto").textContent = avisoVinculo;
+    $("lista-vinculo").hidden = !avisoVinculo;
+    $("pendente-sub").textContent = "O Saqz pediu para entrar no " + (grupoDoWhatsApp || (grupo && grupo.name) || "grupo") + ".";
+    var campo = $("link-grupo");
+    if (pendente && !campo.value) campo.value = linkDoPedido || registro.link || "";
+  }
+
+  function erroDoLink(texto) {
+    $("erro-link").textContent = texto;
+    $("erro-link").hidden = !texto;
+    $("entrada-link").classList.toggle("invalida", Boolean(texto));
+    if (texto) $("link-grupo").setAttribute("aria-invalid", "true"); else $("link-grupo").removeAttribute("aria-invalid");
+  }
+  function erroDaLista(texto) {
+    $("lista-erro-texto").textContent = texto || "";
+    $("lista-erro").hidden = !texto;
+  }
+  function limparAvisosDaLista() {
+    erroDoLink("");
+    erroDaLista("");
+    $("pendente-ainda").hidden = true;
+    $("colar-apoio").hidden = true;
+  }
+  function trabalhando(sim, texto) {
+    ocupado = sim;
+    $("colocar").hidden = sim;
+    $("colocando").hidden = !sim;
+    if (texto) $("colocando-texto").textContent = texto;
+  }
+
+  function colar() {
+    var area = navigator.clipboard;
+    var semColar = function () { $("colar-apoio").hidden = false; focar($("link-grupo")); };
+    if (!area || typeof area.readText !== "function") { semColar(); return; }
+    // Chamado direto no toque: o Safari só deixa ler a área de transferência dentro do gesto.
+    var leitura;
+    try { leitura = area.readText(); } catch (ignorado) { semColar(); return; }
+    Promise.resolve(leitura).then(function (texto) {
+      limparAvisosDaLista();
+      if (!String(texto || "").trim()) { semColar(); return; }
+      var link = L.linkDoGrupo(texto);
+      $("link-grupo").value = link || String(texto).trim();
+      if (!link) erroDoLink(L.ERROS.formato);
+    }, semColar);
+  }
+
+  function colocar() {
+    if (ocupado) return;
+    var pendente = vinculo === "pendente";
+    var digitado = $("link-grupo").value;
+    limparAvisosDaLista();
+    if (!digitado.trim()) { erroDoLink(L.ERROS.vazio); focar($("link-grupo")); return; }
+    var link = L.linkDoGrupo(digitado);
+    if (!link) { erroDoLink(L.ERROS.formato); focar($("link-grupo")); return; }
+    trabalhando(true, pendente ? "Conferindo no WhatsApp…" : "Colocando a lista no grupo…");
+    api("PUT", rotaDoGrupo() + "/whatsapp-binding", { inviteLink: link }).then(function (r) {
+      trabalhando(false);
+      var res = L.resultadoDoVinculo(r.status, r.dados);
+      medir(M && M.vinculoDaLista(res.tipo));
+      if (res.tipo === "ativo") {
+        vinculo = "ativo";
+        grupoDoWhatsApp = res.grupoDoWhatsApp || grupoDoWhatsApp;
+        registro.modo = "saqz";
+        registro.link = null;
+        guardar();
+        irPara("pronto", true);
+        return;
+      }
+      if (res.tipo === "pendente") {
+        vinculo = "pendente";
+        grupoDoWhatsApp = res.grupoDoWhatsApp || grupoDoWhatsApp;
+        registro.link = link;
+        guardar();
+        tela = "pendente";
+        pintarLista();
+        if (pendente) { $("pendente-ainda").hidden = false; return; }
+        window.scrollTo(0, 0);
+        focar($("pendente-titulo"));
+        return;
+      }
+      if (res.tipo === "sessao") { sessaoVencida(); return; }
+      if (res.erro.campo) { erroDoLink(res.erro.texto); focar($("link-grupo")); } else erroDaLista(res.erro.texto);
+    });
+  }
+
+  // ---------- Eu mando a lista ----------
+  /** Um pedido por jogo, guardado: tocar de novo (ou voltar outro dia) devolve o mesmo código do Vou. */
+  function pedidoDoJogo() {
+    var guardado = null;
+    try { guardado = JSON.parse((local && local.getItem(PEDIDO)) || "null"); } catch (ignorado) {}
+    if (guardado && guardado.gameId === jogo.id && UUID.test(String(guardado.requestId))) return guardado.requestId;
+    var novo = window.SaqzRascunho.uuid();
+    try { if (local) local.setItem(PEDIDO, JSON.stringify({ gameId: jogo.id, requestId: novo })); } catch (ignorado) {}
+    return novo;
+  }
+  function desenharMensagem(alvo, texto) {
+    while (alvo.firstChild) alvo.removeChild(alvo.firstChild);
+    var corpo = document.createElement("span");
+    corpo.className = "bolha-texto";
+    L.partesDoTexto(texto).forEach(function (partes, i) {
+      if (i > 0) corpo.appendChild(document.createElement("br"));
+      partes.forEach(function (parte) {
+        var el;
+        if (parte.tipo === "negrito") { el = document.createElement("strong"); el.textContent = parte.valor; }
+        else if (parte.tipo === "link") { el = document.createElement("span"); el.className = "bolha-link"; el.textContent = parte.valor; }
+        else el = document.createTextNode(parte.valor);
+        corpo.appendChild(el);
+      });
+    });
+    var hora = document.createElement("span");
+    hora.className = "bolha-hora";
+    hora.textContent = "agora";
+    alvo.appendChild(corpo);
+    alvo.appendChild(hora);
+  }
+  function pintarMensagem() {
+    todos("[data-mensagem]").forEach(function (alvo) { desenharMensagem(alvo, mensagem.texto); });
+    $("mandar").disabled = false;
+  }
+  function erroDaMensagem(texto) {
+    $("eu-mando-erro-texto").textContent = texto || "";
+    $("eu-mando-erro").hidden = !texto;
+  }
+  function prepararMensagem(depois) {
+    if (mensagem && mensagem.jogo === jogo.id) { pintarMensagem(); if (depois) depois(); return; }
+    if (buscandoMensagem) return;
+    buscandoMensagem = true;
+    $("mandar").disabled = true;
+    erroDaMensagem("");
+    api("POST", rotaDoJogo() + "/whatsapp-share", { requestId: pedidoDoJogo() }).then(function (r) {
+      buscandoMensagem = false;
+      if (r.ok && r.dados && r.dados.text) {
+        mensagem = { jogo: jogo.id, texto: r.dados.text };
+        pintarMensagem();
+        if (depois) depois();
+        return;
+      }
+      if (r.status === 401) { sessaoVencida(); return; }
+      erroDaMensagem(r.status === 422
+        ? "Este jogo já começou ou foi cancelado. Recarregue a página para ver o próximo."
+        : "Não deu para preparar a mensagem agora. Confira a internet e tente de novo.");
+    });
+  }
+  function telaDeToque() {
+    try { return window.matchMedia("(pointer: coarse)").matches; } catch (ignorado) { return false; }
+  }
+  function abrirNoWhatsApp(url) {
+    var janela = null;
+    try { janela = window.open(url, "_blank"); } catch (ignorado) {}
+    if (janela) { try { janela.opener = null; } catch (ignorado) {} return; }
+    window.location.href = url;
+  }
+  /** Abre o WhatsApp com o texto (precisa do toque da pessoa: o texto já está carregado quando o botão liga). */
+  function mandar(botao) {
+    if (!mensagem || botao.disabled) return;
+    L.compartilhar(mensagem.texto, { navigator: navigator, telaDeToque: telaDeToque(), abrir: abrirNoWhatsApp }).then(function (resultado) {
+      if (resultado === "cancelou") return;
+      medir(M && M.EVENTOS.enviada);
+      if (vinculo !== "ativo") { registro.modo = "eu-mando"; guardar(); }
+      if (tela !== "pronto") irPara("pronto", true);
+    });
+  }
+
+  // ---------- Pronto ----------
+  function pintarPronto() {
+    var emMaos = vinculo !== "ativo";
+    $("pronto-grupo").textContent = (grupo && grupo.name) || "Seu grupo";
+    $("pronto-quando").textContent = L.quandoNoPronto(jogo.localDate, jogo.localTime);
+    $("pronto-local").textContent = jogo.venue && jogo.venue.name ? " · " + jogo.venue.name : "";
+    $("placar-vagas").textContent = "/" + jogo.capacity;
+    $("pronto-eu-mando").hidden = !emMaos;
+    $("baixar-app").href = L.lojaDoApp(navigator.userAgent, config);
+    pintarAvisos(false);
+    atualizarLista();
+    iniciarAtualizacao();
+    // Quem manda a lista por conta própria: o texto já vem, para o "Mandar" abrir o WhatsApp no mesmo toque.
+    if (emMaos) prepararMensagem();
+  }
+  function pintarPlacar(p) {
+    $("placar-vao").textContent = String(p.vao);
+    $("placar-espera").textContent = String(p.espera);
+    $("placar-nao-vai").textContent = String(p.naoVai);
+    var lista = $("pessoas");
+    var aberta = $("ver-lista").getAttribute("aria-expanded") === "true";
+    while (lista.firstChild) lista.removeChild(lista.firstChild);
+    p.confirmados.forEach(function (pessoa, i) {
+      var item = document.createElement("li");
+      if (i >= 6 && !aberta) item.hidden = true;
+      var avatar = document.createElement("span");
+      avatar.className = "pessoa-avatar";
+      avatar.setAttribute("aria-hidden", "true");
+      avatar.textContent = pessoa.iniciais;
+      var texto = document.createElement("span");
+      texto.className = "pessoa-texto";
+      var nome = document.createElement("span");
+      nome.className = "pessoa-nome";
+      nome.textContent = pessoa.nome;
+      var detalhe = document.createElement("span");
+      detalhe.className = "pessoa-detalhe";
+      detalhe.textContent = pessoa.detalhe;
+      texto.appendChild(nome);
+      texto.appendChild(detalhe);
+      item.appendChild(avatar);
+      item.appendChild(texto);
+      lista.appendChild(item);
+    });
+    $("ver-lista").hidden = p.confirmados.length <= 6;
+    $("confirmados-nota").hidden = p.confirmados.length > 1;
+  }
+  function atualizarLista() {
+    if (buscandoLista || !jogo) return;
+    buscandoLista = true;
+    ultimaLista = Date.now();
+    api("GET", rotaDoJogo() + "/attendance/roster").then(function (r) {
+      buscandoLista = false;
+      if (r.status === 401) { pararAtualizacao(); return; }
+      if (!r.ok || !r.dados) return;
+      pintarPlacar(L.placar(r.dados, jogo.capacity, conta && conta.user && conta.user.id));
+    });
+  }
+  function iniciarAtualizacao() {
+    if (relogio) return;
+    relogio = window.setInterval(function () {
+      if (tela === "pronto" && document.visibilityState !== "hidden") atualizarLista();
+    }, ATUALIZAR_MS);
+  }
+  function pararAtualizacao() {
+    if (relogio) window.clearInterval(relogio);
+    relogio = null;
+  }
+  function voltouParaAba() {
+    if (document.visibilityState === "hidden" || tela !== "pronto") return;
+    if (Date.now() - ultimaLista > 5000) atualizarLista();
+  }
+
+  // Avisos no WhatsApp do dono.
+  function pintarAvisos(acabouDeSalvar) {
+    var user = conta && conta.user;
+    var telefone = user && user.phone;
+    if (telefone) {
+      $("form-avisos").hidden = true;
+      $("avisos-titulo").textContent = "Avisos no seu WhatsApp";
+      $("avisos-ok-texto").textContent = acabouDeSalvar && !user.accountVerified
+        ? "Mandamos uma mensagem para " + L.telefoneDaConta(telefone) + " no WhatsApp. Toque no link dela para confirmar o número."
+        : "Os avisos vão para o WhatsApp " + L.telefoneDaConta(telefone) + ".";
+      $("avisos-ok").hidden = false;
+      $("avisos").hidden = false;
+      return;
+    }
+    $("avisos").hidden = registro.avisos === "pulou";
+    $("form-avisos").hidden = false;
+    $("avisos-ok").hidden = true;
+  }
+  function erroDoTelefone(texto) {
+    $("erro-telefone").textContent = texto || "";
+    $("erro-telefone").hidden = !texto;
+    $("entrada-telefone").classList.toggle("invalida", Boolean(texto));
+  }
+  function mascararTelefone() {
+    var campo = $("telefone");
+    var noFim = campo.selectionStart === null || campo.selectionStart >= campo.value.length;
+    var formatado = L.formatarTelefone(campo.value);
+    if (noFim && formatado !== campo.value) campo.value = formatado;
+  }
+  function salvarTelefone(evento) {
+    evento.preventDefault();
+    if ($("receber").disabled) return;
+    var digitos = L.digitosDoTelefone($("telefone").value);
+    if (!L.telefoneValido(digitos)) { erroDoTelefone("Informe o WhatsApp com DDD, só os números."); focar($("telefone")); return; }
+    erroDoTelefone("");
+    $("receber").disabled = true;
+    api("PATCH", "/api/session/profile", { phone: digitos }).then(function (r) {
+      $("receber").disabled = false;
+      if (r.ok && r.dados && r.dados.user) { conta = r.dados; pintarAvisos(true); return; }
+      if (r.status === 401) { sessaoVencida(); return; }
+      erroDoTelefone(r.status === 400 || r.status === 422
+        ? "Confira o número: DDD e os 8 ou 9 dígitos, sem o +55."
+        : "Não deu para salvar agora. Confira a internet e tente de novo.");
+    });
+  }
+  function pularAvisos() {
+    registro.avisos = "pulou";
+    guardar();
+    $("avisos").hidden = true;
+    focar($("pronto-titulo"));
+  }
+
+  // ---------- Início ----------
+  function ligar() {
+    $("colar").addEventListener("click", colar);
+    $("colocar").addEventListener("click", colocar);
+    $("link-grupo").addEventListener("input", function () { if (!$("erro-link").hidden) erroDoLink(""); });
+    $("link-grupo").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); colocar(); } });
+    $("mandar").addEventListener("click", function () { mandar($("mandar")); });
+    $("eu-mando-de-novo").addEventListener("click", function () { prepararMensagem(); });
+    $("mandar-de-novo").addEventListener("click", function () {
+      var botao = $("mandar-de-novo");
+      // Do Pronto: o texto atualizado (quem já confirmou) vem antes; o toque seguinte abre o WhatsApp.
+      if (mensagem && mensagem.jogo === jogo.id) { mandar(botao); return; }
+      prepararMensagem(function () { mandar(botao); });
+    });
+    $("form-avisos").addEventListener("submit", salvarTelefone);
+    $("telefone").addEventListener("input", mascararTelefone);
+    $("pular-avisos").addEventListener("click", pularAvisos);
+    $("ver-lista").addEventListener("click", function () {
+      var abrir = $("ver-lista").getAttribute("aria-expanded") !== "true";
+      $("ver-lista").setAttribute("aria-expanded", String(abrir));
+      $("ver-lista").textContent = abrir ? "Ver menos" : "Ver lista";
+      todos("#pessoas li").forEach(function (item, i) { item.hidden = !abrir && i >= 6; });
+    });
+    window.addEventListener("hashchange", function () { if (jogo) mostrar(telaPelaAncora(), true); });
+    document.addEventListener("visibilitychange", voltouParaAba);
+    window.addEventListener("focus", voltouParaAba);
   }
 
   function iniciar() {
+    var guardado = L.lerGrupo(local);
+    var grupoId = params.get("grupo") || (guardado ? guardado.groupId : "");
+    var jogoId = params.get("jogo") || (guardado && guardado.groupId === grupoId ? guardado.gameId : "");
     if (!UUID.test(grupoId) || !UUID.test(jogoId)) {
-      erro("Não achamos este jogo. Comece de novo pela página inicial.", true);
+      erroDeCarga("Não achamos este jogo. Crie o seu grupo pelo começo.", true);
       return;
     }
-    var salvo = lerSalvo();
-    if (salvo) pintar(salvo);
+    registro = L.grupoDaPagina(guardado, grupoId, jogoId);
+    guardar();
+    if (!params.get("grupo")) atualizarUrl();
+    ligar();
 
-    var config = window.SAQZ_FIREBASE_CONFIG || {};
     var auth;
     try {
       if (!window.firebase || !config.apiKey) throw new Error("sem firebase");
@@ -94,43 +569,21 @@
       auth = window.firebase.auth();
       if (config.authEmulatorUrl) auth.useEmulator(config.authEmulatorUrl, { disableWarnings: true });
     } catch (ignorado) {
-      if (!salvo) erro("Não deu para carregar agora. Confira a internet e recarregue a página.", false);
+      erroDeCarga("Não deu para carregar agora. Confira a internet e recarregue a página.", false);
       return;
     }
-    var base = String(config.apiBaseUrl || "").replace(/\/$/, "");
     var carregado = false;
     auth.onAuthStateChanged(function (user) {
       if (!user) {
-        if (!salvo) erro("Entre na sua conta para ver este grupo.", true);
+        usuario = null;
+        pararAtualizacao();
+        erroDeCarga("Entre na sua conta para ver este grupo. Ele está salvo no Saqz, e o app também mostra.", true);
         return;
       }
+      usuario = user;
       if (carregado) return;
       carregado = true;
-      var avatar = iniciais(user.displayName);
-      $("lista-avatar").textContent = avatar;
-      $("lista-avatar").hidden = !avatar;
-      Promise.resolve(user.getIdToken()).then(function (token) {
-        var pedido = { method: "GET", headers: { Authorization: "Bearer " + token } };
-        var g = encodeURIComponent(grupoId);
-        return Promise.all([
-          window.fetch(base + "/api/groups/" + g, pedido),
-          window.fetch(base + "/api/groups/" + g + "/games/" + encodeURIComponent(jogoId), pedido),
-        ]);
-      }).then(function (respostas) {
-        var naoAchou = respostas.some(function (r) { return r.status === 404 || r.status === 403; });
-        if (naoAchou) { erro("Não achamos este jogo nesta conta.", true); return null; }
-        if (!respostas[0].ok || !respostas[1].ok) throw new Error("status");
-        return Promise.all([respostas[0].json(), respostas[1].json()]);
-      }).then(function (corpos) {
-        if (!corpos) return;
-        var grupo = corpos[0];
-        var jogo = corpos[1];
-        pintar(dadosDaApi(grupo, jogo, Boolean(salvo && salvo.contaNova)));
-        window.SaqzListaNoGrupo = { grupo: grupo, jogo: jogo, auth: auth, apiBaseUrl: base };
-        try { document.dispatchEvent(new CustomEvent("saqz:lista-carregada", { detail: window.SaqzListaNoGrupo })); } catch (ignorado) {}
-      }).catch(function () {
-        if (!salvo) erro("Não deu para carregar o seu jogo agora. Recarregue a página.", false);
-      });
+      carregar();
     });
   }
 
