@@ -74,8 +74,8 @@ para `app.saqz`; não substitui a verificação do domínio.
 ## Sem o app instalado
 
 No celular a página redireciona sozinha, sem clique; os botões ficam de reserva. A exceção é o
-link de presença (`/attendance/<código>`), que no celular responde na própria página (seção
-"Vou na web", abaixo) e só cai no caminho da loja se o Firebase ou o script não carregarem.
+link de presença (`/attendance/<código>`), que no celular e no computador responde na própria página (seção
+"Vou na web", abaixo) e só cai no caminho antigo (loja ou QR) se o Firebase ou o script não carregarem.
 
 - **Android:** tenta abrir o app pelo `intent://` com o mesmo link. Sem o app, o Chrome
   segue para o Google Play; se o navegador recusar o intent sem toque, a página vai
@@ -105,8 +105,8 @@ link de presença (`/attendance/<código>`), que no celular responde na própria
 ## Vou na web (onboarding web, fatia 5)
 
 Os botões da lista no grupo do WhatsApp ("😍 Vou, me confirma!" e "😢 Não conseguirei ir!") abrem
-`https://links.saqz.app/attendance/<código>` (com `?saqz_intent=decline` no "não vou"). No celular, em vez
-de mandar à loja, o `index.html` carrega `assets/presenca.css`, o Firebase (compat 10.14.1, o mesmo do
+`https://links.saqz.app/attendance/<código>` (com `?saqz_intent=decline` no "não vou"). No celular e no
+computador, em vez de mandar à loja ou mostrar o QR, o `index.html` carrega `assets/presenca.css`, o Firebase (compat 10.14.1, o mesmo do
 `/comecar/`), `assets/links-config.js` e `assets/presenca.js`, e a pessoa termina ali, sem o app. Quadros do
 canvas: Nova-atleta-convite, Nova-atleta-telefone e Nova-atleta-confirmado.
 
@@ -134,7 +134,11 @@ canvas: Nova-atleta-convite, Nova-atleta-telefone e Nova-atleta-confirmado.
 - **Recarregar não grava de novo:** depois da resposta a URL ganha `#respondido` (no pedido de entrada, `#pedido`),
   e a página só mostra o estado: um "Não vou mais" não vira confirmação no F5, e o pedido não é refeito. Um toque
   novo no WhatsApp abre o link sem a marca e responde.
-- **Computador:** segue com o QR e as lojas (versão para computador fora do escopo).
+- **Computador e tablet:** o mesmo fluxo, sem QR (canvas "Convite no computador"). O `presenca.css` é do celular
+  para cima: abaixo de 600 px é o desenho do celular; de 600 px, um cartão de uma coluna mais largo, com o hero do
+  convite em cima também no telefone e nos avisos; de 880 px, um cartão de duas colunas (até 1040 px): hero ou
+  cartão do jogo à esquerda, a tela à direita. O "Já tem o app?" só aparece no celular. Se o fluxo não carregar,
+  o computador volta ao QR e às lojas.
 - **App instalado:** o link universal / App Link continua abrindo o app direto; a página oferece "Já tem o app?
   Abrir no app" (`intent://` no Android, `saqz:///` no iPhone).
 
@@ -175,5 +179,5 @@ window.SAQZ_LINKS_CONFIG = {
 
 O código de um lembrete sai do banco (`notification_attendance_links`, como em
 `tests/atores/cenarios/link-presenca.mjs`). Abra `/attendance/<código>` com o navegador em modo celular
-(o computador mostra o QR). Os testes de unidade: `node --test links-page/tests/*.test.cjs`.
+(abaixo de 600 px; acima, o layout do computador). Os testes de unidade: `node --test links-page/tests/*.test.cjs`.
 
