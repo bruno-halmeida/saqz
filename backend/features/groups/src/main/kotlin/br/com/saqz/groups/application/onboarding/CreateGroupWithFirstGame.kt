@@ -11,6 +11,8 @@ import br.com.saqz.groups.application.game.CreateGame
 import br.com.saqz.groups.application.game.GameCommandResult
 import br.com.saqz.groups.application.game.series.ScheduleSeriesSync
 import br.com.saqz.groups.domain.attendance.AttendanceIntent
+import br.com.saqz.groups.domain.attendance.AttendanceSource
+import br.com.saqz.groups.domain.attendance.AttendanceStatus
 import br.com.saqz.groups.domain.game.CreateGameInput
 import br.com.saqz.groups.domain.game.GameMutation
 import br.com.saqz.groups.domain.game.recurrence.WeeklyRecurrenceResolver
@@ -130,8 +132,19 @@ class CreateGroupWithFirstGame(
             ),
         )
         gameStep(lifecycle.execute(actor, group.id, gameId, draft.version, GameMutation.PUBLISH))
-        when (val going = attendance.execute(actor, group.id, gameId, intent = AttendanceIntent.CONFIRM, requestId = gameId)) {
-            is AttendanceCommandResult.Success -> Unit
+        // O "Vou" do próprio avulso esperaria o prazo atrás da prioridade de mensalista (regra de 13/10), e no grupo novo
+        // não há mensalista para proteger: o dono entra como no "Colocar no jogo" do organizador, que confirma com vaga.
+        val going = attendance.execute(
+            actor, group.id, gameId,
+            memberId = actor,
+            intent = AttendanceIntent.CONFIRM,
+            source = AttendanceSource.ORGANIZER,
+            reason = OWNER_ATTENDANCE_REASON,
+        )
+        when (going) {
+            is AttendanceCommandResult.Success -> check(going.attendance.status == AttendanceStatus.CONFIRMED) {
+                "owner was not confirmed in the first game: ${going.attendance.status}"
+            }
             else -> error("owner could not confirm the first game: $going")
         }
         return GroupWithFirstGameResult.Success(group.id, gameId, created = true)
@@ -169,6 +182,9 @@ class CreateGroupWithFirstGame(
         const val DEFAULT_CAPACITY = 12
         const val DEFAULT_DURATION_MINUTES = 120
         const val DEFAULT_CONFIRMATION_LEAD_MINUTES = 360
+
+        /** Motivo da presença do dono no histórico de respostas do jogo (o "Colocar no jogo" exige um). */
+        const val OWNER_ATTENDANCE_REASON = "Organizador do grupo"
 
         /** O primeiro jogo tem id derivado do grupo: a repetição do rascunho acha o mesmo jogo sem coluna nova. */
         fun firstGameId(groupId: UUID): UUID = UUID.nameUUIDFromBytes("web-onboarding:first-game:$groupId".toByteArray())
