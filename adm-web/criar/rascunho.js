@@ -230,8 +230,11 @@
     var inicio = proximoJogo(r, agora || new Date());
     var local = (r.venue || "").trim();
     if (!inicio) return null;
+    var diaDoJogo = dia(r.weekday);
     return {
       nome: nomeDoGrupo(r),
+      // A pergunta da conversa de exemplo: "Sábado tem jogo?" com o dia do jogo.
+      pergunta: diaDoJogo ? maiuscula(diaDoJogo.nome) + " tem jogo?" : "Tem jogo?",
       dataCurta: dataCurta(inicio),
       dataTitulo: maiuscula(dataCurta(inicio)),
       hora: r.startTime,

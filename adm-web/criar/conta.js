@@ -2,6 +2,7 @@
 // Mesmo caminho do /comecar/ (Firebase Auth com Google ou e-mail e senha, depois PUT /api/session) e, em seguida,
 // a gravação de uma vez: (cupom, se houver) POST /subscriptions/trial/coupon → POST /api/onboarding/group-and-game.
 // Nada vai para o banco antes do login. A gravação repete o mesmo draftId: erro ou repetição nunca criam dois grupos.
+// criarEntrada é o mesmo login sem a gravação: quem volta sem sessão à Lista no grupo e ao Pronto (/criar/lista/).
 (function (root, factory) {
   var api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;
@@ -19,6 +20,8 @@
   var JANELA_FALHOU = ["auth/popup-blocked", "auth/operation-not-supported-in-this-environment"];
   var JANELA_FECHADA = ["auth/popup-closed-by-user", "auth/cancelled-popup-request", "auth/user-cancelled"];
   var MARCA_REDIRECT = "saqz-criar-google";
+  // A ida ao Google que sai da Lista no grupo (entrar de novo) tem marca própria: a volta não grava nada no /criar/.
+  var MARCA_ENTRADA = "saqz-lista-google";
 
   function erroDeLogin(codigo) {
     if (codigo === "auth/email-already-in-use" || codigo === "auth/account-exists-with-different-credential") return "EMAIL_JA_EXISTE";
@@ -27,6 +30,76 @@
     if (codigo === "auth/too-many-requests") return "MUITAS_TENTATIVAS";
     if (codigo === "auth/network-request-failed") return "REDE";
     return "EMAIL_SENHA";
+  }
+
+  function tentar(chamada) {
+    try { return Promise.resolve(chamada()); } catch (erro) { return Promise.reject(erro); }
+  }
+
+  // Uma coisa por vez. O trabalho começa na hora (sem esperar um tick): a janela do Google só abre se o
+  // signInWithPopup sair no mesmo toque, senão o Safari bloqueia.
+  function umPorVez() {
+    var emAndamento = false;
+    function exclusivo(trabalho) {
+      if (emAndamento) return Promise.resolve();
+      emAndamento = true;
+      var andamento;
+      try { andamento = Promise.resolve(trabalho()); } catch (erro) { andamento = Promise.reject(erro); }
+      return andamento.then(function () { emAndamento = false; }, function () { emAndamento = false; });
+    }
+    exclusivo.ocupado = function () { return emAndamento; };
+    return exclusivo;
+  }
+
+  /** Marca da ida ao Google por redirecionamento, no sessionStorage: só a página que marcou retoma a volta. */
+  function marcador(sessao, marca) {
+    return {
+      marcar: function (valor) {
+        try {
+          if (!sessao) return;
+          if (valor) sessao.setItem(marca, valor); else sessao.removeItem(marca);
+        } catch (ignorado) {}
+      },
+      marcado: function () {
+        try { return Boolean(sessao && sessao.getItem(marca)); } catch (ignorado) { return false; }
+      },
+    };
+  }
+
+  /**
+   * Google no mesmo toque: a janela e, se ela não abre, o redirecionamento (marcado para a volta). `depois(credencial)`
+   * segue com a conta; a janela fechada pela pessoa avisa "livre"; o resto vira o erro GOOGLE.
+   */
+  function googleNoToque(c) {
+    var provedor = c.provedor;
+    return tentar(function () { return c.auth.signInWithPopup(provedor); }).then(c.depois, function (erro) {
+      var codigo = (erro && erro.code) || "unknown";
+      if (JANELA_FECHADA.indexOf(codigo) >= 0) { c.avisar({ tipo: "livre" }); return; }
+      if (JANELA_FALHOU.indexOf(codigo) >= 0 && typeof c.auth.signInWithRedirect === "function") {
+        c.marca.marcar("1");
+        return tentar(function () { return c.auth.signInWithRedirect(provedor); }).catch(function (falhou) {
+          c.marca.marcar(null);
+          c.medir("auth_error", { method: "google", code: (falhou && falhou.code) || "redirect" });
+          c.avisar({ tipo: "erro", codigo: "GOOGLE" });
+        });
+      }
+      c.medir("auth_error", { method: "google", code: codigo });
+      c.avisar({ tipo: "erro", codigo: "GOOGLE" });
+    });
+  }
+
+  /** Volta do Google pelo redirecionamento: a credencial vai para `depois`; sem conta (cancelou lá) avisa "livre". */
+  function voltaDoGoogle(c) {
+    c.avisar({ tipo: "entrando", metodo: "google" });
+    return tentar(function () { return c.auth.getRedirectResult(); }).then(function (credencial) {
+      c.marca.marcar(null);
+      if (!credencial || !credencial.user) { c.avisar({ tipo: "livre" }); return; }
+      return c.depois(credencial);
+    }, function (erro) {
+      c.marca.marcar(null);
+      c.medir("auth_error", { method: "google", code: (erro && erro.code) || "redirect" });
+      c.avisar({ tipo: "erro", codigo: "GOOGLE" });
+    });
   }
 
   function falha(codigo, extra) {
@@ -50,22 +123,14 @@
   function criarFluxo(deps) {
     var auth = deps.auth;
     var base = String(deps.apiBaseUrl || "").replace(/\/$/, "");
-    var emAndamento = false;
+    var exclusivo = umPorVez();
+    var marca = marcador(deps.sessao, MARCA_REDIRECT);
     var tentativa = 0;
     // Conta que nasceu nesta página: a nova tentativa depois de um erro continua sendo "Conta criada".
     var contasNovas = {};
 
     function avisar(evento) { try { deps.aviso(evento); } catch (ignorado) {} }
     function medir(nome, params) { try { if (deps.track) deps.track(nome, params || {}); } catch (ignorado) {} }
-    function marcar(valor) {
-      try {
-        if (!deps.sessao) return;
-        if (valor) deps.sessao.setItem(MARCA_REDIRECT, valor); else deps.sessao.removeItem(MARCA_REDIRECT);
-      } catch (ignorado) {}
-    }
-    function marcado() {
-      try { return Boolean(deps.sessao && deps.sessao.getItem(MARCA_REDIRECT)); } catch (ignorado) { return false; }
-    }
 
     function chamar(user, caminho, metodo, corpo) {
       return Promise.resolve(user.getIdToken()).then(function (token) {
@@ -154,17 +219,10 @@
         });
     }
 
-    // Uma coisa por vez. O trabalho começa na hora (sem esperar um tick): a janela do Google só abre se o
-    // signInWithPopup sair no mesmo toque, senão o Safari bloqueia.
-    function exclusivo(trabalho) {
-      if (emAndamento) return Promise.resolve();
-      emAndamento = true;
-      var andamento;
-      try { andamento = Promise.resolve(trabalho()); } catch (erro) { andamento = Promise.reject(erro); }
-      return andamento.then(function () { emAndamento = false; }, function () { emAndamento = false; });
-    }
-    function tentar(chamada) {
-      try { return Promise.resolve(chamada()); } catch (erro) { return Promise.reject(erro); }
+    function gravarComGoogle(credencial) {
+      var nova = Boolean(credencial.additionalUserInfo && credencial.additionalUserInfo.isNewUser);
+      medir(nova ? "sign_up" : "login", { method: "google" });
+      return gravar(credencial.user, { contaNova: nova, metodo: "google" });
     }
 
     function comGoogle() {
@@ -172,43 +230,15 @@
         var provedor = deps.provedorGoogle();
         avisar({ tipo: "entrando", metodo: "google" });
         medir("signup_start", { method: "google", mode: "criar" });
-        return tentar(function () { return auth.signInWithPopup(provedor); }).then(function (credencial) {
-          var nova = Boolean(credencial.additionalUserInfo && credencial.additionalUserInfo.isNewUser);
-          medir(nova ? "sign_up" : "login", { method: "google" });
-          return gravar(credencial.user, { contaNova: nova, metodo: "google" });
-        }, function (erro) {
-          var codigo = (erro && erro.code) || "unknown";
-          if (JANELA_FECHADA.indexOf(codigo) >= 0) { avisar({ tipo: "livre" }); return; }
-          if (JANELA_FALHOU.indexOf(codigo) >= 0 && typeof auth.signInWithRedirect === "function") {
-            marcar("1");
-            return tentar(function () { return auth.signInWithRedirect(provedor); }).catch(function (falhou) {
-              marcar(null);
-              medir("auth_error", { method: "google", code: (falhou && falhou.code) || "redirect" });
-              avisar({ tipo: "erro", codigo: "GOOGLE" });
-            });
-          }
-          medir("auth_error", { method: "google", code: codigo });
-          avisar({ tipo: "erro", codigo: "GOOGLE" });
-        });
+        return googleNoToque({ auth: auth, provedor: provedor, marca: marca, avisar: avisar, medir: medir, depois: gravarComGoogle });
       });
     }
 
     /** Volta do Google pelo redirecionamento: só grava se a ida saiu desta página (a marca da sessão). */
     function retomarGoogle() {
-      if (!marcado() || typeof auth.getRedirectResult !== "function") return Promise.resolve(false);
+      if (!marca.marcado() || typeof auth.getRedirectResult !== "function") return Promise.resolve(false);
       return exclusivo(function () {
-        avisar({ tipo: "entrando", metodo: "google" });
-        return tentar(function () { return auth.getRedirectResult(); }).then(function (credencial) {
-          marcar(null);
-          if (!credencial || !credencial.user) { avisar({ tipo: "livre" }); return; }
-          var nova = Boolean(credencial.additionalUserInfo && credencial.additionalUserInfo.isNewUser);
-          medir(nova ? "sign_up" : "login", { method: "google" });
-          return gravar(credencial.user, { contaNova: nova, metodo: "google" });
-        }, function (erro) {
-          marcar(null);
-          medir("auth_error", { method: "google", code: (erro && erro.code) || "redirect" });
-          avisar({ tipo: "erro", codigo: "GOOGLE" });
-        });
+        return voltaDoGoogle({ auth: auth, marca: marca, avisar: avisar, medir: medir, depois: gravarComGoogle });
       }).then(function () { return true; });
     }
 
@@ -258,9 +288,72 @@
       comEmail: comEmail,
       comContaAtual: comContaAtual,
       sair: sair,
-      ocupado: function () { return emAndamento; },
+      ocupado: exclusivo.ocupado,
     };
   }
 
-  return { criarFluxo: criarFluxo, navegadorInterno: navegadorInterno, erroDeLogin: erroDeLogin, MARCA_REDIRECT: MARCA_REDIRECT };
+  /**
+   * Só entrar, sem gravar nada: a volta à Lista no grupo, à espera e ao Pronto sem sessão (/criar/lista/). O mesmo login
+   * do criarFluxo: o Google no mesmo toque (a janela e, se ela não abre, o redirecionamento, com a marca própria desta
+   * página) e o e-mail e senha de quem já tem conta. Quem segue com a conta é a página, pelo evento "entrou".
+   *
+   * deps: auth, provedorGoogle(), sessao (sessionStorage), track(nome, params) e
+   *  aviso(evento)  { tipo: "entrando" | "livre" | "entrou" (user, metodo) | "erro" (codigo; login: erro do e-mail e senha) }
+   */
+  function criarEntrada(deps) {
+    var auth = deps.auth;
+    var exclusivo = umPorVez();
+    var marca = marcador(deps.sessao, MARCA_ENTRADA);
+
+    function avisar(evento) { try { deps.aviso(evento); } catch (ignorado) {} }
+    function medir(nome, params) { try { if (deps.track) deps.track(nome, params || {}); } catch (ignorado) {} }
+    function entrou(metodo) {
+      return function (credencial) {
+        var nova = Boolean(credencial.additionalUserInfo && credencial.additionalUserInfo.isNewUser);
+        medir(nova ? "sign_up" : "login", { method: metodo });
+        avisar({ tipo: "entrou", user: credencial.user, metodo: metodo });
+      };
+    }
+
+    function comGoogle() {
+      return exclusivo(function () {
+        var provedor = deps.provedorGoogle();
+        avisar({ tipo: "entrando", metodo: "google" });
+        return googleNoToque({ auth: auth, provedor: provedor, marca: marca, avisar: avisar, medir: medir, depois: entrou("google") });
+      });
+    }
+
+    function retomarGoogle() {
+      if (!marca.marcado() || typeof auth.getRedirectResult !== "function") return Promise.resolve(false);
+      return exclusivo(function () {
+        return voltaDoGoogle({ auth: auth, marca: marca, avisar: avisar, medir: medir, depois: entrou("google") });
+      }).then(function () { return true; });
+    }
+
+    function comEmail(email, senha) {
+      return exclusivo(function () {
+        avisar({ tipo: "entrando", metodo: "email" });
+        return tentar(function () { return auth.signInWithEmailAndPassword(email, senha); }).then(entrou("email"), function (erro) {
+          avisar({ tipo: "erro", codigo: erroDeLogin(erro && erro.code), login: true });
+        });
+      });
+    }
+
+    return {
+      comGoogle: comGoogle,
+      retomarGoogle: retomarGoogle,
+      comEmail: comEmail,
+      sair: function () { return tentar(function () { return auth.signOut(); }); },
+      ocupado: exclusivo.ocupado,
+    };
+  }
+
+  return {
+    criarFluxo: criarFluxo,
+    criarEntrada: criarEntrada,
+    navegadorInterno: navegadorInterno,
+    erroDeLogin: erroDeLogin,
+    MARCA_REDIRECT: MARCA_REDIRECT,
+    MARCA_ENTRADA: MARCA_ENTRADA,
+  };
 });

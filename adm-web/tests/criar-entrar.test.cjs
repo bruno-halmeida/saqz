@@ -1,0 +1,228 @@
+// Onboarding da web: quem volta à Lista no grupo (ou ao Pronto) sem sessão — saiu para copiar o link no WhatsApp, outro
+// navegador, sessão vencida — entra de novo ali mesmo e cai no passo do grupo. A página de verdade (rascunho, medição,
+// conta, lógica e lista.js) num vm com DOM de mentira e um Firebase falso que entra e sai.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const GRUPO = '0b5f8a52-6c1e-4f3a-9d7b-2e4c6a8f0d11';
+const JOGO = '7c3e1d90-2b4a-4e6f-8a1c-5d9e7f3b2a60';
+const LINK = 'https://chat.whatsapp.com/QAPEDIDO0001';
+const SCRIPTS = ['criar/rascunho.js', 'criar/medicao.js', 'criar/conta.js', 'criar/lista/logica.js', 'criar/lista/lista.js'];
+const esperar = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)); };
+
+function memoria(inicial = {}) {
+  const dados = new Map(Object.entries(inicial));
+  return { dados, getItem: (k) => (dados.has(k) ? dados.get(k) : null), setItem: (k, v) => dados.set(k, String(v)), removeItem: (k) => dados.delete(k) };
+}
+function elemento() {
+  return {
+    hidden: false, value: '', textContent: '', disabled: false, className: '', style: {}, filhos: [], ouvintes: {},
+    classList: { lista: new Set(), add(c) { this.lista.add(c); }, remove(c) { this.lista.delete(c); }, toggle() {}, contains(c) { return this.lista.has(c); } },
+    addEventListener(nome, f) { (this.ouvintes[nome] = this.ouvintes[nome] || []).push(f); },
+    setAttribute(k, v) { this['@' + k] = String(v); },
+    getAttribute(k) { return '@' + k in this ? this['@' + k] : null; },
+    removeAttribute(k) { delete this['@' + k]; },
+    appendChild(c) { this.filhos.push(c); return c; },
+    removeChild(c) { this.filhos.splice(this.filhos.indexOf(c), 1); },
+    get firstChild() { return this.filhos[0] || null; },
+    focus() {}, scrollIntoView() {},
+  };
+}
+
+/** Contas do Firebase falso: e-mail → { senha, uid }. O backend falso decide o grupo pelo uid do token. */
+function firebaseFalso(contas, logado) {
+  const ouvintes = [];
+  const usuario = (uid, email) => ({ uid, email, displayName: 'Ana Souza', getIdToken: async () => 'token-' + uid });
+  const auth = {
+    currentUser: logado ? usuario(logado, 'ana@exemplo.test') : null,
+    saidas: 0,
+    onAuthStateChanged(cb) { ouvintes.push(cb); setImmediate(() => cb(auth.currentUser)); },
+    trocar(user) { auth.currentUser = user; ouvintes.forEach((cb) => setImmediate(() => cb(user))); },
+    signInWithEmailAndPassword(email, senha) {
+      const conta = contas[email];
+      if (!conta || conta.senha !== senha) return Promise.reject({ code: 'auth/invalid-credential' });
+      const user = usuario(conta.uid, email);
+      auth.trocar(user);
+      return Promise.resolve({ user, additionalUserInfo: { isNewUser: false } });
+    },
+    signInWithPopup() { return Promise.reject({ code: 'auth/popup-closed-by-user' }); },
+    signOut() { auth.saidas += 1; auth.trocar(null); return Promise.resolve(); },
+  };
+  const firebase = { apps: [1], auth: () => auth };
+  firebase.auth.GoogleAuthProvider = function () { this.setCustomParameters = () => {}; };
+  return { firebase, auth };
+}
+
+/** O backend: o dono (uid "dono") lê o grupo e o vínculo; outra conta recebe 404; o atleta lê com o papel ATHLETE. */
+function backend({ vinculo = null, papel = { dono: 'OWNER', atleta: 'ATHLETE' }, vencida = false } = {}) {
+  const pedidos = [];
+  const api = async (metodo, caminho, token) => {
+    pedidos.push([metodo, caminho, token]);
+    const uid = String(token || '').replace('Bearer token-', '');
+    if (vencida) return [401, { code: 'UNAUTHORIZED' }];
+    if (!papel[uid]) return [404, { code: 'GROUP_NOT_FOUND' }];
+    if (metodo === 'GET' && caminho === `/api/groups/${GRUPO}`) return [200, { id: GRUPO, name: 'Vôlei de quinta', role: papel[uid], profile: { modality: 'COURT_VOLLEYBALL' } }];
+    if (metodo === 'GET' && caminho === `/api/groups/${GRUPO}/games/${JOGO}`) {
+      return [200, { id: JOGO, status: 'PUBLISHED', startsAt: new Date(Date.now() + 7 * 86400000).toISOString(), localDate: '2026-12-10', localTime: '20:00:00', capacity: 12, venue: { name: 'Arena' } }];
+    }
+    if (metodo === 'GET' && caminho.endsWith('/whatsapp-binding')) return vinculo ? [200, vinculo] : [200, { bound: false }];
+    if (metodo === 'PUT' && caminho === '/api/session') return [200, { user: { id: uid, displayName: 'Ana Souza' } }];
+    if (metodo === 'GET' && caminho.endsWith('/attendance/roster')) return [200, { confirmed: [], waitlisted: [], declined: [] }];
+    return [500];
+  };
+  return { api, pedidos };
+}
+
+function abrir({ local = memoria(), sessao = memoria(), hash = '', srv = backend(), contas = { 'ana@exemplo.test': { senha: 'certa-123', uid: 'dono' } }, logado = null, userAgent }) {
+  const els = new Map();
+  const $ = (id) => { if (!els.has(id)) els.set(id, elemento()); return els.get(id); };
+  const location = { pathname: '/criar/lista/', search: `?grupo=${GRUPO}&jogo=${JOGO}`, hash, href: '' };
+  const fb = firebaseFalso(contas, logado);
+  const ctx = vm.createContext({
+    URLSearchParams, JSON, Promise, Date, Math, Array, Object, String, Number, Boolean, RegExp, Error, Uint8Array, setTimeout, setImmediate,
+    crypto: { randomUUID: () => '5d2f4c1a-9b8e-4c7d-a6f5-3e2d1c0b9a87' },
+    navigator: { userAgent: userAgent || 'Mozilla/5.0 (Linux; Android 14)' },
+    history: { replaceState(_a, _b, url) { const i = url.indexOf('#'); location.hash = i >= 0 ? url.slice(i) : ''; } },
+    document: {
+      readyState: 'complete', title: '', visibilityState: 'visible',
+      getElementById: $, querySelector: () => null, querySelectorAll: () => [],
+      createElement: () => elemento(), createTextNode: (t) => ({ t }), addEventListener() {},
+    },
+    localStorage: local, sessionStorage: sessao, location,
+    SAQZ_FIREBASE_CONFIG: { apiKey: 'k', apiBaseUrl: 'https://api.saqz.test' },
+    firebase: fb.firebase,
+    saqzTrack: () => {},
+    addEventListener() {},
+    scrollTo() {}, setInterval: () => 1, clearInterval() {}, matchMedia: () => ({ matches: false }), open: () => null,
+    fetch: async (url, opcoes = {}) => {
+      const [status, corpo] = await srv.api(opcoes.method || 'GET', url.replace('https://api.saqz.test', ''), opcoes.headers && opcoes.headers.Authorization);
+      return { status, ok: status >= 200 && status < 300, text: async () => (corpo === undefined ? '' : JSON.stringify(corpo)) };
+    },
+  });
+  ctx.window = ctx;
+  for (const arquivo of SCRIPTS) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', arquivo), 'utf8'), ctx, { filename: arquivo });
+  const visivel = (id) => !$(id).hidden;
+  return {
+    $, local, srv, auth: fb.auth, location, visivel,
+    telaAberta: () => ['carregando', 'entrar', 'lista', 'eu-mando', 'pronto'].filter((t) => visivel('tela-' + t)),
+    entrarComEmail: async (email, senha) => {
+      $('entrar-email').value = email;
+      $('entrar-senha').value = senha;
+      for (const f of $('entrar-form-email').ouvintes.submit || []) f({ preventDefault() {} });
+      await esperar();
+    },
+    tocar: async (id) => { for (const f of $(id).ouvintes.click || []) f({ preventDefault() {} }); await esperar(); },
+  };
+}
+const guardado = (extra = {}) => memoria({ 'saqz-criar-grupo': JSON.stringify(Object.assign({ v: 1, groupId: GRUPO, gameId: JOGO, nome: 'Vôlei de quinta' }, extra)) });
+
+test('sem sessão: a tela de entrar (não "Criar um grupo" sozinho), com o grupo salvo pelo nome e nada pedido à API', async () => {
+  const p = abrir({ local: guardado() });
+  await esperar();
+  assert.deepEqual(p.telaAberta(), ['entrar']);
+  assert.equal(p.$('tela-entrar').getAttribute('data-estado'), 'entrar');
+  assert.equal(p.$('entrar-sub').textContent, 'O grupo Vôlei de quinta está salvo. Entre com a mesma conta e siga de onde parou.');
+  assert.equal(p.visivel('entrar-acoes'), true);
+  assert.equal(p.$('entrar-form-email').hidden, true, 'o e-mail abre no toque; o Google é o principal');
+  assert.deepEqual(p.srv.pedidos, []);
+});
+
+test('entrou com a conta do grupo: volta ao passo pendente (campo, espera da aprovação ou Pronto)', async () => {
+  for (const [vinculo, tela, estado] of [
+    [null, 'lista', 'campo'],
+    [{ status: 'PENDING_APPROVAL', groupName: 'Vôlei QA', inviteLink: LINK }, 'lista', 'pendente'],
+    [{ status: 'ACTIVE', groupName: 'Vôlei QA', bound: true }, 'pronto', null],
+  ]) {
+    const p = abrir({ local: guardado(), srv: backend({ vinculo }) });
+    await esperar();
+    await p.entrarComEmail('ana@exemplo.test', 'certa-123');
+    assert.deepEqual(p.telaAberta(), [tela], JSON.stringify(vinculo));
+    if (estado) assert.equal(p.$('tela-lista').getAttribute('data-estado'), estado);
+    if (estado === 'pendente') assert.equal(p.$('link-grupo').value, LINK);
+  }
+});
+
+test('voltar ao Eu mando sem sessão: depois de entrar, o mesmo passo da âncora', async () => {
+  const srv = backend();
+  const p = abrir({ local: guardado(), hash: '#eu-mando', srv });
+  await esperar();
+  assert.deepEqual(p.telaAberta(), ['entrar']);
+  await p.entrarComEmail('ana@exemplo.test', 'certa-123');
+  assert.deepEqual(p.telaAberta(), ['eu-mando']);
+});
+
+test('senha errada: o aviso no formulário e a tela continua; e-mail inválido nem chama o login', async () => {
+  const p = abrir({ local: guardado() });
+  await esperar();
+  await p.entrarComEmail('ana@exemplo.test', 'errada');
+  assert.deepEqual(p.telaAberta(), ['entrar']);
+  assert.equal(p.$('erro-entrar-form').hidden, false);
+  assert.equal(p.$('erro-entrar-form').textContent, 'E-mail ou senha não conferem.');
+  assert.equal(p.$('entrar-form-email').hidden, false, 'o formulário fica aberto com o erro');
+  await p.entrarComEmail('ana-sem-arroba', 'certa-123');
+  assert.equal(p.$('erro-entrar-email').textContent, 'Confira o e-mail.');
+  assert.deepEqual(p.srv.pedidos, []);
+});
+
+test('conta que não é dona do grupo guardado: avisa, oferece outra conta e criar um grupo, e não esquece o grupo', async () => {
+  const contas = { 'outra@exemplo.test': { senha: 'certa-123', uid: 'outra' }, 'ana@exemplo.test': { senha: 'certa-123', uid: 'dono' } };
+  const local = guardado();
+  const p = abrir({ local, contas });
+  await esperar();
+  await p.entrarComEmail('outra@exemplo.test', 'certa-123');
+  assert.deepEqual(p.telaAberta(), ['entrar']);
+  assert.equal(p.$('tela-entrar').getAttribute('data-estado'), 'outra-conta');
+  assert.equal(p.$('outra-conta-como').textContent, 'Você entrou como outra@exemplo.test.');
+  assert.ok(local.getItem('saqz-criar-grupo'), 'o grupo guardado fica para a conta certa');
+  // "Entrar com outra conta": sai e volta ao login; com a conta certa, o grupo abre.
+  await p.tocar('outra-conta-sair');
+  assert.equal(p.auth.saidas, 1);
+  assert.equal(p.$('tela-entrar').getAttribute('data-estado'), 'entrar');
+  await p.entrarComEmail('ana@exemplo.test', 'certa-123');
+  assert.deepEqual(p.telaAberta(), ['lista']);
+});
+
+test('atleta do grupo não segue como dono: o mesmo aviso de conta que não é a do grupo', async () => {
+  const contas = { 'bia@exemplo.test': { senha: 'certa-123', uid: 'atleta' } };
+  const p = abrir({ local: guardado(), contas });
+  await esperar();
+  await p.entrarComEmail('bia@exemplo.test', 'certa-123');
+  assert.equal(p.$('tela-entrar').getAttribute('data-estado'), 'outra-conta');
+});
+
+test('sessão vencida na API (401): sai da conta e mostra a tela de entrar, em vez de pedir para recarregar', async () => {
+  const p = abrir({ local: guardado(), srv: backend({ vencida: true }), logado: 'dono' });
+  await esperar();
+  assert.equal(p.auth.saidas, 1);
+  assert.deepEqual(p.telaAberta(), ['entrar']);
+});
+
+test('no Instagram e no Facebook o e-mail vira o principal, com o formulário aberto e o aviso do Google', async () => {
+  const p = abrir({ local: guardado(), userAgent: 'Mozilla/5.0 (iPhone) Instagram 300.0' });
+  await esperar();
+  assert.deepEqual(p.telaAberta(), ['entrar']);
+  assert.equal(p.$('entrar-form-email').hidden, false);
+  assert.equal(p.$('entrar-abrir-email').className, 'btn primeiro');
+  assert.equal(p.$('entrar-google').className, 'btn btn-contorno segundo');
+  assert.equal(p.$('entrar-google-nota').textContent, 'Dentro do Instagram e do Facebook o Google não deixa entrar. Use o e-mail.');
+});
+
+test('a página da Lista: a tela de entrar no HTML, o conta.js antes da lista e o logo que leva à landing', () => {
+  const ler = (arquivo) => fs.readFileSync(path.join(__dirname, '..', arquivo), 'utf8');
+  const lista = ler('criar/lista/index.html');
+  const criar = ler('criar/index.html');
+  assert.match(lista, /<section class="tela painel uma" id="tela-entrar" data-estado="entrar"/);
+  for (const texto of ['Entre para continuar', 'Entrar com o Google', 'Entrar com e-mail', 'Esta conta não é a do grupo', 'Entrar com outra conta']) {
+    assert.ok(lista.includes(texto), texto);
+  }
+  assert.match(lista, /id="entrar-senha" type="password" autocomplete="current-password"/);
+  assert.match(lista, /<a class="btn btn-contorno" href="\.\.\/#jogo">Criar um grupo<\/a>/);
+  assert.match(lista, /<script src="\.\.\/conta\.js\?v=2" defer><\/script>[\s\S]*<script src="lista\.js\?v=4" defer><\/script>/);
+  // O logo leva à raiz do site: no saqz.app é a landing, que não carrega o login do Firebase (a sessão fica).
+  for (const pagina of [lista, criar]) assert.match(pagina, /<a href="\/" aria-label="Saqz, página inicial">/);
+  const landing = ler('../landing-page/index.html');
+  assert.doesNotMatch(landing, /firebase-auth|signOut/);
+});

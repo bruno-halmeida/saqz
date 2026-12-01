@@ -20,16 +20,16 @@ function memoria() {
 
 test('o grupo fica guardado no navegador e volta igual; lixo e ids inválidos não entram', () => {
   const m = memoria();
-  L.guardarGrupo(m, { groupId: GRUPO, gameId: JOGO, modo: 'eu-mando', link: 'https://chat.whatsapp.com/AbCdEf123456', avisos: 'pulou' });
+  L.guardarGrupo(m, { groupId: GRUPO, gameId: JOGO, modo: 'eu-mando', link: 'https://chat.whatsapp.com/AbCdEf123456', avisos: 'pulou', nome: ' Vôlei de quinta ' });
   assert.deepEqual(L.lerGrupo(m), {
-    v: 1, groupId: GRUPO, gameId: JOGO, modo: 'eu-mando', link: 'https://chat.whatsapp.com/AbCdEf123456', avisos: 'pulou',
+    v: 1, groupId: GRUPO, gameId: JOGO, modo: 'eu-mando', link: 'https://chat.whatsapp.com/AbCdEf123456', avisos: 'pulou', nome: 'Vôlei de quinta',
   });
   m.setItem(L.CHAVE, '{nada');
   assert.equal(L.lerGrupo(m), null);
   m.setItem(L.CHAVE, JSON.stringify({ groupId: 'x', gameId: JOGO }));
   assert.equal(L.lerGrupo(m), null);
-  L.guardarGrupo(m, { groupId: GRUPO, gameId: JOGO, modo: 'qualquer', link: 'não é link', avisos: 'sim' });
-  assert.deepEqual(L.lerGrupo(m), { v: 1, groupId: GRUPO, gameId: JOGO, modo: null, link: null, avisos: null });
+  L.guardarGrupo(m, { groupId: GRUPO, gameId: JOGO, modo: 'qualquer', link: 'não é link', avisos: 'sim', nome: 'x'.repeat(81) });
+  assert.deepEqual(L.lerGrupo(m), { v: 1, groupId: GRUPO, gameId: JOGO, modo: null, link: null, avisos: null, nome: null });
   // Armazenamento bloqueado (aba anônima do Safari antigo) não derruba a página.
   const travado = { getItem() { throw new Error('bloqueado'); }, setItem() { throw new Error('bloqueado'); } };
   assert.equal(L.lerGrupo(travado), null);
@@ -37,11 +37,12 @@ test('o grupo fica guardado no navegador e volta igual; lixo e ids inválidos n�
 });
 
 test('o mesmo grupo mantém o que já se sabia dele; outro grupo começa do zero', () => {
-  const guardado = { groupId: GRUPO, gameId: JOGO, modo: 'eu-mando', link: null, avisos: 'pulou' };
+  const guardado = { groupId: GRUPO, gameId: JOGO, modo: 'eu-mando', link: null, avisos: 'pulou', nome: 'Vôlei de quinta' };
   assert.equal(L.grupoDaPagina(guardado, GRUPO, OUTRO).modo, 'eu-mando');
   assert.equal(L.grupoDaPagina(guardado, GRUPO, OUTRO).gameId, OUTRO);
   assert.equal(L.grupoDaPagina(guardado, GRUPO, OUTRO).avisos, 'pulou');
-  assert.deepEqual(L.grupoDaPagina(guardado, OUTRO, JOGO), { v: 1, groupId: OUTRO, gameId: JOGO, modo: null, link: null, avisos: null });
+  assert.equal(L.grupoDaPagina(guardado, GRUPO, OUTRO).nome, 'Vôlei de quinta');
+  assert.deepEqual(L.grupoDaPagina(guardado, OUTRO, JOGO), { v: 1, groupId: OUTRO, gameId: JOGO, modo: null, link: null, avisos: null, nome: null });
 });
 
 test('link do grupo: o link, o código sozinho ou o convite inteiro colado do WhatsApp', () => {
@@ -212,4 +213,18 @@ test('app como opção: iPhone vai à App Store, o resto à Google Play', () => 
   assert.equal(L.lojaDoApp('Mozilla/5.0 (Linux; Android 15)', config), config.androidPlayStoreUrl);
   assert.equal(L.lojaDoApp('Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)', config), config.androidPlayStoreUrl);
   assert.equal(L.lojaDoApp('iPhone', {}), '/');
+});
+
+test('entrar de novo: o grupo salvo pelo nome, os avisos do login e quem pode seguir com o grupo', () => {
+  assert.equal(L.grupoSalvo({ nome: 'Vôlei de quinta' }), 'O grupo Vôlei de quinta está salvo. Entre com a mesma conta e siga de onde parou.');
+  assert.equal(L.grupoSalvo({ nome: null }), 'O seu grupo está salvo. Entre com a mesma conta e siga de onde parou.');
+  assert.equal(L.grupoSalvo(null), 'O seu grupo está salvo. Entre com a mesma conta e siga de onde parou.');
+  assert.equal(L.erroDaEntrada('EMAIL_SENHA'), 'E-mail ou senha não conferem.');
+  assert.equal(L.erroDaEntrada('GOOGLE'), 'Não deu para entrar com o Google. Tente de novo ou entre com o e-mail.');
+  assert.equal(L.erroDaEntrada('REDE'), 'Sem conexão agora. Confira a internet e tente de novo.');
+  assert.equal(L.erroDaEntrada('QUALQUER'), 'E-mail ou senha não conferem.');
+  assert.ok(L.donoDoGrupo({ role: 'OWNER' }));
+  assert.ok(L.donoDoGrupo({ role: 'ADMIN' }));
+  assert.ok(!L.donoDoGrupo({ role: 'ATHLETE' }), 'atleta do grupo não segue como dono');
+  assert.ok(L.donoDoGrupo({}), 'sem o papel na resposta, quem decide é o 403/404 do backend');
 });

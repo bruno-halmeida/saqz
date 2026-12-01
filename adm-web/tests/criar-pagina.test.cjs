@@ -74,9 +74,18 @@ test('conta: Google principal, e-mail sempre visível, 14 dias sem cartão, cupo
   assert.match(conta, /Mais rápido · sem criar senha/);
   assert.match(conta, /14 dias grátis, sem cartão/);
   assert.match(conta, /Tenho um cupom/);
-  assert.match(conta, /href="\/termos\/">Termos<\/a> e a <a href="\/privacidade\/">Política de privacidade/);
+  // Termos e Privacidade do saqz.app em aba nova: não tiram a pessoa do fluxo (e valem também fora do saqz.app).
+  assert.match(conta, /<a href="https:\/\/saqz\.app\/termos\/" target="_blank" rel="noopener">Termos<\/a> e a <a href="https:\/\/saqz\.app\/privacidade\/" target="_blank" rel="noopener">Política de privacidade/);
+  assert.doesNotMatch(html, /href="\/(termos|privacidade)\/"/);
   assert.doesNotMatch(html, /<input[^>]*type="tel"|autocomplete="tel|<label[^>]*>\s*(Telefone|Celular|WhatsApp)/i, 'o telefone não é pedido aqui');
   assert.match(conta, /Não deu para salvar|conta-erro/);
+});
+
+test('textos da conferência do PO: o cupom não diz que nada foi criado, e a pergunta do exemplo segue o dia do jogo', () => {
+  // A conta já existe quando o cupom é recusado: só o jogo não foi salvo.
+  assert.match(js, /CUPOM_INVALIDO: \["O cupom não foi aceito\.", "Confira o código ou apague para seguir sem ele\. Seu jogo ainda não foi salvo e continua aqui\."\]/);
+  assert.doesNotMatch(js, /Nada foi criado e o seu jogo/);
+  assert.match(html, /color: #111B21;" data-demo="pergunta">Quinta tem jogo\?<\/span>/);
 });
 
 test('no Instagram e no Facebook o e-mail vira o principal, com o formulário logo abaixo', () => {
@@ -177,7 +186,7 @@ test('Pronto (Nova-pronto): placar, avisos no WhatsApp do dono (pode pular), que
 });
 
 test('quem volta outro dia cai no Pronto: o grupo fica guardado e o /criar/ sem rascunho manda para lá', () => {
-  assert.match(lista, /<script src="logica\.js\?v=1" defer><\/script>\s*<script src="lista\.js\?v=3" defer><\/script>/);
+  assert.match(lista, /<script src="\.\.\/conta\.js\?v=2" defer><\/script>\s*<script src="logica\.js\?v=2" defer><\/script>\s*<script src="lista\.js\?v=4" defer><\/script>/);
   assert.match(listaJs, /var guardado = L\.lerGrupo\(local\);/);
   assert.match(js, /var GRUPO_CRIADO = "saqz-criar-grupo";/);
   assert.match(js, /if \(grupoJaCriado\(params\)\) \{ window\.location\.replace\("lista\/"\); return; \}/);

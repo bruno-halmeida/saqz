@@ -290,3 +290,99 @@ test('navegador do Instagram e do Facebook é reconhecido; Safari e Chrome não'
   assert.equal(C.navegadorInterno('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1'), false);
   assert.equal(C.navegadorInterno('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36'), false);
 });
+
+// ---------- Entrar de novo (a sessão caiu na Lista no grupo ou no Pronto): só o login, sem gravar nada ----------
+function montarEntrada(opcoes = {}) {
+  const avisos = [];
+  const medidas = [];
+  const sessao = new Map();
+  const user = { uid: 'u-2', email: 'ana@exemplo.test' };
+  const auth = {
+    popups: 0, redirects: 0, saidas: 0, emails: [],
+    signInWithPopup() {
+      this.popups += 1;
+      if (opcoes.popup) return opcoes.popup();
+      return Promise.resolve({ user, additionalUserInfo: { isNewUser: false } });
+    },
+    signInWithRedirect() { this.redirects += 1; return new Promise(() => {}); },
+    getRedirectResult() { return Promise.resolve(opcoes.semRetornoDoGoogle ? { user: null } : { user, additionalUserInfo: { isNewUser: false } }); },
+    signInWithEmailAndPassword(email, senha) {
+      this.emails.push([email, senha]);
+      if (opcoes.erroDeLogin) return Promise.reject({ code: opcoes.erroDeLogin });
+      return Promise.resolve({ user });
+    },
+    createUserWithEmailAndPassword() { throw new Error('entrar de novo não cria conta'); },
+    signOut() { this.saidas += 1; return Promise.resolve(); },
+  };
+  const entrada = C.criarEntrada({
+    auth,
+    provedorGoogle: () => ({ providerId: 'google.com' }),
+    sessao: { getItem: (k) => (sessao.has(k) ? sessao.get(k) : null), setItem: (k, v) => sessao.set(k, v), removeItem: (k) => sessao.delete(k) },
+    aviso: (evento) => avisos.push(evento),
+    track: (nome, params) => medidas.push({ nome, params }),
+  });
+  return { entrada, auth, user, avisos, medidas, sessao };
+}
+
+test('entrar de novo com o Google: a janela no mesmo toque e "entrou" com a conta, sem gravar nada', async () => {
+  const t = montarEntrada();
+  t.entrada.comGoogle();
+  assert.equal(t.auth.popups, 1, 'a janela abre no mesmo toque');
+  assert.equal(t.entrada.ocupado(), true);
+  await flush();
+  assert.deepEqual(t.avisos.map((a) => a.tipo), ['entrando', 'entrou']);
+  assert.equal(ultimo(t.avisos).user, t.user);
+  assert.equal(ultimo(t.avisos).metodo, 'google');
+  assert.deepEqual(t.medidas, [{ nome: 'login', params: { method: 'google' } }]);
+  assert.equal(t.entrada.ocupado(), false);
+});
+
+test('entrar de novo: janela bloqueada vai pelo redirecionamento com a marca da Lista, não a do /criar/', async () => {
+  const t = montarEntrada({ popup: () => Promise.reject({ code: 'auth/popup-blocked' }) });
+  t.entrada.comGoogle();
+  await flush();
+  assert.equal(t.auth.redirects, 1);
+  assert.equal(t.sessao.get(C.MARCA_ENTRADA), '1');
+  assert.equal(t.sessao.has(C.MARCA_REDIRECT), false, 'a volta não pode gravar um rascunho no /criar/');
+  assert.notEqual(C.MARCA_ENTRADA, C.MARCA_REDIRECT);
+  const volta = montarEntrada();
+  assert.equal(await volta.entrada.retomarGoogle(), false, 'sem a marca, nada a retomar');
+  volta.sessao.set(C.MARCA_ENTRADA, '1');
+  assert.equal(await volta.entrada.retomarGoogle(), true);
+  assert.equal(volta.sessao.has(C.MARCA_ENTRADA), false);
+  assert.deepEqual(volta.avisos.map((a) => a.tipo), ['entrando', 'entrou']);
+  const cancelou = montarEntrada({ semRetornoDoGoogle: true });
+  cancelou.sessao.set(C.MARCA_ENTRADA, '1');
+  await cancelou.entrada.retomarGoogle();
+  assert.deepEqual(cancelou.avisos.map((a) => a.tipo), ['entrando', 'livre']);
+});
+
+test('entrar de novo: fechar a janela volta à tela; outro erro do Google vira o aviso GOOGLE', async () => {
+  const fechou = montarEntrada({ popup: () => Promise.reject({ code: 'auth/popup-closed-by-user' }) });
+  fechou.entrada.comGoogle();
+  await flush();
+  assert.deepEqual(ultimo(fechou.avisos), { tipo: 'livre' });
+  const falhou = montarEntrada({ popup: () => Promise.reject({ code: 'auth/internal-error' }) });
+  falhou.entrada.comGoogle();
+  await flush();
+  assert.deepEqual(ultimo(falhou.avisos), { tipo: 'erro', codigo: 'GOOGLE' });
+});
+
+test('entrar de novo com e-mail e senha: entra com a conta que existe; senha errada vira aviso do formulário', async () => {
+  const t = montarEntrada();
+  t.entrada.comEmail('ana@exemplo.test', 'segredo-123');
+  await flush();
+  assert.deepEqual(t.auth.emails, [['ana@exemplo.test', 'segredo-123']]);
+  assert.equal(ultimo(t.avisos).tipo, 'entrou');
+  assert.equal(ultimo(t.avisos).metodo, 'email');
+  const errada = montarEntrada({ erroDeLogin: 'auth/invalid-credential' });
+  errada.entrada.comEmail('ana@exemplo.test', 'errada');
+  await flush();
+  assert.deepEqual(ultimo(errada.avisos), { tipo: 'erro', codigo: 'EMAIL_SENHA', login: true });
+  const muitas = montarEntrada({ erroDeLogin: 'auth/too-many-requests' });
+  muitas.entrada.comEmail('ana@exemplo.test', 'x');
+  await flush();
+  assert.equal(ultimo(muitas.avisos).codigo, 'MUITAS_TENTATIVAS');
+  await t.entrada.sair();
+  assert.equal(t.auth.saidas, 1);
+});

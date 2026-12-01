@@ -148,6 +148,13 @@ test('exemplo da prévia usa o próximo dia e hora do jogo, sem a linha de prior
   assert.equal(R.exemplo(R.novo(), terca), null);
 });
 
+test('a pergunta da conversa de exemplo usa o dia do jogo do rascunho ("Sábado tem jogo?")', () => {
+  const terca = new Date(2026, 11, 1, 10, 0);
+  assert.equal(R.exemplo(completo(), terca).pergunta, 'Quinta tem jogo?');
+  assert.equal(R.exemplo(completo({ weekday: 'SATURDAY' }), terca).pergunta, 'Sábado tem jogo?');
+  assert.equal(R.exemplo(completo({ weekday: 'TUESDAY' }), terca).pergunta, 'Terça tem jogo?');
+});
+
 test('erros 400 do backend levam ao campo, com o passo 1 primeiro', () => {
   const recusa = R.errosDoBackend({ 'group.name': ['objectionable'], 'game.venue.name': ['must be between 2 and 120 characters'] });
   assert.deepEqual(recusa.primeiro, { tela: 'jogo', campo: 'venue' });

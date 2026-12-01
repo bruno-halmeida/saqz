@@ -255,6 +255,10 @@ body:has(.saqz-consent:not([hidden])) .rodape { padding-bottom: 120px; }
 
 /* ---------- Lista no grupo, espera da aprovação, Eu mando e Pronto (fatia 4; quadros Nova-lista, Nova-lista-pendente,
    Nova-lista-eu-mando e Nova-pronto) ---------- */
+/* Entrar de novo (sessão caiu): o login, ou o aviso de que a conta que entrou não é a do grupo. */
+#tela-entrar[data-estado="entrar"] .so-outra-conta,
+#tela-entrar[data-estado="outra-conta"] .so-entrar { display: none !important; }
+#tela-entrar .nota a { font-weight: 600; }
 #tela-lista[data-estado="campo"] .so-pendente,
 #tela-lista[data-estado="pendente"] .so-campo { display: none !important; }
 .cartao { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--branco); border: 1px solid var(--linha); border-radius: 16px; }

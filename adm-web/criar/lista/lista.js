@@ -6,11 +6,14 @@
 // - Pronto: o placar e quem confirmou (atualiza a cada 30 s com a aba à vista e ao voltar a ela), o WhatsApp do dono
 //   para os avisos (PATCH /api/session/profile, pode pular) e o app como opção.
 // O grupo fica guardado no navegador (logica.js): quem volta outro dia, pelo /criar/ ou por aqui, cai no Pronto.
+// Sem sessão (saiu para copiar o link no WhatsApp, outro navegador, sessão vencida): a tela de entrar, com o mesmo login
+// do /criar/ (conta.js); depois de entrar, a página volta ao passo do grupo. Conta que não é dona do grupo: avisa.
 (function () {
   "use strict";
 
   var L = window.SaqzLista;
   var M = window.SaqzMedicao;
+  var C = window.SaqzConta;
   var SALVO = "saqz-criar-salvo";
   var PEDIDO = "saqz-criar-eu-mando";
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -18,10 +21,11 @@
   var TITULOS = {
     lista: "Coloque a lista no seu grupo · Saqz",
     pendente: "Quase lá · Saqz",
+    entrar: "Entre para continuar · Saqz",
     "eu-mando": "Mande a lista você mesmo · Saqz",
     pronto: "Sua lista está no grupo · Saqz",
   };
-  var TELAS = ["carregando", "lista", "eu-mando", "pronto"];
+  var TELAS = ["carregando", "entrar", "lista", "eu-mando", "pronto"];
 
   function $(id) { return document.getElementById(id); }
   function todos(seletor) { return Array.prototype.slice.call(document.querySelectorAll(seletor)); }
@@ -44,7 +48,15 @@
   var base = String(config.apiBaseUrl || "").replace(/\/$/, "");
 
   var registro = null;
+  var auth = null;
   var usuario = null;
+  // A conta cuja carga já começou: outra conta (entrou de novo com outra) carrega de novo.
+  var contaCarregada = null;
+  // Entrar de novo (conta.js): "parado" | "entrando"; interno = navegador do Instagram ou do Facebook.
+  var entrada = null;
+  var entrando = false;
+  var emailAberto = false;
+  var interno = Boolean(C && C.navegadorInterno(navigator.userAgent));
   var grupo = null;
   var jogo = null;
   var conta = null;
@@ -103,8 +115,13 @@
     $("carregando-erro-acao").hidden = !comCriar;
     $("carregando-erro").hidden = false;
   }
+  /** 401 da API: sai da conta e a tela de entrar aparece (onAuthStateChanged); depois de entrar, volta ao mesmo passo. */
   function sessaoVencida() {
-    erroDeCarga("Sua sessão terminou. Recarregue a página e entre de novo na sua conta.", false);
+    pararAtualizacao();
+    if (!auth) { erroDeCarga("Sua sessão terminou. Recarregue a página e entre de novo na sua conta.", false); return; }
+    Promise.resolve().then(function () { return auth.signOut(); }).catch(function () {
+      erroDeCarga("Sua sessão terminou. Recarregue a página e entre de novo na sua conta.", false);
+    });
   }
 
   /** O que a gravação da conta deixou (fatia 2): o aviso "Conta criada. O jogo de quinta, 3/12 está salvo." */
@@ -119,21 +136,25 @@
 
   function carregar() {
     var g = rotaDoGrupo();
+    var quem = usuario;
+    mostrar("carregando");
+    $("carregando").hidden = false;
+    $("carregando-erro").hidden = true;
     Promise.all([
       api("GET", g),
       api("GET", g + "/games/" + encodeURIComponent(registro.gameId)),
       api("GET", g + "/whatsapp-binding"),
       api("PUT", "/api/session"),
     ]).then(function (r) {
+      if (usuario !== quem) return null;
       if (r[0].status === 401 || r[1].status === 401) { sessaoVencida(); return null; }
-      if ([403, 404].indexOf(r[0].status) >= 0 || [403, 404].indexOf(r[1].status) >= 0) {
-        // Grupo de outra conta (ou apagado): esquece, para o /criar/ não mandar de volta para cá.
-        try { if (local) local.removeItem(L.CHAVE); } catch (ignorado) {}
-        erroDeCarga("Não achamos este jogo nesta conta.", true);
-        return null;
-      }
+      // Grupo de outra conta (ou da qual é só atleta): o grupo guardado fica, para quem entrar com a conta certa.
+      var deOutraConta = [403, 404].indexOf(r[0].status) >= 0 || [403, 404].indexOf(r[1].status) >= 0 ||
+        (r[0].ok && !L.donoDoGrupo(r[0].dados));
+      if (deOutraConta) { mostrarOutraConta(); return null; }
       if (!r[0].ok || !r[1].ok) { erroDeCarga("Não deu para carregar o seu jogo agora. Recarregue a página.", false); return null; }
       grupo = r[0].dados;
+      if (grupo.name && registro.nome !== grupo.name) { registro.nome = grupo.name; guardar(); }
       jogo = r[1].dados;
       conta = r[3].ok ? r[3].dados : null;
       vinculo = r[2].ok ? L.estadoDoVinculo(r[2].dados) : "nenhum";
@@ -146,7 +167,7 @@
         return true;
       });
     }).then(function (pronto) {
-      if (!pronto) return;
+      if (!pronto || usuario !== quem) return;
       if (registro.gameId !== jogo.id) { registro.gameId = jogo.id; guardar(); atualizarUrl(); }
       pintarComum();
       // Quem volta com o grupo já ligado (ou aprovado depois da espera) conta aqui; a resposta do PUT conta em colocar().
@@ -189,7 +210,9 @@
       medir(M && M.telaDaLista(destino));
       window.scrollTo(0, 0);
       if (focarTitulo) {
-        var titulo = { lista: "lista-titulo", pendente: "pendente-titulo", "eu-mando": "eu-mando-titulo", pronto: "pronto-titulo" }[destino];
+        var titulo = {
+          entrar: "entrar-titulo", lista: "lista-titulo", pendente: "pendente-titulo", "eu-mando": "eu-mando-titulo", pronto: "pronto-titulo",
+        }[destino];
         focar($(titulo));
       }
     }
@@ -519,6 +542,110 @@
     focar($("pronto-titulo"));
   }
 
+  // ---------- Entrar de novo ----------
+  function pintarEntrar() {
+    var outra = $("tela-entrar").getAttribute("data-estado") === "outra-conta";
+    $("entrar-sub").textContent = L.grupoSalvo(registro);
+    $("entrar-entrando").hidden = !entrando;
+    $("entrar-acoes").hidden = entrando || outra;
+    $("entrar-form-email").hidden = !emailAberto;
+    $("entrar-abrir-email").setAttribute("aria-expanded", String(emailAberto));
+  }
+  /** Sem sessão: a tela de entrar. Sem o conta.js (falhou ao carregar), o aviso de antes, com "Criar um grupo". */
+  function mostrarEntrar() {
+    if (!entrada) {
+      erroDeCarga("Entre na sua conta para ver este grupo. Ele está salvo no Saqz, e o app também mostra.", true);
+      return;
+    }
+    $("tela-entrar").setAttribute("data-estado", "entrar");
+    document.title = TITULOS.entrar;
+    pintarEntrar();
+    mostrar("entrar", tela !== null && tela !== "carregando");
+  }
+  /** A conta que entrou não é dona do grupo guardado (ou é só atleta dele): avisa e oferece outra conta ou um grupo novo. */
+  function mostrarOutraConta() {
+    if (!entrada) { erroDeCarga("Não achamos este jogo nesta conta.", true); return; }
+    $("tela-entrar").setAttribute("data-estado", "outra-conta");
+    $("outra-conta-como").textContent = usuario && usuario.email ? "Você entrou como " + usuario.email + "." : "";
+    $("entrar-erro").hidden = true;
+    document.title = "Esta conta não é a do grupo · Saqz";
+    pintarEntrar();
+    mostrar("entrar");
+    focar($("outra-conta-titulo"));
+  }
+  function erroDaEntrada(texto) {
+    $("entrar-erro-texto").textContent = texto || "";
+    $("entrar-erro").hidden = !texto;
+  }
+  function erroDoCampoDeEntrada(id, texto) {
+    $("erro-" + id).textContent = texto || "";
+    $("erro-" + id).hidden = !texto;
+    $("entrada-" + id).classList.toggle("invalida", Boolean(texto));
+    if (texto) $(id).setAttribute("aria-invalid", "true"); else $(id).removeAttribute("aria-invalid");
+  }
+  function aoAvisoDaEntrada(evento) {
+    if (evento.tipo === "entrando") { entrando = true; erroDaEntrada(""); $("erro-entrar-form").hidden = true; }
+    else if (evento.tipo === "livre") { entrando = false; }
+    else if (evento.tipo === "entrou") { entrando = false; return; } // onAuthStateChanged segue com a conta
+    else if (evento.tipo === "erro") {
+      entrando = false;
+      if (evento.login) {
+        emailAberto = true;
+        $("erro-entrar-form").textContent = L.erroDaEntrada(evento.codigo);
+        $("erro-entrar-form").hidden = false;
+      } else {
+        erroDaEntrada(L.erroDaEntrada(evento.codigo));
+      }
+    }
+    if (tela === "entrar") pintarEntrar();
+  }
+  function entrarComEmail(evento) {
+    evento.preventDefault();
+    if (!entrada || entrada.ocupado()) return;
+    var email = $("entrar-email").value.trim();
+    var senha = $("entrar-senha").value;
+    erroDoCampoDeEntrada("entrar-email", /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? "" : "Confira o e-mail.");
+    erroDoCampoDeEntrada("entrar-senha", senha ? "" : "Digite a sua senha.");
+    $("erro-entrar-form").hidden = true;
+    if (!$("erro-entrar-email").hidden) { focar($("entrar-email")); return; }
+    if (!$("erro-entrar-senha").hidden) { focar($("entrar-senha")); return; }
+    entrada.comEmail(email, senha);
+  }
+  function prepararEntrada() {
+    if (!C || !auth) return;
+    entrada = C.criarEntrada({
+      auth: auth,
+      provedorGoogle: function () {
+        var provedor = new window.firebase.auth.GoogleAuthProvider();
+        provedor.setCustomParameters({ prompt: "select_account" });
+        return provedor;
+      },
+      sessao: sessao,
+      aviso: aoAvisoDaEntrada,
+      track: function (nome, params) { try { if (window.saqzTrack) window.saqzTrack(nome, params); } catch (ignorado) {} },
+    });
+    if (interno) {
+      // No Instagram e no Facebook o Google recusa o login: o e-mail vira o principal, com o formulário aberto.
+      $("entrar-acoes").classList.add("interno");
+      $("entrar-abrir-email").className = "btn primeiro";
+      $("entrar-google").className = "btn btn-contorno segundo";
+      $("entrar-google-nota").className = "nota segundo-nota";
+      $("entrar-google-nota").textContent = "Dentro do Instagram e do Facebook o Google não deixa entrar. Use o e-mail.";
+      $("entrar-google-nota").hidden = false;
+      emailAberto = true;
+    }
+    $("entrar-google").addEventListener("click", function () { if (!entrada.ocupado()) entrada.comGoogle(); });
+    $("entrar-abrir-email").addEventListener("click", function () {
+      emailAberto = !emailAberto || interno;
+      pintarEntrar();
+      if (emailAberto) focar($("entrar-email"));
+    });
+    $("entrar-form-email").addEventListener("submit", entrarComEmail);
+    $("outra-conta-sair").addEventListener("click", function () { if (!entrada.ocupado()) entrada.sair(); });
+    // Volta do Google pelo redirecionamento (a janela não abriu): a marca é desta página.
+    entrada.retomarGoogle();
+  }
+
   // ---------- Início ----------
   function ligar() {
     $("colar").addEventListener("click", colar);
@@ -542,7 +669,8 @@
       $("ver-lista").textContent = abrir ? "Ver menos" : "Ver lista";
       todos("#pessoas li").forEach(function (item, i) { item.hidden = !abrir && i >= 6; });
     });
-    window.addEventListener("hashchange", function () { if (jogo) mostrar(telaPelaAncora(), true); });
+    // Sem conta (tela de entrar), a âncora nova espera: depois de entrar, a carga abre o passo pedido.
+    window.addEventListener("hashchange", function () { if (jogo && usuario && tela !== "entrar") mostrar(telaPelaAncora(), true); });
     document.addEventListener("visibilitychange", voltouParaAba);
     window.addEventListener("focus", voltouParaAba);
   }
@@ -560,7 +688,6 @@
     if (!params.get("grupo")) atualizarUrl();
     ligar();
 
-    var auth;
     try {
       if (!window.firebase || !config.apiKey) throw new Error("sem firebase");
       if (!window.firebase.apps.length) {
@@ -572,17 +699,19 @@
       erroDeCarga("Não deu para carregar agora. Confira a internet e recarregue a página.", false);
       return;
     }
-    var carregado = false;
+    prepararEntrada();
     auth.onAuthStateChanged(function (user) {
       if (!user) {
         usuario = null;
+        contaCarregada = null;
         pararAtualizacao();
-        erroDeCarga("Entre na sua conta para ver este grupo. Ele está salvo no Saqz, e o app também mostra.", true);
+        $("lista-avatar").hidden = true;
+        mostrarEntrar();
         return;
       }
       usuario = user;
-      if (carregado) return;
-      carregado = true;
+      if (contaCarregada === user.uid) return;
+      contaCarregada = user.uid;
       carregar();
     });
   }

@@ -290,7 +290,7 @@
     SESSAO: ["Sua sessão acabou.", "Entre de novo para salvar o jogo. Ele continua aqui."],
     SUSPENSA: ["Esta conta está suspensa.", "Fale com o suporte em contato@egysis.com ou entre com outra conta."],
     NOME_DA_CONTA: ["Falta um nome válido na conta.", "Continue com e-mail e informe um nome de 2 a 80 letras."],
-    CUPOM_INVALIDO: ["O cupom não foi aceito.", "Confira o código ou apague para seguir sem ele. Nada foi criado e o seu jogo continua aqui."],
+    CUPOM_INVALIDO: ["O cupom não foi aceito.", "Confira o código ou apague para seguir sem ele. Seu jogo ainda não foi salvo e continua aqui."],
     CUPOM_NAO_VALE: ["Esta conta já usou o teste grátis.", "Por isso o cupom não vale aqui. Dá para salvar o jogo sem ele."],
     LIMITE: ["Esta conta não pode criar outro grupo no plano de agora.", "Escolha um plano e volte aqui para salvar: o seu jogo continua guardado."],
     PLANO_ACABA: ["O seu plano acaba antes desse jogo.", "Escolha um plano e volte aqui para salvar: o seu jogo continua guardado."],

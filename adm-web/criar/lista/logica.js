@@ -16,9 +16,11 @@
   var MODOS = ["saqz", "eu-mando"];
 
   // ---------- O grupo guardado no navegador ----------
-  // { v, groupId, gameId, modo: null | "saqz" | "eu-mando", link: link do grupo que pediu aprovação, avisos: null | "pulou" }
+  // { v, groupId, gameId, modo: null | "saqz" | "eu-mando", link: link do grupo que pediu aprovação, avisos: null | "pulou",
+  //   nome: o nome do grupo, para a tela de entrar dizer qual grupo está salvo quando a sessão caiu }
   function normalizarGrupo(cru) {
     if (!cru || typeof cru !== "object" || !UUID.test(String(cru.groupId)) || !UUID.test(String(cru.gameId))) return null;
+    var nome = typeof cru.nome === "string" ? cru.nome.trim() : "";
     return {
       v: VERSAO,
       groupId: String(cru.groupId),
@@ -26,6 +28,7 @@
       modo: MODOS.indexOf(cru.modo) >= 0 ? cru.modo : null,
       link: typeof cru.link === "string" && linkDoGrupo(cru.link) ? cru.link : null,
       avisos: cru.avisos === "pulou" ? "pulou" : null,
+      nome: nome && nome.length <= 80 ? nome : null,
     };
   }
   function lerGrupo(armazenamento) {
@@ -44,7 +47,10 @@
   /** Mesmo grupo: mantém o que já se sabia dele (modo, link, avisos); outro grupo começa do zero. */
   function grupoDaPagina(guardado, groupId, gameId) {
     if (guardado && guardado.groupId === groupId) {
-      return normalizarGrupo({ groupId: groupId, gameId: gameId || guardado.gameId, modo: guardado.modo, link: guardado.link, avisos: guardado.avisos });
+      return normalizarGrupo({
+        groupId: groupId, gameId: gameId || guardado.gameId, modo: guardado.modo, link: guardado.link, avisos: guardado.avisos,
+        nome: guardado.nome,
+      });
     }
     return normalizarGrupo({ groupId: groupId, gameId: gameId });
   }
@@ -107,6 +113,26 @@
     if (vinculo === "pendente") return "pendente";
     if (registro && registro.modo === "eu-mando" && vinculo === "nenhum") return "pronto";
     return "lista";
+  }
+
+  // ---------- Entrar de novo (a sessão caiu: saiu para copiar o link no WhatsApp, outro navegador, sessão vencida) ----------
+  /** Quem pode seguir com o grupo: dono ou admin. O atleta da conta que entrou não é "o dono do grupo guardado". */
+  function donoDoGrupo(grupo) {
+    var papel = grupo && grupo.role;
+    return !papel || papel === "OWNER" || papel === "ADMIN";
+  }
+  /** Os mesmos avisos do login do /criar/, para quem já tem conta. */
+  var ERROS_DA_ENTRADA = {
+    EMAIL_SENHA: "E-mail ou senha não conferem.",
+    EMAIL_INVALIDO: "Confira o e-mail.",
+    MUITAS_TENTATIVAS: "Muitas tentativas seguidas. Espere um pouco e tente de novo.",
+    REDE: "Sem conexão agora. Confira a internet e tente de novo.",
+    GOOGLE: "Não deu para entrar com o Google. Tente de novo ou entre com o e-mail.",
+  };
+  function erroDaEntrada(codigo) { return ERROS_DA_ENTRADA[codigo] || ERROS_DA_ENTRADA.EMAIL_SENHA; }
+  /** "O Vôlei de quinta está salvo." ou, sem o nome guardado, "O seu grupo está salvo." */
+  function grupoSalvo(registro) {
+    return (registro && registro.nome ? "O grupo " + registro.nome : "O seu grupo") + " está salvo. Entre com a mesma conta e siga de onde parou.";
   }
 
   // ---------- Datas ----------
@@ -287,5 +313,8 @@
     jogoAtual: jogoAtual,
     jogoAberto: jogoAberto,
     lojaDoApp: lojaDoApp,
+    donoDoGrupo: donoDoGrupo,
+    erroDaEntrada: erroDaEntrada,
+    grupoSalvo: grupoSalvo,
   };
 });
