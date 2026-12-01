@@ -122,6 +122,33 @@ test('nothing is measured before the visitor chooses', () => {
   assert.equal(page.window.dataLayer, undefined);
 });
 
+test('events from before the choice wait in the page and go out only if the visitor accepts', () => {
+  const sentEvents = page => Array.from(page.window.dataLayer || []).filter(args => args[0] === 'event').map(args => args[1]);
+
+  // /criar/ opens on step 1 with the notice on screen: the step is not lost if the visitor accepts afterwards.
+  const accepted = loaderSetup(null);
+  accepted.window.saqzTrack('onboarding_jogo', {});
+  accepted.window.saqzTrack('onboarding_previa', {});
+  assert.equal(accepted.window.dataLayer, undefined, 'nothing leaves before the choice');
+  assert.equal(accepted.store.size, 0, 'nothing is stored either');
+  accepted.window.saqzConsent('stats');
+  assert.deepEqual(sentEvents(accepted), ['onboarding_jogo', 'onboarding_previa']);
+  accepted.window.saqzConsent('all');
+  assert.deepEqual(sentEvents(accepted), ['onboarding_jogo', 'onboarding_previa'], 'upgrading does not send them again');
+
+  const refused = loaderSetup(null);
+  refused.window.saqzTrack('onboarding_jogo', {});
+  refused.window.saqzConsent('none');
+  refused.window.saqzTrack('onboarding_previa', {});
+  refused.window.saqzConsent('stats');
+  assert.deepEqual(sentEvents(refused), [], 'refusing drops what was waiting, and nothing waits after it');
+
+  const crowded = loaderSetup(null);
+  for (let i = 0; i < 40; i++) crowded.window.saqzTrack('faq_open', { question: String(i) });
+  crowded.window.saqzConsent('stats');
+  assert.equal(sentEvents(crowded).length, 30, 'the page keeps at most 30 waiting events');
+});
+
 test('the three choices load exactly what they promise and are remembered', () => {
   const all = loaderSetup(null);
   all.window.saqzConsent('all');

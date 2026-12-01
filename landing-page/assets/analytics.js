@@ -17,6 +17,9 @@
   }
   function writeConsent(v) { try { localStorage.setItem(CONSENT_KEY, v); } catch (e) {} }
   var statsOn = false, metaOn = false, pendingUser = null;
+  // Eventos de antes da escolha no aviso (o /criar/ abre no passo 1 com o aviso na tela) esperam só na memória da página:
+  // saem se a pessoa aceitar e somem se recusar ou sair sem escolher. Nada é gravado nem enviado antes da escolha.
+  var waiting = [], WAITING_MAX = 30;
 
   function startStats() {
     if (statsOn) return;
@@ -48,6 +51,10 @@
   function apply(choice) {
     if (choice === 'all' || choice === 'stats') startStats();
     if (choice === 'all') startMeta();
+    if (choice === null) return;
+    var queued = waiting;
+    waiting = [];
+    if (statsOn) queued.forEach(function (ev) { send(ev[0], ev[1]); });
   }
   // Apaga os cookies de medição deste domínio (GA, Clarity, Meta) ao reduzir a escolha.
   function clearCookies() {
@@ -136,7 +143,11 @@
   var META_STANDARD = { sign_up: 'CompleteRegistration', trial_released: 'StartTrial', begin_checkout: 'InitiateCheckout', purchase: 'Purchase' };
   function send(name, params) {
     params = params || {};
-    if (!statsOn) return; // sem escolha (ou recusado): nada é medido
+    if (!statsOn) {
+      // Sem escolha ainda: espera na memória (ver `waiting`). Recusado: nada é medido.
+      if (readConsent() === null && waiting.length < WAITING_MAX) waiting.push([name, params]);
+      return;
+    }
     if (ga4 && window.gtag) window.gtag('event', name, params);
     if (clarity && window.clarity) window.clarity('event', name + (params.cta_position ? '_' + params.cta_position : ''));
     if (metaOn && window.fbq) {
