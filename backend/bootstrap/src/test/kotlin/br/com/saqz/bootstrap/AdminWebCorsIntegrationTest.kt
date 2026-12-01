@@ -73,6 +73,29 @@ class AdminWebCorsIntegrationTest {
     }
 
     @Test
+    fun `web onboarding writes group and game and reads only them from configured web origin`() {
+        val origin = "http://127.0.0.1:8123"
+        val groupId = UUID.randomUUID()
+        listOf(
+            "/api/onboarding/group-and-game" to "POST",
+            "/api/groups/$groupId" to "GET",
+            "/api/groups/$groupId/games/${UUID.randomUUID()}" to "GET",
+        ).forEach { (path, method) ->
+            val response = options(path, origin, method)
+            assertEquals(200, response.statusCode(), "$method $path")
+            assertEquals(origin, response.headers().firstValue("Access-Control-Allow-Origin").orElse(""))
+            assertEquals(403, options(path, "https://malicioso.example", method).statusCode())
+        }
+        assertEquals(403, options("/api/onboarding/group-and-game", origin, "PUT").statusCode())
+        assertEquals(403, options("/api/groups/$groupId", origin, "PATCH").statusCode())
+        assertEquals(403, options("/api/groups/$groupId", origin, "DELETE").statusCode())
+        assertEquals(403, options("/api/groups/$groupId/games/${UUID.randomUUID()}", origin, "PUT").statusCode())
+        listOf("/api/groups/$groupId/games", "/api/groups/$groupId/members").forEach { path ->
+            assertEquals("", options(path, origin, "POST").headers().firstValue("Access-Control-Allow-Origin").orElse(""), path)
+        }
+    }
+
+    @Test
     fun `app link issue requires bearer and marks secret response as non cacheable`() {
         val response = client.send(
             HttpRequest.newBuilder(URI.create("http://localhost:$port/api/session/app-link"))

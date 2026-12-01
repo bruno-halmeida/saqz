@@ -162,6 +162,16 @@ class IdentitySecurityConfiguration {
             source.registerCorsConfiguration("/api/session/onboarding", CorsConfiguration(configuration).apply {
                 allowedMethods = listOf("GET", "PUT", "OPTIONS")
             })
+            // Onboarding na web (saqz.app/criar/): grupo e primeiro jogo gravados de uma vez depois do login.
+            source.registerCorsConfiguration("/api/onboarding/group-and-game", CorsConfiguration(configuration).apply {
+                allowedMethods = listOf("POST", "OPTIONS")
+            })
+            // "Lista no grupo" (saqz.app/criar/lista/): só lê o grupo e o jogo que a pessoa acabou de criar.
+            listOf("/api/groups/*", "/api/groups/*/games/*").forEach { path ->
+                source.registerCorsConfiguration(path, CorsConfiguration(configuration).apply {
+                    allowedMethods = listOf("GET", "OPTIONS")
+                })
+            }
         }
         return source
     }
