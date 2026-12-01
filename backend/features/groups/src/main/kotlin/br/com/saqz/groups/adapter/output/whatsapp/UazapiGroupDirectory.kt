@@ -73,8 +73,17 @@ class UazapiGroupDirectory(private val client: UazapiClient) : WhatsAppGroupDire
             jid = text(group, "JID", "Jid", "jid", "ID", "Id", "id", "groupJid"),
             name = text(group, "Name", "name", "GroupName", "groupName"),
             admins = participants(group).filter(::isAdmin).map { digits(phone(it)) }.filter { it.isNotBlank() },
+            joinApprovalRequired = joinApprovalRequired(group),
         )
     }
+
+    /**
+     * O `GroupInfo` do whatsmeow embute `GroupMembershipApprovalMode`, então o campo costuma vir no topo do grupo; o objeto
+     * aninhado também é aceito. Ausente = não pede aprovação.
+     */
+    private fun joinApprovalRequired(group: JsonNode): Boolean =
+        flag(group, *JOIN_APPROVAL_KEYS) ||
+            group.get("GroupMembershipApprovalMode")?.takeIf { it.isObject }?.let { flag(it, *JOIN_APPROVAL_KEYS) } == true
 
     private fun unwrap(node: JsonNode): JsonNode = node.get("group")?.takeIf { it.isObject } ?: node
 
@@ -145,5 +154,7 @@ class UazapiGroupDirectory(private val client: UazapiClient) : WhatsAppGroupDire
     private fun detail(error: UazapiApiException) =
         "HTTP ${error.statusCode()}: ${error.responseBody() ?: error.message ?: "unknown"}"
 }
+
+private val JOIN_APPROVAL_KEYS = arrayOf("IsJoinApprovalRequired", "isJoinApprovalRequired", "is_join_approval_required")
 
 private val MISSING_GROUP_ERRORS = listOf("that group does not exist", "not participating in that group")

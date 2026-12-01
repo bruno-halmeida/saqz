@@ -47,4 +47,5 @@ internal fun removeDeletedAccountPersonalData(jdbc: JdbcClient, userId: UUID) {
         venue_address = 'Endereço removido', venue_court = NULL
         WHERE group_id IN (SELECT id FROM access_groups WHERE owner_user_id = :id)""")
     execute("DELETE FROM group_whatsapp_bindings WHERE created_by = :id OR group_id IN (SELECT id FROM access_groups WHERE owner_user_id = :id)")
+    execute("DELETE FROM group_whatsapp_join_requests WHERE requested_by = :id OR group_id IN (SELECT id FROM access_groups WHERE owner_user_id = :id)")
 }

@@ -2,6 +2,7 @@ package br.com.saqz.groups.adapter.output.jdbc.whatsapp
 
 import br.com.saqz.groups.application.whatsapp.GroupWhatsAppBinding
 import br.com.saqz.groups.application.whatsapp.GroupWhatsAppBindingRepository
+import br.com.saqz.groups.application.whatsapp.WhatsAppJoinRequest
 import org.springframework.jdbc.core.simple.JdbcClient
 import java.sql.ResultSet
 import java.sql.Timestamp
@@ -62,6 +63,44 @@ class JdbcGroupWhatsAppBindingRepository(dataSource: DataSource) : GroupWhatsApp
         .mapNotNull { phone -> phone?.filter(Char::isDigit)?.takeIf(String::isNotBlank) }
         .distinct()
 
+    override fun lockGroup(groupId: UUID) {
+        jdbc.sql(LOCK_GROUP).param("groupId", groupId).query(UUID::class.java).optional()
+    }
+
+    override fun findJoinRequest(groupId: UUID): WhatsAppJoinRequest? = jdbc.sql(SELECT_JOIN_REQUEST)
+        .param("groupId", groupId)
+        .query { result, _ -> result.toJoinRequest() }
+        .optional()
+        .orElse(null)
+
+    override fun saveJoinRequest(
+        groupId: UUID,
+        whatsappJid: String,
+        inviteCode: String,
+        groupName: String,
+        requestedBy: UUID,
+    ): WhatsAppJoinRequest = jdbc.sql(SAVE_JOIN_REQUEST)
+        .param("groupId", groupId)
+        .param("whatsappJid", whatsappJid)
+        .param("inviteCode", inviteCode)
+        .param("groupName", groupName)
+        .param("requestedBy", requestedBy)
+        .query { result, _ -> result.toJoinRequest() }
+        .single()
+
+    override fun deleteJoinRequest(groupId: UUID) {
+        jdbc.sql("DELETE FROM group_whatsapp_join_requests WHERE group_id = :groupId").param("groupId", groupId).update()
+    }
+
+    private fun ResultSet.toJoinRequest() = WhatsAppJoinRequest(
+        groupId = getObject("group_id", UUID::class.java),
+        whatsappJid = getString("whatsapp_jid"),
+        inviteCode = getString("invite_code"),
+        groupName = getString("group_name"),
+        requestedBy = getObject("requested_by", UUID::class.java),
+        requestedAt = getObject("requested_at", OffsetDateTime::class.java).toInstant(),
+    )
+
     private fun ResultSet.toBinding() = GroupWhatsAppBinding(
         groupId = getObject("group_id", UUID::class.java),
         whatsappJid = getString("whatsapp_jid"),
@@ -114,6 +153,29 @@ class JdbcGroupWhatsAppBindingRepository(dataSource: DataSource) : GroupWhatsApp
         const val MARK_BROKEN = """
             UPDATE group_whatsapp_bindings SET broken_at = now(), updated_at = now()
             WHERE group_id = :groupId
+        """
+
+        const val LOCK_GROUP = "SELECT id FROM access_groups WHERE id = :groupId FOR UPDATE"
+
+        const val JOIN_REQUEST_COLUMNS = "group_id, whatsapp_jid, invite_code, group_name, requested_by, requested_at"
+
+        const val SELECT_JOIN_REQUEST =
+            "SELECT $JOIN_REQUEST_COLUMNS FROM group_whatsapp_join_requests WHERE group_id = :groupId"
+
+        // O mesmo JID mantém a hora do primeiro pedido (as referências à tabela no SET são a linha que já existia).
+        const val SAVE_JOIN_REQUEST = """
+            INSERT INTO group_whatsapp_join_requests (
+                group_id, whatsapp_jid, invite_code, group_name, requested_by, requested_at, checked_at
+            ) VALUES (:groupId, :whatsappJid, :inviteCode, :groupName, :requestedBy, now(), now())
+            ON CONFLICT (group_id) DO UPDATE SET
+                requested_at = CASE WHEN group_whatsapp_join_requests.whatsapp_jid = EXCLUDED.whatsapp_jid
+                    THEN group_whatsapp_join_requests.requested_at ELSE EXCLUDED.requested_at END,
+                whatsapp_jid = EXCLUDED.whatsapp_jid,
+                invite_code = EXCLUDED.invite_code,
+                group_name = EXCLUDED.group_name,
+                requested_by = EXCLUDED.requested_by,
+                checked_at = now()
+            RETURNING $JOIN_REQUEST_COLUMNS
         """
 
         const val MEMBER_PHONES = """

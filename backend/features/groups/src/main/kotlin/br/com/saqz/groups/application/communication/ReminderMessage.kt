@@ -2,6 +2,7 @@ package br.com.saqz.groups.application.communication
 
 import br.com.saqz.groups.domain.AthletePosition
 import br.com.saqz.groups.domain.attendance.GameSystem
+import br.com.saqz.groups.domain.group.GroupModality
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
@@ -27,6 +28,16 @@ fun gameDay(localDate: LocalDate): String =
  */
 fun reminderPushBody(localDate: LocalDate?): String =
     "${localDate?.let { "O jogo de ${gameDay(it)}" } ?: "O próximo jogo"} está fechando a lista. Confirme sua presença."
+
+/**
+ * Linha em cima da lista que sai ao ligar o grupo do WhatsApp (quadro Nova-zap-lista do onboarding na web), em negrito do
+ * WhatsApp: "*Ana colocou a lista do vôlei aqui. Toque em Vou para confirmar.*". O grupo de futevôlei lê "futevôlei".
+ */
+fun linkedListIntro(name: String, modality: GroupModality?): String {
+    val sport = if (modality == GroupModality.FOOTVOLLEY) "futevôlei" else "vôlei"
+    val who = name.trim().ifEmpty { "O organizador" }
+    return "*$who colocou a lista do $sport aqui. Toque em Vou para confirmar.*"
+}
 
 /** Aviso de cancelamento: "O jogo de quarta 14/10 às 20h30 foi cancelado." */
 fun gameCancelledBody(localDate: LocalDate, localTime: LocalTime): String =

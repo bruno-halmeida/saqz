@@ -11,6 +11,9 @@ sealed interface ManageGroupWhatsAppBindingResult {
 
     data object NotBound : ManageGroupWhatsAppBindingResult
 
+    /** Sem vínculo, com o pedido de entrada esperando a aprovação de um admin do grupo do WhatsApp. */
+    data class AwaitingApproval(val request: WhatsAppJoinRequest) : ManageGroupWhatsAppBindingResult
+
     data object GroupNotFound : ManageGroupWhatsAppBindingResult
 
     data object AccessForbidden : ManageGroupWhatsAppBindingResult
@@ -21,7 +24,8 @@ sealed interface ManageGroupWhatsAppBindingResult {
  *
  * Desabilitar preserva o vínculo (a fila é quem cancela pendentes, na task da fila); reabilitar
  * apenas devolve a flag, sem novo `join` nem reenvio. Não existe unbind na v1. O status
- * ACTIVE/DISABLED/BROKEN vem de [GroupWhatsAppBinding.status].
+ * ACTIVE/DISABLED/BROKEN vem de [GroupWhatsAppBinding.status]. Sem vínculo, a leitura mostra o pedido de entrada que
+ * espera aprovação, sem conferir no WhatsApp: conferir é vincular de novo ([LinkGroupWhatsApp]), que pode mandar a lista.
  */
 class ManageGroupWhatsAppBinding(
     private val groups: GroupReadRepository,
@@ -31,6 +35,7 @@ class ManageGroupWhatsAppBinding(
 ) {
     fun get(actor: UUID, groupId: UUID): ManageGroupWhatsAppBindingResult = withManager(actor, groupId) {
         bindings.find(groupId)?.let { ManageGroupWhatsAppBindingResult.Bound(revalidated(it)) }
+            ?: bindings.findJoinRequest(groupId)?.let { ManageGroupWhatsAppBindingResult.AwaitingApproval(it) }
             ?: ManageGroupWhatsAppBindingResult.NotBound
     }
 

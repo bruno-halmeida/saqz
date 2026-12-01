@@ -19,6 +19,7 @@ import br.com.saqz.groups.adapter.output.whatsapp.UazapiNumberCheck
 import br.com.saqz.groups.adapter.output.whatsapp.UazapiWhatsAppInbox
 import br.com.saqz.groups.application.communication.WhatsAppNumberCheck
 import br.com.saqz.groups.adapter.output.whatsapp.UazapiNotificationSender
+import br.com.saqz.groups.application.communication.GroupCommunicationService
 import br.com.saqz.groups.application.communication.NotificationWhatsAppGroupSender
 import br.com.saqz.groups.application.communication.NotificationWhatsAppSender
 import br.com.saqz.groups.application.communication.WhatsAppDelivery
@@ -27,6 +28,7 @@ import br.com.saqz.groups.application.whatsapp.GroupWhatsAppBindingRepository
 import br.com.saqz.groups.application.whatsapp.LinkGroupWhatsApp
 import br.com.saqz.groups.application.whatsapp.ManageGroupWhatsAppBinding
 import br.com.saqz.groups.application.whatsapp.WhatsAppGroupDirectory
+import br.com.saqz.groups.application.whatsapp.WhatsAppLinkedList
 import br.com.saqz.sharedkernel.job.JobLog
 import com.uazapi.sdk.UazapiClient
 import org.slf4j.LoggerFactory
@@ -120,12 +122,17 @@ class NotificationWhatsAppConfiguration {
     fun adminWhatsAppController(messages: AdminWhatsAppMessages, admins: PlatformAdminLookup) =
         AdminWhatsAppController(messages, admins)
 
+    /** Ao ligar o grupo, a lista do próximo jogo sai na hora pelo caminho do "Avisar", só no grupo do WhatsApp. */
     @Bean fun linkGroupWhatsApp(
         transaction: JdbcTransactionRunner,
         groups: JdbcGroupReadRepository,
         bindings: GroupWhatsAppBindingRepository,
         directory: WhatsAppGroupDirectory,
-    ) = LinkGroupWhatsApp(transaction, groups, bindings, directory)
+        communication: GroupCommunicationService,
+    ) = LinkGroupWhatsApp(
+        transaction, groups, bindings, directory,
+        WhatsAppLinkedList { actor, groupId -> communication.publishLinkedList(actor, groupId) != null },
+    )
 
     @Bean fun manageGroupWhatsAppBinding(
         groups: JdbcGroupReadRepository,

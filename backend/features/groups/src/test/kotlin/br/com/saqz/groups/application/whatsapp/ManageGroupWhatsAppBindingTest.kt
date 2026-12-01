@@ -86,6 +86,35 @@ class ManageGroupWhatsAppBindingTest {
     }
 
     @Test
+    fun `group waiting for the whatsapp admin reads as awaiting approval without asking the provider`() {
+        val directory = FakeDirectory(member = true)
+        val fixture = fixture(GroupRole.OWNER, binding = null, directory = directory)
+        fixture.bindings.joinRequest = joinRequest()
+
+        val result = assertIs<ManageGroupWhatsAppBindingResult.AwaitingApproval>(fixture.useCase.get(actor, groupId))
+
+        assertEquals(WHA_GROUP_JID, result.request.whatsappJid)
+        assertEquals("Vôlei do CERET", result.request.groupName)
+        assertEquals(0, directory.checks)
+    }
+
+    @Test
+    fun `a binding wins over an old join request`() {
+        val fixture = fixture(GroupRole.OWNER, binding = binding())
+        fixture.bindings.joinRequest = joinRequest()
+
+        assertIs<ManageGroupWhatsAppBindingResult.Bound>(fixture.useCase.get(actor, groupId))
+    }
+
+    @Test
+    fun `changing a group that only waits for approval is not bound`() {
+        val fixture = fixture(GroupRole.OWNER, binding = null)
+        fixture.bindings.joinRequest = joinRequest()
+
+        assertSame(ManageGroupWhatsAppBindingResult.NotBound, fixture.useCase.setEnabled(actor, groupId, true))
+    }
+
+    @Test
     fun `athlete cannot read or change the binding`() {
         val fixture = fixture(GroupRole.ATHLETE, binding = binding())
 
@@ -166,6 +195,15 @@ class ManageGroupWhatsAppBindingTest {
         }
     }
 
+    private fun joinRequest() = WhatsAppJoinRequest(
+        groupId = groupId,
+        whatsappJid = WHA_GROUP_JID,
+        inviteCode = "Invite1234",
+        groupName = "Vôlei do CERET",
+        requestedBy = actor,
+        requestedAt = Instant.parse("2026-12-01T18:00:00Z"),
+    )
+
     private fun binding() = GroupWhatsAppBinding(
         groupId = groupId,
         whatsappJid = WHA_GROUP_JID,
@@ -196,6 +234,7 @@ class ManageGroupWhatsAppBindingTest {
     private class RecordingBindings(private val binding: GroupWhatsAppBinding?) : GroupWhatsAppBindingRepository {
         val enabled = mutableListOf<Pair<UUID, Boolean>>()
         val broken = mutableListOf<UUID>()
+        var joinRequest: WhatsAppJoinRequest? = null
 
         override fun find(groupId: UUID): GroupWhatsAppBinding? = binding
 
@@ -214,6 +253,20 @@ class ManageGroupWhatsAppBindingTest {
         }
 
         override fun memberPhones(groupId: UUID): List<String> = emptyList()
+
+        override fun lockGroup(groupId: UUID) = Unit
+
+        override fun findJoinRequest(groupId: UUID): WhatsAppJoinRequest? = joinRequest
+
+        override fun saveJoinRequest(
+            groupId: UUID,
+            whatsappJid: String,
+            inviteCode: String,
+            groupName: String,
+            requestedBy: UUID,
+        ): WhatsAppJoinRequest = error("unused")
+
+        override fun deleteJoinRequest(groupId: UUID) = Unit
     }
 
     private companion object {

@@ -27,3 +27,17 @@ data class GroupWhatsAppBinding(
 }
 
 enum class GroupWhatsAppBindingStatus { ACTIVE, DISABLED, BROKEN }
+
+/**
+ * Pedido de entrada do Saqz num grupo do WhatsApp que ainda não confirmou a entrada: o grupo pede aprovação de um admin
+ * (ou a entrada não apareceu no `group/info` por outro motivo, que é tratado igual). Um por grupo Saqz; a conferência
+ * seguinte parte dele e ele some quando o vínculo se conclui. [requestedAt] é o primeiro pedido para esse JID.
+ */
+data class WhatsAppJoinRequest(
+    val groupId: UUID,
+    val whatsappJid: String,
+    val inviteCode: String,
+    val groupName: String,
+    val requestedBy: UUID,
+    val requestedAt: Instant,
+)
