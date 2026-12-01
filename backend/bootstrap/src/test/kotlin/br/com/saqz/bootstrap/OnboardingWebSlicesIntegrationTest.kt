@@ -68,8 +68,8 @@ class OnboardingWebSlicesIntegrationTest {
         // Fatia 1: jogo daqui a 2 dias, com o prazo de confirmação (6 h antes) ainda aberto. Com a prioridade ligada, a
         // lista traria "Prioridade dos mensalistas até ..."; o grupo da web nasce com ela desligada.
         val weekday = LocalDate.now(zone).plusDays(2).dayOfWeek
-        assertEquals(200, send("ana", "PUT", "/api/session", "{}").statusCode())
-        val created = send("ana", "POST", "/api/onboarding/group-and-game", draft(weekday.name))
+        assertEquals(200, fromOrigin(WEB, "ana", "PUT", "/api/session", "{}").statusCode())
+        val created = fromOrigin(WEB, "ana", "POST", "/api/onboarding/group-and-game", draft(weekday.name))
         assertEquals(201, created.statusCode(), created.body())
         val group = json.readTree(created.body())["group"]["id"].stringValue()
         val game = json.readTree(created.body())["game"]["id"].stringValue()
@@ -137,20 +137,37 @@ class OnboardingWebSlicesIntegrationTest {
     }
 
     @Test
-    fun `the links page origin reaches the athlete routes and not the organizer routes of slices 1 and 3`() {
-        val game = "/api/groups/${UUID.randomUUID()}/games/${UUID.randomUUID()}"
-        listOf("/api/attendance-links/resolve" to "POST", "/api/invites/redeem" to "POST", "$game/attendance" to "PUT")
-            .forEach { (path, method) -> assertEquals(LINKS, allowedOrigin(path, method), "$method $path") }
-        listOf(
-            "/api/onboarding/group-and-game" to "POST",
-            "/api/groups/${UUID.randomUUID()}/whatsapp-binding" to "PUT",
-            "/api/groups/${UUID.randomUUID()}/invite" to "POST",
-        ).forEach { (path, method) -> assertEquals("", allowedOrigin(path, method), "$method $path") }
+    fun `with both web origins configured each route allows the sum of its origins and the links page gets no organizer route`() {
+        val group = "/api/groups/${UUID.randomUUID()}"
+        val game = "$group/games/${UUID.randomUUID()}"
+        // Das duas superfícies: uma regra só por rota, com as duas origens.
+        listOf("/api/session" to "PUT", "/api/email-verification/request" to "POST", game to "GET").forEach { (path, method) ->
+            assertEquals(LINKS, allowedOrigin(path, method, LINKS), "$method $path")
+            assertEquals(WEB, allowedOrigin(path, method, WEB), "$method $path")
+        }
+        // Só do atleta (fatia 5).
+        listOf("/api/attendance-links/resolve" to "POST", "/api/invites/redeem" to "POST", "$game/attendance" to "PUT").forEach { (path, method) ->
+            assertEquals(LINKS, allowedOrigin(path, method, LINKS), "$method $path")
+            assertEquals("", allowedOrigin(path, method, WEB), "$method $path")
+        }
+        // Só do organizador (fatias 1 e 2): a página de links não ganha nenhuma.
+        listOf("/api/onboarding/group-and-game" to "POST", group to "GET").forEach { (path, method) ->
+            assertEquals(WEB, allowedOrigin(path, method, WEB), "$method $path")
+            assertEquals("", allowedOrigin(path, method, LINKS), "$method $path")
+        }
+        // A soma é de origens, não de métodos de outra rota: a leitura do jogo não vira escrita.
+        assertEquals("", allowedOrigin(game, "PUT", WEB))
+        assertEquals("", allowedOrigin(game, "PUT", LINKS))
+        // Vínculo do WhatsApp e convite seguem só nos apps.
+        listOf("$group/whatsapp-binding" to "PUT", "$group/invite" to "POST").forEach { (path, method) ->
+            assertEquals("", allowedOrigin(path, method, LINKS), "$method $path")
+            assertEquals("", allowedOrigin(path, method, WEB), "$method $path")
+        }
     }
 
-    private fun allowedOrigin(path: String, method: String): String = HttpClient.newHttpClient().send(
+    private fun allowedOrigin(path: String, method: String, origin: String): String = HttpClient.newHttpClient().send(
         HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path"))
-            .header("Origin", LINKS)
+            .header("Origin", origin)
             .header("Access-Control-Request-Method", method)
             .header("Access-Control-Request-Headers", "authorization,content-type")
             .method("OPTIONS", HttpRequest.BodyPublishers.noBody()).build(),
@@ -170,10 +187,13 @@ class OnboardingWebSlicesIntegrationTest {
     private fun text(sql: String): String = jdbc.sql(sql).query(String::class.java).single()
     private fun bool(sql: String): Boolean = jdbc.sql(sql).query(Boolean::class.java).single()
 
-    /** Pedido da página de links: o navegador manda a origem e a resposta tem de liberá-la. */
-    private fun fromLinks(token: String, method: String, path: String, body: String? = null): HttpResponse<String> =
-        send(token, method, path, body, origin = LINKS).also { response ->
-            assertEquals(LINKS, response.headers().firstValue("Access-Control-Allow-Origin").orElse(""), "$method $path")
+    /** Pedido da página de links. */
+    private fun fromLinks(token: String, method: String, path: String, body: String? = null) = fromOrigin(LINKS, token, method, path, body)
+
+    /** Pedido do navegador: ele manda a origem e a resposta tem de liberá-la. */
+    private fun fromOrigin(origin: String, token: String, method: String, path: String, body: String? = null): HttpResponse<String> =
+        send(token, method, path, body, origin = origin).also { response ->
+            assertEquals(origin, response.headers().firstValue("Access-Control-Allow-Origin").orElse(""), "$method $path")
         }
 
     private fun send(token: String, method: String, path: String, body: String? = null, origin: String? = null): HttpResponse<String> {
@@ -186,6 +206,7 @@ class OnboardingWebSlicesIntegrationTest {
 
     companion object {
         private const val LINKS = "https://links.test"
+        private const val WEB = "https://saqz.test"
         private const val INVITE = "https://chat.whatsapp.com/AbCdEf123456"
         private val NAMES = mapOf("ana" to "Ana Souza", "bia" to "Bia Lima")
         private val database = TestPostgres.empty()
@@ -199,6 +220,8 @@ class OnboardingWebSlicesIntegrationTest {
             registry.add("saqz.firebase.emulator.enabled") { "true" }
             registry.add("saqz.links.domain") { LINKS }
             registry.add("saqz.links.origins") { LINKS }
+            // As duas superfícies do onboarding na web, como em produção: saqz.app (organizador) e links.saqz.app (atleta).
+            registry.add("saqz.adminweb.origins") { WEB }
             registry.add("saqz.subscription.purchase-url") { "https://checkout.test/assinar/" }
             registry.add("saqz.password-reset.secret") { "segredo-de-teste-com-trinta-e-dois" }
             // O WhatsApp ligado como em produção, sem rede: diretório e envios são os dublês da Configuration.
