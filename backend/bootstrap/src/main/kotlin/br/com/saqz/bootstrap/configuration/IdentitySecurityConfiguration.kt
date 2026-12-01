@@ -114,10 +114,14 @@ class IdentitySecurityConfiguration {
     fun featureGateFilterRegistration(filter: FeatureGateFilter) =
         FilterRegistrationBean(filter).apply { isEnabled = false }
 
-    /** Origens do adm-web (lista separada por vírgula); vazio = nenhum CORS liberado. */
+    /**
+     * Origens do adm-web e da página de links (listas separadas por vírgula); vazio = nenhum CORS liberado.
+     * A página de links (links.saqz.app) só alcança o "Vou" do atleta: sessão, convite, link de presença e o jogo.
+     */
     @Bean
     fun corsConfigurationSource(
         @Value("\${saqz.adminweb.origins:}") origins: String,
+        @Value("\${saqz.links.origins:}") linksOrigins: String,
     ): CorsConfigurationSource {
         val source = UrlBasedCorsConfigurationSource()
         source.registerCorsConfiguration("/public/receivables/**", CorsConfiguration().apply {
@@ -127,6 +131,32 @@ class IdentitySecurityConfiguration {
             allowCredentials = false
         })
         val allowed = origins.split(',').map(String::trim).filter(String::isNotEmpty)
+        val links = linksOrigins.split(',').map(String::trim).filter(String::isNotEmpty)
+        // A sessão é a mesma conta nas duas superfícies: a primeira regra que casa vence, então uma regra só com a soma.
+        val sessionOrigins = (allowed + links).distinct()
+        if (sessionOrigins.isNotEmpty()) {
+            val session = CorsConfiguration().apply {
+                allowedOrigins = sessionOrigins
+                allowedHeaders = listOf("Authorization", "Content-Type")
+            }
+            source.registerCorsConfiguration("/api/session", CorsConfiguration(session).apply {
+                allowedMethods = listOf("PUT", "OPTIONS")
+            })
+            source.registerCorsConfiguration("/api/session/profile", CorsConfiguration(session).apply {
+                allowedMethods = listOf("PATCH", "OPTIONS")
+            })
+        }
+        if (links.isNotEmpty()) {
+            val linksConfiguration = CorsConfiguration().apply {
+                allowedOrigins = links
+                allowedHeaders = listOf("Authorization", "Content-Type")
+            }
+            LINKS_PATHS.forEach { (path, methods) ->
+                source.registerCorsConfiguration(path, CorsConfiguration(linksConfiguration).apply {
+                    allowedMethods = methods + "OPTIONS"
+                })
+            }
+        }
         if (allowed.isNotEmpty()) {
             val configuration = CorsConfiguration().apply {
                 allowedOrigins = allowed
@@ -147,12 +177,6 @@ class IdentitySecurityConfiguration {
                 source.registerCorsConfiguration(path, featuresConfiguration)
             }
             WEB_PATHS.forEach { path -> source.registerCorsConfiguration(path, configuration) }
-            source.registerCorsConfiguration("/api/session", CorsConfiguration(configuration).apply {
-                allowedMethods = listOf("PUT", "OPTIONS")
-            })
-            source.registerCorsConfiguration("/api/session/profile", CorsConfiguration(configuration).apply {
-                allowedMethods = listOf("PATCH", "OPTIONS")
-            })
             source.registerCorsConfiguration("/api/session/app-link", CorsConfiguration(configuration).apply {
                 allowedMethods = listOf("POST", "OPTIONS")
             })
@@ -264,5 +288,19 @@ class IdentitySecurityConfiguration {
          * assinar (VUL-207). Registro por path é deliberado — o resto da API é só mobile.
          */
         val WEB_PATHS = listOf("/admin/**", "/plans", "/coupons/validate", "/subscriptions/**")
+
+        /**
+         * O "Vou" do atleta na página de links (onboarding web, fatia 5): entra pelo código do lembrete, grava a
+         * resposta e mostra o jogo. Só estas rotas e métodos; o resto da API segue só para os apps.
+         */
+        val LINKS_PATHS = listOf(
+            "/api/email-verification/request" to listOf("POST"),
+            "/api/attendance-links/resolve" to listOf("POST"),
+            "/api/invites/preview" to listOf("POST"),
+            "/api/invites/redeem" to listOf("POST"),
+            "/api/groups/*/games/*" to listOf("GET"),
+            "/api/groups/*/games/*/attendance" to listOf("GET", "PUT"),
+            "/api/groups/*/games/*/attendance/roster" to listOf("GET"),
+        )
     }
 }
