@@ -10,6 +10,7 @@
   "use strict";
 
   var L = window.SaqzLista;
+  var M = window.SaqzMedicao;
   var SALVO = "saqz-criar-salvo";
   var PEDIDO = "saqz-criar-eu-mando";
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -58,6 +59,15 @@
   var buscandoLista = false;
   var ultimaLista = 0;
   var relogio = null;
+
+  // ---------- Medição ----------
+  // Um evento por passo (Lista no grupo, ligada, esperando aprovação, Eu mando, enviada, Pronto), uma vez por grupo neste
+  // navegador (medicao.js), pelo saqzTrack da landing. A medição nunca atrapalha a tela.
+  var medidor = M ? M.criarMedidor({
+    track: function (nome, params) { if (window.saqzTrack) window.saqzTrack(nome, params); },
+    armazenamento: local,
+  }) : null;
+  function medir(nome) { try { if (medidor && nome && registro) medidor.passo(nome, registro.groupId); } catch (ignorado) {} }
 
   // ---------- API ----------
   function api(metodo, caminho, corpo) {
@@ -139,6 +149,8 @@
       if (!pronto) return;
       if (registro.gameId !== jogo.id) { registro.gameId = jogo.id; guardar(); atualizarUrl(); }
       pintarComum();
+      // Quem volta com o grupo já ligado (ou aprovado depois da espera) conta aqui; a resposta do PUT conta em colocar().
+      medir(M && M.vinculoDaLista(vinculo));
       mostrar(telaPelaAncora());
     });
   }
@@ -174,6 +186,7 @@
     if (destino === "eu-mando") prepararMensagem();
     if (destino === "pronto") pintarPronto(); else pararAtualizacao();
     if (mudou && destino !== "carregando") {
+      medir(M && M.telaDaLista(destino));
       window.scrollTo(0, 0);
       if (focarTitulo) {
         var titulo = { lista: "lista-titulo", pendente: "pendente-titulo", "eu-mando": "eu-mando-titulo", pronto: "pronto-titulo" }[destino];
@@ -277,6 +290,7 @@
     api("PUT", rotaDoGrupo() + "/whatsapp-binding", { inviteLink: link }).then(function (r) {
       trabalhando(false);
       var res = L.resultadoDoVinculo(r.status, r.dados);
+      medir(M && M.vinculoDaLista(res.tipo));
       if (res.tipo === "ativo") {
         vinculo = "ativo";
         grupoDoWhatsApp = res.grupoDoWhatsApp || grupoDoWhatsApp;
@@ -375,6 +389,7 @@
     if (!mensagem || botao.disabled) return;
     L.compartilhar(mensagem.texto, { navigator: navigator, telaDeToque: telaDeToque(), abrir: abrirNoWhatsApp }).then(function (resultado) {
       if (resultado === "cancelou") return;
+      medir(M && M.EVENTOS.enviada);
       if (vinculo !== "ativo") { registro.modo = "eu-mando"; guardar(); }
       if (tela !== "pronto") irPara("pronto", true);
     });

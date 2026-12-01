@@ -6,6 +6,7 @@
 
   var R = window.SaqzRascunho;
   var C = window.SaqzConta;
+  var M = window.SaqzMedicao;
   var TELAS = ["jogo", "previa", "conta"];
   var TITULOS = {
     jogo: "Quando é o seu vôlei? · Saqz",
@@ -35,6 +36,9 @@
   var local = armazenamento("localStorage");
   var sessao = armazenamento("sessionStorage");
   var rascunho = R.carregar(local) || R.novo();
+  // Um evento por tela (passo 1, prévia, conta), uma vez por rascunho (medicao.js). A medição nunca atrapalha a tela.
+  var medidor = M ? M.criarMedidor({ track: medir, armazenamento: local }) : null;
+  function medirTela(destino) { try { if (medidor) medidor.passo(M.telaDoCriar(destino), rascunho.draftId); } catch (ignorado) {} }
   var tela = null;
   var edicao = null;
   var errosPendentesDoJogo = null;
@@ -584,6 +588,7 @@
     if (destino === "previa") pintarDemo();
     if (destino === "conta") pintarConta();
     if (mudou) {
+      medirTela(destino);
       window.scrollTo(0, 0);
       if (focarTitulo && destino !== "jogo") {
         var titulo = $(destino + "-titulo");

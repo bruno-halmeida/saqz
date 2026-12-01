@@ -177,7 +177,7 @@ test('Pronto (Nova-pronto): placar, avisos no WhatsApp do dono (pode pular), que
 });
 
 test('quem volta outro dia cai no Pronto: o grupo fica guardado e o /criar/ sem rascunho manda para lá', () => {
-  assert.match(lista, /<script src="logica\.js\?v=1" defer><\/script>\s*<script src="lista\.js\?v=2" defer><\/script>/);
+  assert.match(lista, /<script src="logica\.js\?v=1" defer><\/script>\s*<script src="lista\.js\?v=3" defer><\/script>/);
   assert.match(listaJs, /var guardado = L\.lerGrupo\(local\);/);
   assert.match(js, /var GRUPO_CRIADO = "saqz-criar-grupo";/);
   assert.match(js, /if \(grupoJaCriado\(params\)\) \{ window\.location\.replace\("lista\/"\); return; \}/);
