@@ -458,8 +458,12 @@ nav.shell {
 .video-pausa[aria-pressed="true"] .icone-tocar { display: block; }
 .video-pausa:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
+/* Topo: o botão vem logo depois do texto (antes do vídeo) e o vídeo fecha com o link das lojas para quem já usa. */
+.hero .lead + .primary { margin-top: 20px; }
+.ja-usa { margin: 14px 0 0; font-size: 14px; line-height: 20px; color: rgba(255, 255, 255, 0.84); }
+.ja-usa a { color: #fff; font-weight: 600; }
+
 /* Top-of-page share */
-.hero .linha-app { margin-top: 2px; }
 
 .share-link {
   display: inline-block;
@@ -1663,6 +1667,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
     margin: 16px auto 0;
   }
   .hero--azul .click-trigger,
+  .hero--azul .ja-usa,
   .hero--azul .share-link {
     display: block;
     width: min(356px, 100%);
@@ -1754,6 +1759,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
     margin: 16px auto 0;
   }
   .hero--azul .click-trigger,
+  .hero--azul .ja-usa,
   .hero--azul .share-link {
     display: block;
     width: min(356px, 100%);
@@ -1838,8 +1844,8 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
   <link rel="stylesheet" href="assets/app-preview.css">
 </head>
 <body>
-  <header><nav class="shell"><img class="logo" src="assets/saqz-logo.svg" alt="Saqz"><div class="nav-links"><a href="#painel">Como funciona</a><a href="#precos">Planos</a><a href="#faq">Perguntas</a></div><a class="nav-cta" href="/baixar">Baixar grátis</a></nav></header>
-  <div class="barra-cta"><a href="/baixar">Baixar grátis <span aria-hidden="true">→</span></a></div>
+  <header><nav class="shell"><img class="logo" src="assets/saqz-logo.svg" alt="Saqz"><div class="nav-links"><a href="#painel">Como funciona</a><a href="#precos">Planos</a><a href="#faq">Perguntas</a></div><a class="nav-cta" href="/criar/">Criar meu grupo</a></nav></header>
+  <div class="barra-cta"><a href="/criar/">Criar meu grupo grátis <span aria-hidden="true">→</span></a></div>
   <main>
     <section class="hero hero--azul">
       <div class="photo"><div class="photo-img"></div></div>
@@ -1848,6 +1854,8 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
           <div class="kicker">Para quem organiza vôlei de quadra</div>
           <h1>A lista do vôlei fecha sozinha no WhatsApp. E o caixa também.</h1>
           <p class="lead">A galera toca em Vou ou Não vou direto no grupo. Você vê na hora quem está confirmado, quem entrou na fila de espera e quem já pagou.</p>
+          <a class="primary" href="/criar/">Criar meu grupo grátis <span class="arrow" aria-hidden="true">→</span></a>
+          <span class="click-trigger">14 dias grátis · sem cartão · sem baixar nada</span>
           <figure class="hero-video">
             <video muted autoplay loop playsinline preload="auto" width="600" height="750" poster="assets/video/lista-whatsapp-capa.jpg" aria-describedby="video-topo-descricao">
               <source src="assets/video/lista-whatsapp.webm" type="video/webm">
@@ -1856,9 +1864,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
             <button type="button" class="video-pausa" data-video-pausa aria-pressed="true" aria-label="Pausar o vídeo"><svg class="icone-pausar" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h3v12H4zM9 2h3v12H9z"/></svg><svg class="icone-tocar" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z"/></svg></button>
             <figcaption id="video-topo-descricao" class="sr-only">Vídeo sem som: no grupo do WhatsApp a lista vira bagunça, com listas copiadas, mensalista e avulso misturados e ninguém sabendo quem pagou. Com o Saqz, a lista chega pronta no grupo, cada um confirma com um toque em Vou, a lista volta atualizada, quem organiza vê mensalista e avulso cada um no seu lugar e quem já pagou.</figcaption>
           </figure>
-          <a class="primary" href="/baixar">Baixar grátis <span class="arrow" aria-hidden="true">→</span></a>
-          <span class="click-trigger">14 dias grátis · sem cartão · Android e iPhone</span>
-          <span class="click-trigger linha-app">Você e a galera usam o app. Cada um instala uma vez.</span>
+          <p class="ja-usa">Já usa o Saqz? <a href="https://apps.apple.com/br/app/id6812743525">App Store</a> · <a href="https://play.google.com/store/apps/details?id=app.saqz">Google Play</a></p>
           <a class="share-link" href="/indicar">Não organiza o grupo? Mande para quem organiza</a>
           <template id="prova-isa">
             <figure class="depoimento">
@@ -2017,7 +2023,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
         <article class="pain-card" data-reveal data-reveal-delay="180"><span class="pain-tag">Antes · quinta, 23h15</span><h3>O Pix da quadra entrou, mas ninguém sabe quem já pagou.</h3><p>Depois: o caixa marca quem está em dia e quem ainda deve, sem planilha e sem cobrar um por um.</p></article>
       </div>
       <p class="pain-bridge" data-reveal>O Saqz tira essas três perguntas da sua mão. Sobra o que você queria desde o início: jogar.</p>
-      <div class="pain-cta" data-reveal><a class="primary" href="/baixar">Testar com meu grupo <span class="arrow" aria-hidden="true">→</span></a><span class="click-trigger">14 dias grátis · sem cartão</span></div>
+      <div class="pain-cta" data-reveal><a class="primary" href="/criar/">Testar com meu grupo <span class="arrow" aria-hidden="true">→</span></a><span class="click-trigger">14 dias grátis · sem cartão</span></div>
     </section>
     <section class="below shell" id="painel">
       <div class="below-head" data-reveal><div><h2>Confirmações, fila de espera e caixa em uma tela só.</h2></div><p class="section-lead">Enquanto a lista roda sozinha no WhatsApp às 9h, 12h30 e 18h, o seu painel separa mensalistas, avulsos e pagamentos em tempo real.</p></div>
@@ -2177,7 +2183,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
             <div class="plan-price"><strong>R$ 39,90</strong><span>/mês</span></div>
             <div class="plan-annual">ou <strong>R$ 29,90/mês</strong> no plano anual (R$ 359,10/ano) <em class="plan-save">economize 25%</em></div>
             <div class="plan-limit"><strong>1 grupo</strong> · até 25 atletas cadastrados</div>
-            <a class="primary" href="/baixar">Testar com meu grupo</a>
+            <a class="primary" href="/criar/">Testar com meu grupo</a>
           </article>
           <article class="plan-card plan-card--featured">
             <span class="plan-badge">Liberado no teste grátis · Mais escolhido</span>
@@ -2186,7 +2192,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
             <div class="plan-price"><strong>R$ 59,90</strong><span>/mês</span></div>
             <div class="plan-annual">ou <strong>R$ 44,90/mês</strong> no plano anual (R$ 539,10/ano) <em class="plan-save">economize 25%</em></div>
             <div class="plan-limit"><strong>Até 3 grupos</strong> · atletas ilimitados</div>
-            <a class="primary" href="/baixar">Testar com meu grupo</a>
+            <a class="primary" href="/criar/">Testar com meu grupo</a>
           </article>
           <article class="plan-card">
             <h3>Ilimitado</h3>
@@ -2194,7 +2200,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
             <div class="plan-price"><strong>R$ 89,90</strong><span>/mês</span></div>
             <div class="plan-annual">ou <strong>R$ 67,40/mês</strong> no plano anual (R$ 809,10/ano) <em class="plan-save">economize 25%</em></div>
             <div class="plan-limit"><strong>Grupos ilimitados</strong> · atletas ilimitados</div>
-            <a class="primary" href="/baixar">Testar com meu grupo</a>
+            <a class="primary" href="/criar/">Testar com meu grupo</a>
           </article>
         </div>
         <p class="pricing-note">Durante os 14 dias você usa o Organizador. Depois, continue com ele ou escolha o plano que cabe no seu uso: se o grupo passar do limite de um plano, o checkout pede o plano maior. Nada é cobrado sem você assinar.</p>

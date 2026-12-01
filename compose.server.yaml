@@ -98,6 +98,7 @@ services:
       # Cadastro e contratação na web em saqz.app (ver nginx-landing.conf).
       - ./adm-web/comecar:/usr/share/nginx/web/comecar:ro
       - ./adm-web/assinar:/usr/share/nginx/web/assinar:ro
+      - ./adm-web/criar:/usr/share/nginx/web/criar:ro
       - ./adm-web/assets:/usr/share/nginx/web/assets:ro
     security_opt:
       - no-new-privileges:true

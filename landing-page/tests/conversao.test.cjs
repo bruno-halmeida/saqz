@@ -47,8 +47,10 @@ test("every ad keeps its own top and the top plays the silent video with a pause
   assert.match(counter, /prefers-reduced-motion: reduce/);
 });
 
-test("the top says the group uses the app and the testimonials name real groups", () => {
-  assert.ok(home.includes("Você e a galera usam o app. Cada um instala uma vez."));
+test("the top promises nothing to install, keeps the store links for current users and names real groups", () => {
+  assert.ok(home.includes("14 dias grátis · sem cartão · sem baixar nada"));
+  assert.ok(!home.includes("Cada um instala uma vez."));
+  assert.match(home, /<p class="ja-usa">Já usa o Saqz\? <a href="https:\/\/apps\.apple\.com\/br\/app\/id6812743525">App Store<\/a> · <a href="https:\/\/play\.google\.com\/store\/apps\/details\?id=app\.saqz">Google Play<\/a><\/p>/);
   assert.ok(home.includes("Isabelle, organiza o Vôlei de quinta"));
   assert.ok(home.includes("Alexandre, organiza o MBJR"));
 });
