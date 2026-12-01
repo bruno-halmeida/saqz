@@ -43,6 +43,9 @@ data class GroupMessage(
 )
 
 data class CommunicationPage<T>(val items: List<T>, val nextCursor: Long?)
+
+/** Lembrete do "Eu mando a lista" gravado: o jogo dele e o código do Vou (`links.saqz.app/attendance/<código>`). */
+data class SharedReminder(val gameId: UUID?, val code: String)
 data class GroupNotification(val sequence: Long, val message: GroupMessage, val read: Boolean)
 
 /**
@@ -192,6 +195,15 @@ interface GroupCommunicationRepository {
     fun publishToWhatsAppGroup(
         groupId: UUID, actor: UUID, gameId: UUID, body: String, intro: String, reminderOrigin: AttendanceUpdatesMode? = null,
     ): GroupMessage
+
+    /**
+     * "Eu mando a lista" (onboarding na web): o lembrete do [gameId] que o próprio dono manda no WhatsApp. Grava a mensagem
+     * com o código do Vou e não a entrega a ninguém: nem central, nem push, nem o grupo do WhatsApp vinculado.
+     */
+    fun publishForSharing(groupId: UUID, actor: UUID, gameId: UUID, requestId: UUID, body: String): SharedReminder
+
+    /** O lembrete de [actor] já gravado com [requestId] (o mesmo toque repetido), com o código do Vou; nulo se não há. */
+    fun findSharedReminder(groupId: UUID, actor: UUID, requestId: UUID): SharedReminder?
     fun attendanceWindowCandidates(): List<AttendanceWindowCandidate>
     fun inbox(actor: UUID, before: Long?): List<GroupNotification>
     fun markRead(actor: UUID, sequence: Long)

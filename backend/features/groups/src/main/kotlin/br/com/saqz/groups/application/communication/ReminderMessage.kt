@@ -39,6 +39,18 @@ fun linkedListIntro(name: String, modality: GroupModality?): String {
     return "*$who colocou a lista do $sport aqui. Toque em Vou para confirmar.*"
 }
 
+/** Botões de presença do lembrete no grupo do WhatsApp; no "Eu mando a lista" viram linhas do texto, cada uma com o link. */
+const val ATTENDANCE_CONFIRM_LABEL = "😍 Vou, me confirma!"
+const val ATTENDANCE_DECLINE_LABEL = "😢 Não conseguirei ir!"
+
+/**
+ * A lista que o organizador manda ele mesmo no grupo do WhatsApp ("Eu mando a lista", quadro Nova-lista-eu-mando do
+ * onboarding na web): "*Lista do Vôlei de quinta*", o corpo do "Avisar" e os dois botões do lembrete como texto, cada um
+ * seguido do link (o WhatsApp torna o link tocável). O "Vou" continua levando a `links.saqz.app/attendance/<código>`.
+ */
+fun sharedListText(groupName: String, body: String, confirmUrl: String, declineUrl: String): String =
+    "*Lista do ${groupName.trim()}*\n$body\n\n$ATTENDANCE_CONFIRM_LABEL\n$confirmUrl\n\n$ATTENDANCE_DECLINE_LABEL\n$declineUrl"
+
 /** Aviso de cancelamento: "O jogo de quarta 14/10 às 20h30 foi cancelado." */
 fun gameCancelledBody(localDate: LocalDate, localTime: LocalTime): String =
     "O jogo de ${WEEKDAYS[localDate.dayOfWeek.value - 1]} ${two(localDate.dayOfMonth)}/${two(localDate.monthValue)}" +

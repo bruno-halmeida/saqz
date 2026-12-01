@@ -99,6 +99,47 @@ class AdminWebCorsIntegrationTest {
     }
 
     @Test
+    fun `lista no grupo e pronto do organizador saem so do painel, sem metodo a mais`() {
+        val web = "http://127.0.0.1:8123"
+        val links = "http://127.0.0.1:8124"
+        val group = "/api/groups/${UUID.randomUUID()}"
+        val game = "$group/games/${UUID.randomUUID()}"
+        listOf(
+            "$group/games" to "GET",
+            "$group/whatsapp-binding" to "GET",
+            "$group/whatsapp-binding" to "PUT",
+            "$game/whatsapp-share" to "POST",
+            "$game/attendance/roster" to "GET",
+            "/api/session/profile" to "PATCH",
+        ).forEach { (path, method) ->
+            val response = options(path, web, method)
+            assertEquals(200, response.statusCode(), "$method $path")
+            assertEquals(web, response.headers().firstValue("Access-Control-Allow-Origin").orElse(""), "$method $path")
+            assertEquals(403, options(path, "https://malicioso.example", method).statusCode(), "$method $path")
+        }
+        // O vínculo não ganha o liga/desliga do app, e o "Eu mando" e quem confirmou não ganham escrita.
+        assertEquals(403, options("$group/whatsapp-binding", web, "PATCH").statusCode())
+        assertEquals(403, options("$group/whatsapp-binding", web, "DELETE").statusCode())
+        assertEquals(403, options("$game/whatsapp-share", web, "GET").statusCode())
+        assertEquals(403, options("$game/attendance/roster", web, "PUT").statusCode())
+        assertEquals(403, options("$group/games", web, "POST").statusCode())
+        // A página de links não ganha nada do organizador; a leitura de quem confirmou ela já tinha, com o mesmo método.
+        assertEquals(403, options("$group/whatsapp-binding", links, "GET").statusCode())
+        assertEquals(403, options("$group/whatsapp-binding", links, "PUT").statusCode())
+        assertEquals(403, options("$game/whatsapp-share", links, "POST").statusCode())
+        assertEquals(403, options("$group/games", links, "GET").statusCode())
+        assertEquals(403, options("$game/attendance/roster", links, "PUT").statusCode())
+
+        val source = IdentitySecurityConfiguration().corsConfigurationSource("https://saqz.app", "https://links.saqz.app")
+        fun rule(path: String) = source.getCorsConfiguration(MockHttpServletRequest("OPTIONS", path))
+        assertEquals(listOf("https://saqz.app"), rule("/api/groups/g/whatsapp-binding")?.allowedOrigins)
+        assertEquals(listOf("GET", "OPTIONS", "PUT"), rule("/api/groups/g/whatsapp-binding")?.allowedMethods?.sorted())
+        assertEquals(listOf("https://saqz.app"), rule("/api/groups/g/games/j/whatsapp-share")?.allowedOrigins)
+        assertEquals(listOf("https://links.saqz.app", "https://saqz.app"), rule("/api/groups/g/games/j/attendance/roster")?.allowedOrigins?.sorted())
+        assertEquals(listOf("GET", "OPTIONS"), rule("/api/groups/g/games/j/attendance/roster")?.allowedMethods?.sorted())
+    }
+
+    @Test
     fun `rotas das duas superficies aceitam o painel e a pagina de links numa regra so`() {
         val game = "/api/groups/${UUID.randomUUID()}/games/${UUID.randomUUID()}"
         listOf("/api/email-verification/request" to "POST", game to "GET").forEach { (path, method) ->

@@ -19,6 +19,7 @@ import br.com.saqz.groups.application.communication.ReminderGame
 import br.com.saqz.groups.application.communication.ReminderRoster
 import br.com.saqz.groups.application.communication.RosterEntry
 import br.com.saqz.groups.application.communication.RosterLayout
+import br.com.saqz.groups.application.communication.SharedReminder
 import br.com.saqz.groups.domain.AthletePosition
 import br.com.saqz.groups.domain.attendance.GameSystem
 import br.com.saqz.groups.domain.group.GroupModality
@@ -364,6 +365,33 @@ class JdbcGroupCommunicationRepository(dataSource: DataSource) : GroupCommunicat
         // Sem [deliver]: nenhuma linha em group_notifications, então nada de central nem push. O gatilho da fila leva ao grupo.
         return checkNotNull(findRequest(groupId, actor, MessageChannel.REMINDER, requestId))
     }
+
+    override fun publishForSharing(groupId: UUID, actor: UUID, gameId: UUID, requestId: UUID, body: String): SharedReminder {
+        val id = UUID.randomUUID()
+        jdbc.sql(
+            """
+            INSERT INTO group_messages (id, group_id, author_id, author_name, channel, request_id, body, game_id)
+            SELECT :id, :group, :actor, display_name, 'REMINDER', :request, :body, :game FROM access_users WHERE id = :actor
+            """.trimIndent(),
+        ).param("id", id).param("group", groupId).param("actor", actor).param("request", requestId)
+            .param("body", body).param("game", gameId).update()
+        jdbc.sql("INSERT INTO notification_attendance_links(message_id) VALUES (:id)").param("id", id).update()
+        // Quem manda é o dono, pelo WhatsApp dele: sem [deliver] (nada de central nem push) e fora da fila do grupo do
+        // WhatsApp vinculado, que o gatilho de group_messages acabou de encher na mesma transação (o lembrete sem origem vai
+        // ao grupo em qualquer modo). A fila só lê o que já foi confirmado, então a linha nunca chega a ser enviada.
+        jdbc.sql("DELETE FROM notification_whatsapp_group_queue WHERE message_id = :id").param("id", id).update()
+        return checkNotNull(findSharedReminder(groupId, actor, requestId))
+    }
+
+    override fun findSharedReminder(groupId: UUID, actor: UUID, requestId: UUID): SharedReminder? = jdbc.sql(
+        """
+        SELECT m.game_id, link.code FROM group_messages m
+        JOIN notification_attendance_links link ON link.message_id = m.id
+        WHERE m.group_id = :group AND m.author_id = :actor AND m.channel = 'REMINDER' AND m.request_id = :request
+        """.trimIndent(),
+    ).param("group", groupId).param("actor", actor).param("request", requestId)
+        .query { rs, _ -> SharedReminder(rs.getObject("game_id", UUID::class.java), rs.getString("code")) }
+        .optional().orElse(null)
 
     /**
      * Jogos que entraram na janela de presença (DEB-113): de 8 h antes do prazo de confirmação até o prazo (o início do
