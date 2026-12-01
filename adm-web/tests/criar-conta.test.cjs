@@ -37,9 +37,11 @@ function montar(opcoes = {}) {
     popups: 0,
     redirects: 0,
     saidas: 0,
-    signInWithPopup() {
+    provedores: [],
+    signInWithPopup(provedor) {
       this.popups += 1;
-      if (opcoes.popup) return opcoes.popup();
+      this.provedores.push(provedor.providerId);
+      if (opcoes.popup) return opcoes.popup(provedor);
       auth.currentUser = user;
       return Promise.resolve({ user, additionalUserInfo: { isNewUser: Boolean(opcoes.novo) } });
     },
@@ -66,6 +68,7 @@ function montar(opcoes = {}) {
   const fluxo = C.criarFluxo({
     auth,
     provedorGoogle: () => ({ providerId: 'google.com' }),
+    provedorApple: () => ({ providerId: 'apple.com' }),
     apiBaseUrl: 'https://api.saqz.test/',
     fetch: (url, pedido) => {
       const caminho = url.replace('https://api.saqz.test', '');
@@ -120,12 +123,12 @@ test('janela bloqueada: vai e volta pelo redirecionamento e grava ao voltar', as
   t.fluxo.comGoogle();
   await flush();
   assert.equal(t.auth.redirects, 1);
-  assert.equal(t.sessao.get(C.MARCA_REDIRECT), '1');
+  assert.equal(t.sessao.get(C.MARCA_REDIRECT), 'google');
   assert.deepEqual(t.chamadas, []);
   // A página recarrega na volta: outro fluxo, mesma sessão do navegador.
   const volta = montar();
   volta.sessao.set(C.MARCA_REDIRECT, '1');
-  const voltou = await volta.fluxo.retomarGoogle();
+  const voltou = await volta.fluxo.retomarLogin();
   await flush(); await flush();
   assert.equal(voltou, true);
   assert.equal(volta.sessao.has(C.MARCA_REDIRECT), false);
@@ -135,14 +138,14 @@ test('janela bloqueada: vai e volta pelo redirecionamento e grava ao voltar', as
 
 test('sem a marca da ida ao Google, uma sessão antiga não grava sozinha', async () => {
   const t = montar({ conectado: true });
-  assert.equal(await t.fluxo.retomarGoogle(), false);
+  assert.equal(await t.fluxo.retomarLogin(), false);
   assert.deepEqual(t.chamadas, []);
 });
 
 test('volta do Google sem conta (cancelou lá) não grava', async () => {
   const t = montar({ semRetornoDoGoogle: true });
   t.sessao.set(C.MARCA_REDIRECT, '1');
-  await t.fluxo.retomarGoogle();
+  await t.fluxo.retomarLogin();
   assert.deepEqual(t.chamadas, []);
   assert.deepEqual(ultimo(t.avisos), { tipo: 'livre' });
 });
@@ -317,6 +320,7 @@ function montarEntrada(opcoes = {}) {
   const entrada = C.criarEntrada({
     auth,
     provedorGoogle: () => ({ providerId: 'google.com' }),
+    provedorApple: () => ({ providerId: 'apple.com' }),
     sessao: { getItem: (k) => (sessao.has(k) ? sessao.get(k) : null), setItem: (k, v) => sessao.set(k, v), removeItem: (k) => sessao.delete(k) },
     aviso: (evento) => avisos.push(evento),
     track: (nome, params) => medidas.push({ nome, params }),
@@ -342,18 +346,18 @@ test('entrar de novo: janela bloqueada vai pelo redirecionamento com a marca da 
   t.entrada.comGoogle();
   await flush();
   assert.equal(t.auth.redirects, 1);
-  assert.equal(t.sessao.get(C.MARCA_ENTRADA), '1');
+  assert.equal(t.sessao.get(C.MARCA_ENTRADA), 'google');
   assert.equal(t.sessao.has(C.MARCA_REDIRECT), false, 'a volta não pode gravar um rascunho no /criar/');
   assert.notEqual(C.MARCA_ENTRADA, C.MARCA_REDIRECT);
   const volta = montarEntrada();
-  assert.equal(await volta.entrada.retomarGoogle(), false, 'sem a marca, nada a retomar');
+  assert.equal(await volta.entrada.retomarLogin(), false, 'sem a marca, nada a retomar');
   volta.sessao.set(C.MARCA_ENTRADA, '1');
-  assert.equal(await volta.entrada.retomarGoogle(), true);
+  assert.equal(await volta.entrada.retomarLogin(), true);
   assert.equal(volta.sessao.has(C.MARCA_ENTRADA), false);
   assert.deepEqual(volta.avisos.map((a) => a.tipo), ['entrando', 'entrou']);
   const cancelou = montarEntrada({ semRetornoDoGoogle: true });
   cancelou.sessao.set(C.MARCA_ENTRADA, '1');
-  await cancelou.entrada.retomarGoogle();
+  await cancelou.entrada.retomarLogin();
   assert.deepEqual(cancelou.avisos.map((a) => a.tipo), ['entrando', 'livre']);
 });
 
@@ -385,4 +389,89 @@ test('entrar de novo com e-mail e senha: entra com a conta que existe; senha err
   assert.equal(ultimo(muitas.avisos).codigo, 'MUITAS_TENTATIVAS');
   await t.entrada.sair();
   assert.equal(t.auth.saidas, 1);
+});
+
+// ---------- Apple (o mesmo projeto Firebase do app; na web, o fluxo do Firebase com o Services ID) ----------
+test('Apple no /criar/: a janela no mesmo toque, e grava grupo e jogo como o Google, medindo o método apple', async () => {
+  const t = montar({ novo: true });
+  t.fluxo.comApple();
+  assert.deepEqual(t.auth.provedores, ['apple.com'], 'a janela da Apple abre no mesmo toque');
+  await flush(); await flush();
+  assert.deepEqual(rotas(t.chamadas), ['PUT /api/session', 'POST /api/onboarding/group-and-game']);
+  assert.equal(ultimo(t.avisos).tipo, 'salvo');
+  assert.equal(ultimo(t.avisos).contaNova, true);
+  assert.deepEqual(t.medidas.map((m) => [m.nome, m.params.method]), [['signup_start', 'apple'], ['sign_up', 'apple'], ['group_created', 'apple']]);
+});
+
+test('Apple com a janela bloqueada: redirecionamento marcado "apple", e a volta grava e mede apple', async () => {
+  const t = montar({ popup: () => Promise.reject({ code: 'auth/popup-blocked' }) });
+  t.fluxo.comApple();
+  await flush();
+  assert.equal(t.auth.redirects, 1);
+  assert.equal(t.sessao.get(C.MARCA_REDIRECT), 'apple');
+  const volta = montar();
+  volta.sessao.set(C.MARCA_REDIRECT, 'apple');
+  assert.equal(await volta.fluxo.retomarLogin(), true);
+  await flush(); await flush();
+  assert.equal(ultimo(volta.avisos).tipo, 'salvo');
+  assert.ok(volta.medidas.some((m) => m.nome === 'sign_up' && m.params.method === 'apple'));
+  // A volta com erro diz qual provedor falhou.
+  const falhou = montar();
+  falhou.auth.getRedirectResult = () => Promise.reject({ code: 'auth/internal-error' });
+  falhou.sessao.set(C.MARCA_REDIRECT, 'apple');
+  await falhou.fluxo.retomarLogin();
+  assert.deepEqual(ultimo(falhou.avisos), { tipo: 'erro', codigo: 'APPLE' });
+});
+
+test('e-mail que já tem conta por outro caminho (Apple, Google ou senha): aviso OUTRA_FORMA, sem gravar', async () => {
+  for (const entrar of ['comApple', 'comGoogle']) {
+    const t = montar({ popup: () => Promise.reject({ code: 'auth/account-exists-with-different-credential', customData: { email: 'ana@exemplo.test' } }) });
+    t.fluxo[entrar]();
+    await flush();
+    assert.deepEqual(ultimo(t.avisos), { tipo: 'erro', codigo: 'OUTRA_FORMA' }, entrar);
+    assert.deepEqual(t.chamadas, []);
+  }
+  const outra = montar({ popup: () => Promise.reject({ code: 'auth/internal-error' }) });
+  outra.fluxo.comApple();
+  await flush();
+  assert.deepEqual(ultimo(outra.avisos), { tipo: 'erro', codigo: 'APPLE' });
+});
+
+test('entrar de novo com a Apple (a Lista sem sessão): "entrou" com o método apple', async () => {
+  const t = montarEntrada();
+  t.entrada.comApple();
+  assert.equal(t.auth.popups, 1);
+  await flush();
+  assert.deepEqual(t.avisos.map((a) => [a.tipo, a.metodo]), [['entrando', 'apple'], ['entrou', 'apple']]);
+  const volta = montarEntrada();
+  volta.sessao.set(C.MARCA_ENTRADA, 'apple');
+  await volta.entrada.retomarLogin();
+  assert.equal(ultimo(volta.avisos).metodo, 'apple');
+});
+
+test('o provedor da Apple: apple.com, com e-mail e nome, e a tela da Apple em português', () => {
+  const criados = [];
+  function OAuthProvider(id) { this.id = id; this.escopos = []; this.addScope = (e) => this.escopos.push(e); this.setCustomParameters = (p) => { this.params = p; }; criados.push(this); }
+  const provedor = C.criarProvedorApple({ auth: { OAuthProvider } });
+  assert.equal(provedor.id, 'apple.com');
+  assert.deepEqual(provedor.escopos, ['email', 'name']);
+  assert.deepEqual(provedor.params, { locale: 'pt_BR' });
+});
+
+test('e-mail oculto da Apple: a tela mostra o nome, não o endereço do relay', () => {
+  assert.equal(C.emailOcultoDaApple('x7k2p9@privaterelay.appleid.com'), true);
+  assert.equal(C.emailOcultoDaApple('ana@icloud.com'), false);
+  assert.equal(C.contaVisivel({ email: 'x7k2p9@privaterelay.appleid.com', displayName: 'Ana Souza' }), 'Ana Souza');
+  assert.equal(C.contaVisivel({ email: 'x7k2p9@privaterelay.appleid.com', displayName: null }), 'sua conta da Apple');
+  assert.equal(C.contaVisivel({ email: 'ana@exemplo.test', displayName: 'Ana' }), 'ana@exemplo.test');
+  assert.equal(C.contaVisivel({ email: null, displayName: 'Ana' }), 'Ana');
+  assert.equal(C.contaVisivel(null), 'esta conta');
+});
+
+test('iPhone e iPad (o iPadOS se diz Mac, com toque) põem a Apple primeiro; Mac, Android e computador não', () => {
+  assert.equal(C.aparelhoApple({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' }), true);
+  assert.equal(C.aparelhoApple({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 5 }), true);
+  assert.equal(C.aparelhoApple({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 0 }), false);
+  assert.equal(C.aparelhoApple({ userAgent: 'Mozilla/5.0 (Linux; Android 15)' }), false);
+  assert.equal(C.aparelhoApple(null), false);
 });

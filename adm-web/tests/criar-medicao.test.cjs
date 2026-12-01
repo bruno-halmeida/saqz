@@ -299,6 +299,6 @@ test('Eu mando a lista: fechar a lista de apps do celular não conta como enviad
 test('as duas páginas carregam o medicao.js antes do próprio script, com a versão nova', () => {
   const criar = fs.readFileSync(path.join(__dirname, '..', 'criar/index.html'), 'utf8');
   const lista = fs.readFileSync(path.join(__dirname, '..', 'criar/lista/index.html'), 'utf8');
-  assert.match(criar, /analytics\.js" defer><\/script>[\s\S]*medicao\.js\?v=1" defer><\/script>[\s\S]*criar\.js\?v=4"/);
-  assert.match(lista, /analytics\.js" defer><\/script>[\s\S]*\.\.\/medicao\.js\?v=1" defer><\/script>[\s\S]*lista\.js\?v=4"/);
+  assert.match(criar, /analytics\.js" defer><\/script>[\s\S]*medicao\.js\?v=1" defer><\/script>[\s\S]*criar\.js\?v=5"/);
+  assert.match(lista, /analytics\.js" defer><\/script>[\s\S]*\.\.\/medicao\.js\?v=1" defer><\/script>[\s\S]*lista\.js\?v=5"/);
 });

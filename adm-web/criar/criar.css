@@ -133,9 +133,12 @@ h1:focus { outline: none; }
 .acoes { display: flex; flex-direction: column; gap: 10px; }
 .acoes .primeiro { order: 1; }
 .acoes .primeiro-nota { order: 2; }
-.acoes .segundo { order: 3; }
-.acoes .segundo-nota { order: 4; }
-.acoes .formulario { order: 5; }
+.acoes .apple { order: 3; }
+.acoes .segundo { order: 4; }
+.acoes .segundo-nota { order: 5; }
+.acoes .formulario { order: 6; }
+/* No iPhone e no iPad a Apple vem primeiro (o ID Apple já está no aparelho). */
+.acoes.apple-primeiro .apple { order: 0; }
 /* Navegador de dentro do Instagram e do Facebook: o e-mail vira o principal e o formulário vem logo abaixo dele. */
 .acoes.interno .formulario { order: 2; }
 .oferta { display: flex; flex-direction: column; align-items: center; gap: 0; }
@@ -255,6 +258,12 @@ body:has(.saqz-consent:not([hidden])) .rodape { padding-bottom: 120px; }
 
 /* ---------- Lista no grupo, espera da aprovação, Eu mando e Pronto (fatia 4; quadros Nova-lista, Nova-lista-pendente,
    Nova-lista-eu-mando e Nova-pronto) ---------- */
+/* Sign in with Apple (regra de marca da Apple): fundo preto, logo e texto brancos, a fonte do sistema da Apple. */
+.btn-apple { background: #000000; color: #FFFFFF; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Inter, sans-serif; }
+.btn-apple:hover { background: #1D1D1F; }
+.btn-apple:focus-visible { outline-color: rgba(0, 0, 0, 0.35); }
+.btn-apple svg { flex: none; margin-top: -2px; }
+
 /* Entrar de novo (sessão caiu): o login, ou o aviso de que a conta que entrou não é a do grupo. */
 #tela-entrar[data-estado="entrar"] .so-outra-conta,
 #tela-entrar[data-estado="outra-conta"] .so-entrar { display: none !important; }

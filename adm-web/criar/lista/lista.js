@@ -566,7 +566,8 @@
   function mostrarOutraConta() {
     if (!entrada) { erroDeCarga("Não achamos este jogo nesta conta.", true); return; }
     $("tela-entrar").setAttribute("data-estado", "outra-conta");
-    $("outra-conta-como").textContent = usuario && usuario.email ? "Você entrou como " + usuario.email + "." : "";
+    // Com o e-mail oculto da Apple, o endereço do relay não diz nada à pessoa: aparece o nome da conta.
+    $("outra-conta-como").textContent = usuario ? "Você entrou como " + C.contaVisivel(usuario) + "." : "";
     $("entrar-erro").hidden = true;
     document.title = "Esta conta não é a do grupo · Saqz";
     pintarEntrar();
@@ -615,6 +616,7 @@
     if (!C || !auth) return;
     entrada = C.criarEntrada({
       auth: auth,
+      provedorApple: function () { return C.criarProvedorApple(window.firebase); },
       provedorGoogle: function () {
         var provedor = new window.firebase.auth.GoogleAuthProvider();
         provedor.setCustomParameters({ prompt: "select_account" });
@@ -633,8 +635,13 @@
       $("entrar-google-nota").textContent = "Dentro do Instagram e do Facebook o Google não deixa entrar. Use o e-mail.";
       $("entrar-google-nota").hidden = false;
       emailAberto = true;
+    } else if (C.aparelhoApple(navigator)) {
+      // No iPhone e no iPad a Apple vem primeiro, como no /criar/; o Google segue logo abaixo, em contorno.
+      $("entrar-acoes").classList.add("apple-primeiro");
+      $("entrar-google").className = "btn btn-contorno primeiro";
     }
     $("entrar-google").addEventListener("click", function () { if (!entrada.ocupado()) entrada.comGoogle(); });
+    $("entrar-apple").addEventListener("click", function () { if (!entrada.ocupado()) entrada.comApple(); });
     $("entrar-abrir-email").addEventListener("click", function () {
       emailAberto = !emailAberto || interno;
       pintarEntrar();
@@ -642,8 +649,8 @@
     });
     $("entrar-form-email").addEventListener("submit", entrarComEmail);
     $("outra-conta-sair").addEventListener("click", function () { if (!entrada.ocupado()) entrada.sair(); });
-    // Volta do Google pelo redirecionamento (a janela não abriu): a marca é desta página.
-    entrada.retomarGoogle();
+    // Volta do Google ou da Apple pelo redirecionamento (a janela não abriu): a marca é desta página.
+    entrada.retomarLogin();
   }
 
   // ---------- Início ----------

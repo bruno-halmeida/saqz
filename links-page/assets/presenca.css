@@ -89,6 +89,7 @@ body.web-flow {
 .muted { margin:0; font-size:15px; line-height:22px; color:var(--muted); }
 .actions { display:flex; flex-direction:column; gap:10px; }
 .actions.in-app #email-open { order:-1; }
+.actions.apple-first #apple { order:-1; }
 .hint { margin:0; font-size:14px; line-height:20px; color:var(--muted); text-align:center; }
 .hint.left { text-align:left; }
 .btn {
@@ -101,11 +102,15 @@ body.web-flow {
 .btn[disabled] { opacity:.55; cursor:default; transform:none; }
 .btn-primary { background:var(--blue); color:var(--white); }
 .btn-outline { background:var(--white); color:var(--blue); border:1.5px solid var(--blue); }
+/* Sign in with Apple (regra de marca da Apple): fundo preto, logo e texto brancos, a fonte do sistema da Apple. */
+.btn-apple { background:#000; color:#fff; font-family:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Inter, sans-serif; }
+.btn-apple svg { flex:none; margin-top:-2px; fill:currentColor; }
 .btn-google .g { width:30px; height:30px; border-radius:15px; background:var(--white); display:flex; align-items:center; justify-content:center; flex:none; }
 .btn-outline.btn-google .g { width:20px; height:20px; }
 @media (hover:hover) {
   .btn-primary:hover { background:var(--blue-press); }
   .btn-outline:hover { background:#F4F7FF; }
+  .btn-apple:hover { background:#1D1D1F; }
 }
 .email-form { display:flex; flex-direction:column; gap:14px; }
 .switch { display:grid; grid-template-columns:1fr 1fr; gap:8px; }

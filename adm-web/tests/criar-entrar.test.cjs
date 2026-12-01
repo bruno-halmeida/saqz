@@ -33,7 +33,7 @@ function elemento() {
 }
 
 /** Contas do Firebase falso: e-mail → { senha, uid }. O backend falso decide o grupo pelo uid do token. */
-function firebaseFalso(contas, logado) {
+function firebaseFalso(contas, logado, janela) {
   const ouvintes = [];
   const usuario = (uid, email) => ({ uid, email, displayName: 'Ana Souza', getIdToken: async () => 'token-' + uid });
   const auth = {
@@ -48,11 +48,16 @@ function firebaseFalso(contas, logado) {
       auth.trocar(user);
       return Promise.resolve({ user, additionalUserInfo: { isNewUser: false } });
     },
-    signInWithPopup() { return Promise.reject({ code: 'auth/popup-closed-by-user' }); },
+    janelas: [],
+    signInWithPopup(provedor) {
+      auth.janelas.push(provedor.providerId);
+      return janela ? janela(provedor) : Promise.reject({ code: 'auth/popup-closed-by-user' });
+    },
     signOut() { auth.saidas += 1; auth.trocar(null); return Promise.resolve(); },
   };
   const firebase = { apps: [1], auth: () => auth };
-  firebase.auth.GoogleAuthProvider = function () { this.setCustomParameters = () => {}; };
+  firebase.auth.GoogleAuthProvider = function () { this.providerId = 'google.com'; this.setCustomParameters = () => {}; };
+  firebase.auth.OAuthProvider = function (id) { this.providerId = id; this.addScope = () => {}; this.setCustomParameters = () => {}; };
   return { firebase, auth };
 }
 
@@ -76,11 +81,11 @@ function backend({ vinculo = null, papel = { dono: 'OWNER', atleta: 'ATHLETE' },
   return { api, pedidos };
 }
 
-function abrir({ local = memoria(), sessao = memoria(), hash = '', srv = backend(), contas = { 'ana@exemplo.test': { senha: 'certa-123', uid: 'dono' } }, logado = null, userAgent }) {
+function abrir({ local = memoria(), sessao = memoria(), hash = '', srv = backend(), contas = { 'ana@exemplo.test': { senha: 'certa-123', uid: 'dono' } }, logado = null, userAgent, janela }) {
   const els = new Map();
   const $ = (id) => { if (!els.has(id)) els.set(id, elemento()); return els.get(id); };
   const location = { pathname: '/criar/lista/', search: `?grupo=${GRUPO}&jogo=${JOGO}`, hash, href: '' };
-  const fb = firebaseFalso(contas, logado);
+  const fb = firebaseFalso(contas, logado, janela);
   const ctx = vm.createContext({
     URLSearchParams, JSON, Promise, Date, Math, Array, Object, String, Number, Boolean, RegExp, Error, Uint8Array, setTimeout, setImmediate,
     crypto: { randomUUID: () => '5d2f4c1a-9b8e-4c7d-a6f5-3e2d1c0b9a87' },
@@ -220,9 +225,55 @@ test('a página da Lista: a tela de entrar no HTML, o conta.js antes da lista e 
   }
   assert.match(lista, /id="entrar-senha" type="password" autocomplete="current-password"/);
   assert.match(lista, /<a class="btn btn-contorno" href="\.\.\/#jogo">Criar um grupo<\/a>/);
-  assert.match(lista, /<script src="\.\.\/conta\.js\?v=2" defer><\/script>[\s\S]*<script src="lista\.js\?v=4" defer><\/script>/);
+  assert.match(lista, /<script src="\.\.\/conta\.js\?v=3" defer><\/script>[\s\S]*<script src="lista\.js\?v=5" defer><\/script>/);
   // O logo leva à raiz do site: no saqz.app é a landing, que não carrega o login do Firebase (a sessão fica).
   for (const pagina of [lista, criar]) assert.match(pagina, /<a href="\/" aria-label="Saqz, página inicial">/);
   const landing = ler('../landing-page/index.html');
   assert.doesNotMatch(landing, /firebase-auth|signOut/);
+});
+
+test('Apple no "Entre para continuar": a janela da Apple e, com a conta do grupo, volta ao passo', async () => {
+  let p;
+  p = abrir({ local: guardado(), janela: (provedor) => {
+    const user = { uid: 'dono', email: 'x7k2p9@privaterelay.appleid.com', displayName: 'Ana Souza', getIdToken: async () => 'token-dono' };
+    p.auth.trocar(user);
+    return Promise.resolve({ user, additionalUserInfo: { isNewUser: false } });
+  } });
+  await esperar();
+  await p.tocar('entrar-apple');
+  assert.deepEqual(p.auth.janelas, ['apple.com']);
+  assert.deepEqual(p.telaAberta(), ['lista']);
+});
+
+test('Apple com e-mail que já tem conta por outro caminho: o aviso diz para entrar como da primeira vez', async () => {
+  const p = abrir({ local: guardado(), janela: () => Promise.reject({ code: 'auth/account-exists-with-different-credential' }) });
+  await esperar();
+  await p.tocar('entrar-apple');
+  assert.deepEqual(p.telaAberta(), ['entrar']);
+  assert.equal(p.$('entrar-erro').hidden, false);
+  assert.equal(p.$('entrar-erro-texto').textContent,
+    'Este e-mail já tem conta no Saqz por outro caminho. Entre como entrou da primeira vez: com o Google, com a Apple ou com o e-mail e a senha.');
+});
+
+test('conta da Apple com e-mail oculto que não é a do grupo: aparece o nome, não o endereço do relay', async () => {
+  const contas = { 'x7k2p9@privaterelay.appleid.com': { senha: 'certa-123', uid: 'outra' } };
+  const p = abrir({ local: guardado(), contas });
+  await esperar();
+  await p.entrarComEmail('x7k2p9@privaterelay.appleid.com', 'certa-123');
+  assert.equal(p.$('tela-entrar').getAttribute('data-estado'), 'outra-conta');
+  assert.equal(p.$('outra-conta-como').textContent, 'Você entrou como Ana Souza.');
+});
+
+test('no iPhone a Apple vem primeiro e o Google fica em contorno; no Instagram o e-mail continua o principal', async () => {
+  const iphone = abrir({ local: guardado(), userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1' });
+  await esperar();
+  assert.ok(iphone.$('entrar-acoes').classList.contains('apple-primeiro'));
+  assert.equal(iphone.$('entrar-google').className, 'btn btn-contorno primeiro');
+  const insta = abrir({ local: guardado(), userAgent: 'Mozilla/5.0 (iPhone) Instagram 300.0' });
+  await esperar();
+  assert.ok(!insta.$('entrar-acoes').classList.contains('apple-primeiro'));
+  assert.equal(insta.$('entrar-abrir-email').className, 'btn primeiro');
+  const android = abrir({ local: guardado() });
+  await esperar();
+  assert.ok(!android.$('entrar-acoes').classList.contains('apple-primeiro'));
 });

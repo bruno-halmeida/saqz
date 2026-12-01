@@ -15,6 +15,7 @@ const GROUP = '11111111-1111-4111-8111-111111111111';
 const GAME = '22222222-2222-4222-8222-222222222222';
 const ME = '33333333-3333-4333-8333-333333333333';
 const android = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/130';
+const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const instagram = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Instagram 350.0';
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(resolve => setImmediate(resolve)); };
 
@@ -61,16 +62,18 @@ function fakeUser({ uid = 'uid-1', displayName = 'Bruna Lima' } = {}) {
     updateProfile(profile) { this.displayName = profile.displayName; return Promise.resolve(); },
   };
 }
-function fakeFirebase({ user = null, popup } = {}) {
+function fakeFirebase({ user = null, popup, redirect } = {}) {
   const observers = [];
   const auth = {
     currentUser: user, calls: [],
     onAuthStateChanged(callback) { observers.push(callback); Promise.resolve().then(() => callback(auth.currentUser)); },
-    getRedirectResult: () => Promise.resolve({ user: null }),
+    getRedirectResult: () => (redirect ? redirect() : Promise.resolve({ user: null })),
     signInWithPopup(provider) {
       auth.calls.push(['popup', provider.params]);
-      return popup ? popup() : Promise.reject({ code: 'auth/popup-closed-by-user' });
+      auth.providers.push(provider);
+      return popup ? popup(provider) : Promise.reject({ code: 'auth/popup-closed-by-user' });
     },
+    providers: [],
     signInWithRedirect() { auth.calls.push(['redirect']); return new Promise(() => {}); },
     createUserWithEmailAndPassword(email, password) {
       auth.calls.push(['create', email, password]);
@@ -83,8 +86,14 @@ function fakeFirebase({ user = null, popup } = {}) {
   };
   function set(next) { auth.currentUser = next; observers.forEach(callback => callback(next)); }
   function signIn(next) { set(next); return Promise.resolve({ user: next }); }
-  function GoogleAuthProvider() { this.setCustomParameters = params => { this.params = params; }; }
-  const firebase = { initializeApp(options) { firebase.options = options; }, auth: Object.assign(() => auth, { GoogleAuthProvider }) };
+  function GoogleAuthProvider() { this.providerId = 'google.com'; this.setCustomParameters = params => { this.params = params; }; }
+  function OAuthProvider(id) {
+    this.providerId = id;
+    this.scopes = [];
+    this.addScope = scope => { this.scopes.push(scope); };
+    this.setCustomParameters = params => { this.params = params; };
+  }
+  const firebase = { initializeApp(options) { firebase.options = options; }, auth: Object.assign(() => auth, { GoogleAuthProvider, OAuthProvider }) };
   return { firebase, auth, signIn };
 }
 
@@ -133,9 +142,9 @@ function standard(overrides = {}) {
   };
 }
 
-function open({ decline = false, user = null, popup, routes = standard(), userAgent = android, hash = '', storage = {}, firebase: withFirebase = true, emulator } = {}) {
+function open({ decline = false, user = null, popup, redirect, routes = standard(), userAgent = android, hash = '', storage = {}, session: sessionStore = {}, firebase: withFirebase = true, emulator } = {}) {
   const { elements, document } = dom();
-  const fake = fakeFirebase({ user, popup });
+  const fake = fakeFirebase({ user, popup, redirect });
   const requests = [];
   const location = { pathname: '/attendance/' + code, search: decline ? '?saqz_intent=decline' : '', hash };
   const history = { replaceState(state, title, url) { location.hash = url.includes('#') ? url.slice(url.indexOf('#')) : ''; this.url = url; } };
@@ -148,6 +157,11 @@ function open({ decline = false, user = null, popup, routes = standard(), userAg
       getItem: key => (key in storage ? storage[key] : null),
       setItem: (key, value) => { storage[key] = String(value); },
       removeItem: key => { delete storage[key]; },
+    },
+    sessionStorage: {
+      getItem: key => (key in sessionStore ? sessionStore[key] : null),
+      setItem: (key, value) => { sessionStore[key] = String(value); },
+      removeItem: key => { delete sessionStore[key]; },
     },
     scrollTo() {},
     fetch(url, options) {
@@ -165,7 +179,7 @@ function open({ decline = false, user = null, popup, routes = standard(), userAg
   context.window = context;
   vm.runInNewContext(source, context);
   const page = {
-    elements, requests, location, history, storage, auth: fake.auth, signIn: fake.signIn, context,
+    elements, requests, location, history, storage, sessionStore, auth: fake.auth, signIn: fake.signIn, context,
     el: id => elements[id],
     text: id => elements[id].textContent,
     fellBack: () => fellBack,
@@ -579,3 +593,62 @@ test('o celular não muda: as colunas do computador só entram por min-width', (
   assert.match(outside, /\.flow \{[^}]*width:min\(480px,100%\)/, 'a coluna do celular continua com 480 px no máximo');
 });
 
+
+test('quem criou a conta com a Apple (no app) entra com a Apple: apple.com com e-mail e nome, e segue igual ao Google', async () => {
+  const page = open({ popup: () => page.signIn(fakeUser({ displayName: 'Bruno Almeida' })) });
+  await settle();
+  // O botão segue a marca da Apple: preto (btn-apple), com o logo e "Continuar com a Apple", logo depois do Google.
+  assert.match(flowHtml, /<p id="google-hint" class="hint">[^<]*<\/p>\s*<!--[^>]*-->\s*<button id="apple" class="btn btn-apple" type="button"><svg[^>]*viewBox="0 0 24 24"[^>]*><path[^>]*\/><\/svg>Continuar com a Apple<\/button>/);
+  page.el('apple').fire('click');
+  await settle();
+  const provider = page.auth.providers[0];
+  assert.equal(provider.providerId, 'apple.com');
+  assert.equal(JSON.stringify(provider.scopes), '["email","name"]');
+  assert.equal(JSON.stringify(provider.params), '{"locale":"pt_BR"}');
+  assert.ok(page.paths().includes('PUT /api/session'), 'a conta segue para a sessão como no Google');
+});
+
+test('no iPhone a Apple vem primeiro e o Google fica em contorno; no Instagram o e-mail continua o principal', async () => {
+  const iPhone = open({ userAgent: iphone });
+  await settle();
+  assert.equal(iPhone.el('auth-actions').className, 'actions apple-first');
+  assert.equal(iPhone.el('google').className, 'btn btn-outline btn-google');
+  const insta = open({ userAgent: instagram });
+  await settle();
+  assert.equal(insta.el('auth-actions').className, 'actions in-app');
+  assert.equal(insta.el('email-open').className, 'btn btn-primary');
+  const pixel = open();
+  await settle();
+  assert.notEqual(pixel.el('auth-actions').className, 'actions apple-first', 'no Android o Google segue o principal');
+  assert.notEqual(pixel.el('google').className, 'btn btn-outline btn-google');
+});
+
+test('e-mail que já tem conta por outro caminho: o aviso diz para entrar como da primeira vez', async () => {
+  for (const button of ['apple', 'google']) {
+    const page = open({ popup: () => Promise.reject({ code: 'auth/account-exists-with-different-credential' }) });
+    await settle();
+    page.el(button).fire('click');
+    await settle();
+    assert.equal(page.text('auth-error'), 'Este e-mail já tem conta no Saqz por outro caminho. Entre como entrou da primeira vez: com o Google, com a Apple ou com o e-mail e a senha.', button);
+    assert.equal(page.el(button).disabled, false);
+  }
+  const other = open({ popup: () => Promise.reject({ code: 'auth/internal-error' }) });
+  await settle();
+  other.el('apple').fire('click');
+  await settle();
+  assert.equal(other.text('auth-error'), 'Não deu para entrar com a Apple. Tente de novo ou use o e-mail.');
+});
+
+test('Apple com a janela bloqueada: redirecionamento com o código guardado, e o erro da volta fala da Apple', async () => {
+  const page = open({ popup: () => Promise.reject({ code: 'auth/popup-blocked' }) });
+  await settle();
+  page.el('apple').fire('click');
+  await settle();
+  assert.deepEqual(page.auth.calls.map(call => call[0]), ['popup', 'redirect']);
+  assert.equal(page.sessionStore.saqz_presenca_login, 'apple');
+  assert.equal(JSON.parse(page.storage.saqz_presenca).code, code);
+  const back = open({ session: { saqz_presenca_login: 'apple' }, redirect: () => Promise.reject({ code: 'auth/internal-error' }) });
+  await settle();
+  assert.equal(back.text('auth-error'), 'Não deu para entrar com a Apple. Tente de novo ou use o e-mail.');
+  assert.equal(back.sessionStore.saqz_presenca_login, undefined);
+});

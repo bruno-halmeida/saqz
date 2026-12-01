@@ -287,6 +287,8 @@
   var ERROS = {
     FALHA: ["Não deu para salvar agora.", "Nada foi criado pela metade e o seu jogo continua aqui. É só tentar de novo."],
     GOOGLE: ["Não deu para entrar com o Google.", "Tente de novo ou continue com e-mail. O seu jogo continua aqui."],
+    APPLE: ["Não deu para entrar com a Apple.", "Tente de novo ou continue com e-mail. O seu jogo continua aqui."],
+    OUTRA_FORMA: ["Este e-mail já tem conta no Saqz por outro caminho.", "Entre como entrou da primeira vez: com o Google, com a Apple ou com o e-mail e a senha. O seu jogo continua aqui."],
     SESSAO: ["Sua sessão acabou.", "Entre de novo para salvar o jogo. Ele continua aqui."],
     SUSPENSA: ["Esta conta está suspensa.", "Fale com o suporte em contato@egysis.com ou entre com outra conta."],
     NOME_DA_CONTA: ["Falta um nome válido na conta.", "Continue com e-mail e informe um nome de 2 a 80 letras."],
@@ -303,7 +305,7 @@
     REDE: "Sem conexão agora. Confira a internet e tente de novo.",
   };
   // Erros que um novo toque em "Tentar de novo" pode resolver (os outros pedem outra ação).
-  var REPETIVEIS = ["FALHA", "CUPOM_INVALIDO", "SESSAO", "GOOGLE"];
+  var REPETIVEIS = ["FALHA", "CUPOM_INVALIDO", "SESSAO", "GOOGLE", "APPLE"];
 
   function entrouComGoogle(user) {
     return Boolean(user && user.providerData && user.providerData.some(function (p) { return p && p.providerId === "google.com"; }));
@@ -342,7 +344,8 @@
       $("salvar-conectado").textContent = repetir
         ? (entrouComGoogle(usuario) ? "Tentar de novo com o Google" : "Tentar de novo")
         : "Salvar o jogo nesta conta";
-      $("conectado-como").textContent = "Conectado como " + (usuario.email || usuario.displayName || "esta conta") + ".";
+      // Com o e-mail oculto da Apple, o endereço do relay não diz nada: aparece o nome.
+      $("conectado-como").textContent = "Conectado como " + C.contaVisivel(usuario) + ".";
     }
     todos("[data-editar]").forEach(function (botao) { botao.disabled = carregando; });
     $("cupom-codigo").disabled = carregando;
@@ -494,6 +497,11 @@
       $("google-nota").className = "nota segundo-nota";
       $("google-nota").textContent = "Dentro do Instagram e do Facebook o Google não deixa entrar. Use o e-mail.";
       emailAberto = true;
+    } else if (C.aparelhoApple(navigator)) {
+      // No iPhone e no iPad a Apple vem primeiro: o ID Apple já está no aparelho (Face ID) e é como quem usa o app no
+      // iPhone costuma ter criado a conta. O Google segue logo abaixo, em contorno.
+      $("acoes-entrar").classList.add("apple-primeiro");
+      $("entrar-google").className = "btn btn-contorno primeiro";
     }
     if (rascunho.coupon) { $("cupom-codigo").value = rascunho.coupon; abrirCupom(true); }
     $("abrir-cupom").addEventListener("click", function () {
@@ -530,6 +538,7 @@
     }
     fluxo = C.criarFluxo({
       auth: auth,
+      provedorApple: function () { return C.criarProvedorApple(window.firebase); },
       provedorGoogle: function () {
         var provedor = new window.firebase.auth.GoogleAuthProvider();
         provedor.setCustomParameters({ prompt: "select_account" });
@@ -544,6 +553,7 @@
       track: medir,
     });
     $("entrar-google").addEventListener("click", function () { if (!ocupado()) fluxo.comGoogle(); });
+    $("entrar-apple").addEventListener("click", function () { if (!ocupado()) fluxo.comApple(); });
     $("salvar-conectado").addEventListener("click", function () { if (!ocupado()) fluxo.comContaAtual(); });
     $("conta-erro-sem-cupom").addEventListener("click", function () {
       rascunho.coupon = "";
@@ -561,7 +571,7 @@
       usuario = user;
       pintarConta();
     });
-    fluxo.retomarGoogle();
+    fluxo.retomarLogin();
   }
 
   // ---------- Telas ----------

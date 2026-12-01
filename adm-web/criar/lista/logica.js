@@ -128,6 +128,8 @@
     MUITAS_TENTATIVAS: "Muitas tentativas seguidas. Espere um pouco e tente de novo.",
     REDE: "Sem conexão agora. Confira a internet e tente de novo.",
     GOOGLE: "Não deu para entrar com o Google. Tente de novo ou entre com o e-mail.",
+    APPLE: "Não deu para entrar com a Apple. Tente de novo ou entre com o e-mail.",
+    OUTRA_FORMA: "Este e-mail já tem conta no Saqz por outro caminho. Entre como entrou da primeira vez: com o Google, com a Apple ou com o e-mail e a senha.",
   };
   function erroDaEntrada(codigo) { return ERROS_DA_ENTRADA[codigo] || ERROS_DA_ENTRADA.EMAIL_SENHA; }
   /** "O Vôlei de quinta está salvo." ou, sem o nome guardado, "O seu grupo está salvo." */

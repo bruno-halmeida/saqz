@@ -88,6 +88,24 @@ test('textos da conferência do PO: o cupom não diz que nada foi criado, e a pe
   assert.match(html, /color: #111B21;" data-demo="pergunta">Quinta tem jogo\?<\/span>/);
 });
 
+test('Apple na conta e no "Entre para continuar": preta, com o logo, depois do Google; no iPhone vem primeiro', () => {
+  const lista = ler('criar/lista/index.html');
+  const botao = /<button class="btn btn-apple apple" id="entrar-apple" type="button"><svg[^>]*viewBox="0 0 24 24" fill="currentColor"[^>]*><path[^>]*\/><\/svg>Continuar com a Apple<\/button>/;
+  assert.match(html, botao);
+  assert.match(lista, botao);
+  // A ordem: Google (e a nota dele), Apple, e-mail; no iPhone e no iPad a Apple sobe para o topo.
+  assert.match(css, /\.acoes \.primeiro \{ order: 1; \}\s*\.acoes \.primeiro-nota \{ order: 2; \}\s*\.acoes \.apple \{ order: 3; \}\s*\.acoes \.segundo \{ order: 4; \}/);
+  assert.match(css, /\.acoes\.apple-primeiro \.apple \{ order: 0; \}/);
+  assert.match(css, /\.btn-apple \{ background: #000000; color: #FFFFFF; font-family: -apple-system,/);
+  assert.match(js, /\} else if \(C\.aparelhoApple\(navigator\)\) \{\s*\/\/[^\n]*\n[^\n]*\n\s*\$\("acoes-entrar"\)\.classList\.add\("apple-primeiro"\);/);
+  assert.match(js, /provedorApple: function \(\) \{ return C\.criarProvedorApple\(window\.firebase\); \}/);
+  assert.match(js, /\$\("entrar-apple"\)\.addEventListener\("click", function \(\) \{ if \(!ocupado\(\)\) fluxo\.comApple\(\); \}\);/);
+  // Avisos: a Apple que falhou e o e-mail que já tem conta por outro caminho; e o e-mail oculto não aparece.
+  assert.match(js, /APPLE: \["Não deu para entrar com a Apple\.", "Tente de novo ou continue com e-mail\. O seu jogo continua aqui\."\]/);
+  assert.match(js, /OUTRA_FORMA: \["Este e-mail já tem conta no Saqz por outro caminho\."/);
+  assert.match(js, /"Conectado como " \+ C\.contaVisivel\(usuario\) \+ "\."/);
+});
+
 test('no Instagram e no Facebook o e-mail vira o principal, com o formulário logo abaixo', () => {
   assert.match(js, /\$\("abrir-email"\)\.className = "btn primeiro"/);
   assert.match(js, /\$\("entrar-google"\)\.className = "btn btn-contorno segundo"/);
@@ -186,7 +204,7 @@ test('Pronto (Nova-pronto): placar, avisos no WhatsApp do dono (pode pular), que
 });
 
 test('quem volta outro dia cai no Pronto: o grupo fica guardado e o /criar/ sem rascunho manda para lá', () => {
-  assert.match(lista, /<script src="\.\.\/conta\.js\?v=2" defer><\/script>\s*<script src="logica\.js\?v=2" defer><\/script>\s*<script src="lista\.js\?v=4" defer><\/script>/);
+  assert.match(lista, /<script src="\.\.\/conta\.js\?v=3" defer><\/script>\s*<script src="logica\.js\?v=3" defer><\/script>\s*<script src="lista\.js\?v=5" defer><\/script>/);
   assert.match(listaJs, /var guardado = L\.lerGrupo\(local\);/);
   assert.match(js, /var GRUPO_CRIADO = "saqz-criar-grupo";/);
   assert.match(js, /if \(grupoJaCriado\(params\)\) \{ window\.location\.replace\("lista\/"\); return; \}/);

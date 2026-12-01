@@ -2,6 +2,7 @@
 // Mesmo caminho do /comecar/ (Firebase Auth com Google ou e-mail e senha, depois PUT /api/session) e, em seguida,
 // a gravação de uma vez: (cupom, se houver) POST /subscriptions/trial/coupon → POST /api/onboarding/group-and-game.
 // Nada vai para o banco antes do login. A gravação repete o mesmo draftId: erro ou repetição nunca criam dois grupos.
+// O login é com o Google, a Apple (o mesmo projeto Firebase do app) ou e-mail e senha.
 // criarEntrada é o mesmo login sem a gravação: quem volta sem sessão à Lista no grupo e ao Pronto (/criar/lista/).
 (function (root, factory) {
   var api = factory();
@@ -51,7 +52,10 @@
     return exclusivo;
   }
 
-  /** Marca da ida ao Google por redirecionamento, no sessionStorage: só a página que marcou retoma a volta. */
+  /**
+   * Marca da ida ao Google ou à Apple por redirecionamento, no sessionStorage, com o provedor ("google" ou "apple"): só a
+   * página que marcou retoma a volta, e o erro da volta diz qual provedor falhou.
+   */
   function marcador(sessao, marca) {
     return {
       marcar: function (valor) {
@@ -60,46 +64,76 @@
           if (valor) sessao.setItem(marca, valor); else sessao.removeItem(marca);
         } catch (ignorado) {}
       },
+      /** O provedor da ida ("google" ou "apple"); "" sem ida marcada. A marca antiga ("1") era só do Google. */
       marcado: function () {
-        try { return Boolean(sessao && sessao.getItem(marca)); } catch (ignorado) { return false; }
+        var valor = null;
+        try { valor = sessao && sessao.getItem(marca); } catch (ignorado) {}
+        if (!valor) return "";
+        return METODOS.indexOf(valor) >= 0 ? valor : "google";
       },
     };
   }
+  var METODOS = ["google", "apple"];
+  var ERRO_DO_METODO = { google: "GOOGLE", apple: "APPLE" };
 
   /**
-   * Google no mesmo toque: a janela e, se ela não abre, o redirecionamento (marcado para a volta). `depois(credencial)`
-   * segue com a conta; a janela fechada pela pessoa avisa "livre"; o resto vira o erro GOOGLE.
+   * O erro de um login por provedor (Google ou Apple). O e-mail já tem conta no Saqz por outro caminho (Firebase com uma
+   * conta por e-mail): OUTRA_FORMA, para dizer à pessoa que entre como entrou da primeira vez.
    */
-  function googleNoToque(c) {
+  function erroDoProvedor(metodo, codigo) {
+    if (codigo === "auth/account-exists-with-different-credential" || codigo === "auth/credential-already-in-use") return "OUTRA_FORMA";
+    return ERRO_DO_METODO[metodo] || "GOOGLE";
+  }
+
+  /**
+   * Google ou Apple no mesmo toque: a janela e, se ela não abre, o redirecionamento (marcado com o provedor para a volta).
+   * `depois(credencial)` segue com a conta; a janela fechada pela pessoa avisa "livre"; o resto vira o erro do provedor.
+   */
+  function provedorNoToque(c) {
     var provedor = c.provedor;
     return tentar(function () { return c.auth.signInWithPopup(provedor); }).then(c.depois, function (erro) {
       var codigo = (erro && erro.code) || "unknown";
       if (JANELA_FECHADA.indexOf(codigo) >= 0) { c.avisar({ tipo: "livre" }); return; }
       if (JANELA_FALHOU.indexOf(codigo) >= 0 && typeof c.auth.signInWithRedirect === "function") {
-        c.marca.marcar("1");
+        c.marca.marcar(c.metodo);
         return tentar(function () { return c.auth.signInWithRedirect(provedor); }).catch(function (falhou) {
           c.marca.marcar(null);
-          c.medir("auth_error", { method: "google", code: (falhou && falhou.code) || "redirect" });
-          c.avisar({ tipo: "erro", codigo: "GOOGLE" });
+          c.medir("auth_error", { method: c.metodo, code: (falhou && falhou.code) || "redirect" });
+          c.avisar({ tipo: "erro", codigo: erroDoProvedor(c.metodo, falhou && falhou.code) });
         });
       }
-      c.medir("auth_error", { method: "google", code: codigo });
-      c.avisar({ tipo: "erro", codigo: "GOOGLE" });
+      c.medir("auth_error", { method: c.metodo, code: codigo });
+      c.avisar({ tipo: "erro", codigo: erroDoProvedor(c.metodo, codigo) });
     });
   }
 
-  /** Volta do Google pelo redirecionamento: a credencial vai para `depois`; sem conta (cancelou lá) avisa "livre". */
-  function voltaDoGoogle(c) {
-    c.avisar({ tipo: "entrando", metodo: "google" });
+  /** Volta do redirecionamento: a credencial vai para `depois(credencial, metodo)`; sem conta (cancelou lá) avisa "livre". */
+  function voltaDoProvedor(c) {
+    var metodo = c.marca.marcado() || "google";
+    c.avisar({ tipo: "entrando", metodo: metodo });
     return tentar(function () { return c.auth.getRedirectResult(); }).then(function (credencial) {
       c.marca.marcar(null);
       if (!credencial || !credencial.user) { c.avisar({ tipo: "livre" }); return; }
-      return c.depois(credencial);
+      return c.depois(credencial, metodo);
     }, function (erro) {
       c.marca.marcar(null);
-      c.medir("auth_error", { method: "google", code: (erro && erro.code) || "redirect" });
-      c.avisar({ tipo: "erro", codigo: "GOOGLE" });
+      c.medir("auth_error", { method: metodo, code: (erro && erro.code) || "redirect" });
+      c.avisar({ tipo: "erro", codigo: erroDoProvedor(metodo, erro && erro.code) });
     });
+  }
+
+  /** Conta da Apple com "Ocultar meu e-mail": o endereço do relay não diz nada à pessoa; mostra o nome. */
+  function emailOcultoDaApple(email) { return /@privaterelay\.appleid\.com$/i.test(String(email || "")); }
+  /** Como a conta aparece na tela ("Conectado como …"): o e-mail, ou o nome quando o e-mail é o oculto da Apple. */
+  function contaVisivel(user) {
+    if (!user) return "esta conta";
+    if (user.email && !emailOcultoDaApple(user.email)) return user.email;
+    return user.displayName || (user.email ? "sua conta da Apple" : "esta conta");
+  }
+  /** iPhone e iPad (o iPadOS se diz Mac, mas tem toque): ali a Apple vem primeiro. */
+  function aparelhoApple(nav) {
+    var ua = String((nav && nav.userAgent) || "");
+    return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && Number(nav && nav.maxTouchPoints) > 1);
   }
 
   function falha(codigo, extra) {
@@ -113,6 +147,7 @@
    * deps:
    *  auth                   instância do firebase.auth()
    *  provedorGoogle()       new firebase.auth.GoogleAuthProvider()
+   *  provedorApple()        new firebase.auth.OAuthProvider("apple.com"), escopos email e name (criarProvedorApple)
    *  apiBaseUrl, fetch
    *  pedido()               corpo de POST /api/onboarding/group-and-game (draftId fixo do rascunho)
    *  cupom()                código do cupom do rascunho ("" sem cupom)
@@ -219,26 +254,30 @@
         });
     }
 
-    function gravarComGoogle(credencial) {
+    function gravarComProvedor(credencial, metodo) {
       var nova = Boolean(credencial.additionalUserInfo && credencial.additionalUserInfo.isNewUser);
-      medir(nova ? "sign_up" : "login", { method: "google" });
-      return gravar(credencial.user, { contaNova: nova, metodo: "google" });
+      medir(nova ? "sign_up" : "login", { method: metodo });
+      return gravar(credencial.user, { contaNova: nova, metodo: metodo });
     }
-
-    function comGoogle() {
+    function comProvedor(metodo, criarProvedor) {
       return exclusivo(function () {
-        var provedor = deps.provedorGoogle();
-        avisar({ tipo: "entrando", metodo: "google" });
-        medir("signup_start", { method: "google", mode: "criar" });
-        return googleNoToque({ auth: auth, provedor: provedor, marca: marca, avisar: avisar, medir: medir, depois: gravarComGoogle });
+        var provedor = criarProvedor();
+        avisar({ tipo: "entrando", metodo: metodo });
+        medir("signup_start", { method: metodo, mode: "criar" });
+        return provedorNoToque({
+          auth: auth, provedor: provedor, metodo: metodo, marca: marca, avisar: avisar, medir: medir,
+          depois: function (credencial) { return gravarComProvedor(credencial, metodo); },
+        });
       });
     }
+    function comGoogle() { return comProvedor("google", deps.provedorGoogle); }
+    function comApple() { return comProvedor("apple", deps.provedorApple); }
 
-    /** Volta do Google pelo redirecionamento: só grava se a ida saiu desta página (a marca da sessão). */
-    function retomarGoogle() {
+    /** Volta do Google ou da Apple pelo redirecionamento: só grava se a ida saiu desta página (a marca da sessão). */
+    function retomarLogin() {
       if (!marca.marcado() || typeof auth.getRedirectResult !== "function") return Promise.resolve(false);
       return exclusivo(function () {
-        return voltaDoGoogle({ auth: auth, marca: marca, avisar: avisar, medir: medir, depois: gravarComGoogle });
+        return voltaDoProvedor({ auth: auth, marca: marca, avisar: avisar, medir: medir, depois: gravarComProvedor });
       }).then(function () { return true; });
     }
 
@@ -284,7 +323,8 @@
 
     return {
       comGoogle: comGoogle,
-      retomarGoogle: retomarGoogle,
+      comApple: comApple,
+      retomarLogin: retomarLogin,
       comEmail: comEmail,
       comContaAtual: comContaAtual,
       sair: sair,
@@ -294,10 +334,10 @@
 
   /**
    * Só entrar, sem gravar nada: a volta à Lista no grupo, à espera e ao Pronto sem sessão (/criar/lista/). O mesmo login
-   * do criarFluxo: o Google no mesmo toque (a janela e, se ela não abre, o redirecionamento, com a marca própria desta
-   * página) e o e-mail e senha de quem já tem conta. Quem segue com a conta é a página, pelo evento "entrou".
+   * do criarFluxo: o Google e a Apple no mesmo toque (a janela e, se ela não abre, o redirecionamento, com a marca própria
+   * desta página) e o e-mail e senha de quem já tem conta. Quem segue com a conta é a página, pelo evento "entrou".
    *
-   * deps: auth, provedorGoogle(), sessao (sessionStorage), track(nome, params) e
+   * deps: auth, provedorGoogle(), provedorApple(), sessao (sessionStorage), track(nome, params) e
    *  aviso(evento)  { tipo: "entrando" | "livre" | "entrou" (user, metodo) | "erro" (codigo; login: erro do e-mail e senha) }
    */
   function criarEntrada(deps) {
@@ -315,18 +355,23 @@
       };
     }
 
-    function comGoogle() {
+    function comProvedor(metodo, criarProvedor) {
       return exclusivo(function () {
-        var provedor = deps.provedorGoogle();
-        avisar({ tipo: "entrando", metodo: "google" });
-        return googleNoToque({ auth: auth, provedor: provedor, marca: marca, avisar: avisar, medir: medir, depois: entrou("google") });
+        var provedor = criarProvedor();
+        avisar({ tipo: "entrando", metodo: metodo });
+        return provedorNoToque({ auth: auth, provedor: provedor, metodo: metodo, marca: marca, avisar: avisar, medir: medir, depois: entrou(metodo) });
       });
     }
+    function comGoogle() { return comProvedor("google", deps.provedorGoogle); }
+    function comApple() { return comProvedor("apple", deps.provedorApple); }
 
-    function retomarGoogle() {
+    function retomarLogin() {
       if (!marca.marcado() || typeof auth.getRedirectResult !== "function") return Promise.resolve(false);
       return exclusivo(function () {
-        return voltaDoGoogle({ auth: auth, marca: marca, avisar: avisar, medir: medir, depois: entrou("google") });
+        return voltaDoProvedor({
+          auth: auth, marca: marca, avisar: avisar, medir: medir,
+          depois: function (credencial, metodo) { return entrou(metodo)(credencial); },
+        });
       }).then(function () { return true; });
     }
 
@@ -341,16 +386,35 @@
 
     return {
       comGoogle: comGoogle,
-      retomarGoogle: retomarGoogle,
+      comApple: comApple,
+      retomarLogin: retomarLogin,
       comEmail: comEmail,
       sair: function () { return tentar(function () { return auth.signOut(); }); },
       ocupado: exclusivo.ocupado,
     };
   }
 
+  /**
+   * O provedor da Apple no Firebase (o mesmo projeto do app, saquz-app): com e-mail e nome, e a tela da Apple em português.
+   * No app o login é nativo e a credencial vai ao Firebase; aqui é o fluxo web do Firebase, que cai na mesma conta (o
+   * mesmo "sub" da Apple no Team) quando o Services ID da web está no Team do app.
+   */
+  function criarProvedorApple(firebase) {
+    var provedor = new firebase.auth.OAuthProvider("apple.com");
+    provedor.addScope("email");
+    provedor.addScope("name");
+    provedor.setCustomParameters({ locale: "pt_BR" });
+    return provedor;
+  }
+
   return {
     criarFluxo: criarFluxo,
     criarEntrada: criarEntrada,
+    criarProvedorApple: criarProvedorApple,
+    contaVisivel: contaVisivel,
+    emailOcultoDaApple: emailOcultoDaApple,
+    aparelhoApple: aparelhoApple,
+    erroDoProvedor: erroDoProvedor,
     navegadorInterno: navegadorInterno,
     erroDeLogin: erroDeLogin,
     MARCA_REDIRECT: MARCA_REDIRECT,

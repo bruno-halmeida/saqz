@@ -1,7 +1,7 @@
 // O "Vou" do atleta na web (onboarding web, fatia 5). O botão da lista no grupo do WhatsApp abre
 // links.saqz.app/attendance/<código> (com ?saqz_intent=decline no "Não vou"); no celular e no computador o
 // index.html carrega este arquivo e a pessoa termina aqui, sem o app (as mesmas telas, responsivas):
-//   1. entra ou cria a conta (Google ou e-mail e senha, o mesmo Firebase do /comecar/);
+//   1. entra ou cria a conta (Google, Apple ou e-mail e senha, o mesmo Firebase do /comecar/ e do app);
 //   2. informa o WhatsApp, se a conta ainda não tem (o Saqz manda o link de confirmação, que não bloqueia nada);
 //   3. entra no grupo pelo próprio código do lembrete, que vale como convite;
 //   4. a resposta que o link trouxe é gravada sozinha, sem tocar de novo, e a página mostra o jogo.
@@ -14,6 +14,7 @@
   var link = window.SAQZ_ATTENDANCE || {};
   var CODE = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
   var STORAGE_KEY = "saqz_presenca";
+  var PROVIDER_KEY = "saqz_presenca_login";
   // Depois da resposta gravada a URL ganha esta marca: recarregar a página mostra a resposta, não grava de novo
   // (um "Não vou mais" não vira confirmação no F5). Um toque novo no WhatsApp abre o link sem ela e responde.
   var ANSWERED = "#respondido";
@@ -22,6 +23,11 @@
   var WEEKDAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
   var SCREENS = ["screen-loading", "screen-auth", "screen-phone", "screen-result", "screen-message"];
   // Navegadores embutidos (Instagram, Facebook, TikTok e WebViews do Android): o Google recusa o login neles.
+  // iPhone e iPad (o iPadOS se diz Mac, mas tem toque): ali a Apple vem primeiro.
+  function appleDevice() {
+    var ua = (navigator && navigator.userAgent) || "";
+    return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && Number(navigator.maxTouchPoints) > 1);
+  }
   var IN_APP = /FBAN|FBAV|FB_IAB|FB4A|FBIOS|Instagram|Line\/|musical_ly|BytedanceWebview|TikTok|Snapchat|LinkedInApp|; wv\)/i;
 
   var auth = null;
@@ -172,6 +178,10 @@
       $("email-open").className = "btn btn-primary";
       $("google").className = "btn btn-outline btn-google";
       $("google-hint").textContent = "Neste navegador o Google pode não abrir. Se não abrir, use o e-mail.";
+    } else if (appleDevice()) {
+      // No iPhone e no iPad a Apple vem primeiro: o ID Apple já está no aparelho (Face ID). O Google segue em contorno.
+      $("auth-actions").className = "actions apple-first";
+      $("google").className = "btn btn-outline btn-google";
     }
     if (link.openApp) {
       $("open-app").href = link.openApp;
@@ -334,7 +344,7 @@
     Promise.resolve().then(function () { return auth.signOut(); }).then(done, done);
   }
   function enableAuth(enabled) {
-    ["google", "email-open", "email-submit", "signup-tab", "login-tab"].forEach(function (id) { $(id).disabled = !enabled; });
+    ["google", "apple", "email-open", "email-submit", "signup-tab", "login-tab"].forEach(function (id) { $(id).disabled = !enabled; });
   }
   function setMode(next) {
     mode = next;
@@ -390,15 +400,37 @@
       notice("auth-error", emailError(error));
     });
   }
-  function signInWithGoogle() {
+  // O provedor do login: o Google ou a Apple (o mesmo projeto Firebase do app; com o Services ID da web no Team do app,
+  // quem criou a conta no iPhone com a Apple cai na mesma conta aqui).
+  function providerFor(kind) {
+    if (kind === "apple") {
+      var apple = new firebase.auth.OAuthProvider("apple.com");
+      apple.addScope("email");
+      apple.addScope("name");
+      apple.setCustomParameters({ locale: "pt_BR" });
+      return apple;
+    }
+    var google = new firebase.auth.GoogleAuthProvider();
+    google.setCustomParameters({ prompt: "select_account" });
+    return google;
+  }
+  // Qual provedor foi pelo redirecionamento, para o erro da volta falar do provedor certo.
+  function rememberProvider(kind) {
+    try { if (kind) sessionStorage.setItem(PROVIDER_KEY, kind); else sessionStorage.removeItem(PROVIDER_KEY); } catch (ignored) {}
+  }
+  function rememberedProvider() {
+    try { return sessionStorage.getItem(PROVIDER_KEY) === "apple" ? "apple" : "google"; } catch (ignored) { return "google"; }
+  }
+  function signInWithGoogle() { signInWith("google"); }
+  function signInWithApple() { signInWith("apple"); }
+  function signInWith(kind) {
     if (busy) return;
     busy = true;
     enableAuth(false);
     notice("auth-error", "");
-    var provider = new firebase.auth.GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: "select_account" });
-    // A janela do Google primeiro (vale no Safari do iPhone, onde o redirecionamento do Firebase falha quando o domínio
-    // do login não é o da página). Sem janela (bloqueada ou não suportada), o redirecionamento: o código já está guardado.
+    var provider = providerFor(kind);
+    // A janela primeiro (vale no Safari do iPhone, onde o redirecionamento do Firebase falha quando o domínio do login
+    // não é o da página). Sem janela (bloqueada ou não suportada), o redirecionamento: o código já está guardado.
     auth.signInWithPopup(provider).then(function (credential) {
       busy = false;
       enableAuth(true);
@@ -407,27 +439,38 @@
       var code = error && error.code;
       if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
         remember();
+        rememberProvider(kind);
         return Promise.resolve().then(function () { return auth.signInWithRedirect(provider); }).catch(function (failure) {
           busy = false;
           enableAuth(true);
-          googleFailed(failure);
+          rememberProvider(null);
+          providerFailed(kind, failure);
         });
       }
       busy = false;
       enableAuth(true);
       if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") return;
-      googleFailed(error);
+      providerFailed(kind, error);
     });
   }
-  function googleFailed(error) {
+  function providerFailed(kind, error) {
     var code = error && error.code;
     if (!code) return;
-    try { console.warn("Login com Google falhou:", code); } catch (ignored) {}
-    notice("auth-error", code === "auth/account-exists-with-different-credential"
-      ? "Este e-mail já entra com senha no Saqz. Use Continuar com e-mail."
-      : IN_APP.test((navigator && navigator.userAgent) || "")
-        ? "O Google não abre neste navegador. Use Continuar com e-mail."
-        : "Não deu para entrar com o Google. Tente de novo ou use o e-mail.");
+    var name = kind === "apple" ? "a Apple" : "o Google";
+    try { console.warn("Login com " + (kind === "apple" ? "Apple" : "Google") + " falhou:", code); } catch (ignored) {}
+    // Uma conta por e-mail no Firebase: o e-mail já entra por outro caminho (outro provedor ou senha).
+    if (code === "auth/account-exists-with-different-credential" || code === "auth/credential-already-in-use") {
+      return notice("auth-error", "Este e-mail já tem conta no Saqz por outro caminho. Entre como entrou da primeira vez: " +
+        "com o Google, com a Apple ou com o e-mail e a senha.");
+    }
+    notice("auth-error", kind === "google" && IN_APP.test((navigator && navigator.userAgent) || "")
+      ? "O Google não abre neste navegador. Use Continuar com e-mail."
+      : "Não deu para entrar com " + name + ". Tente de novo ou use o e-mail.");
+  }
+  function redirectFailed(error) {
+    var kind = rememberedProvider();
+    rememberProvider(null);
+    providerFailed(kind, error);
   }
 
   // ---- Telefone (mesma máscara do /comecar/: só DDD + número, até 11 dígitos; o +55 só no envio) ----
@@ -683,6 +726,7 @@
 
   function bind() {
     $("google").addEventListener("click", signInWithGoogle);
+    $("apple").addEventListener("click", signInWithApple);
     $("email-open").addEventListener("click", openEmail);
     $("signup-tab").addEventListener("click", function () { setMode("signup"); });
     $("login-tab").addEventListener("click", function () { setMode("login"); });
@@ -721,8 +765,9 @@
     $("hero").hidden = false;
     prepareAuth();
     loadPreview();
-    // Volta do redirecionamento do Google (só quando a janela não abriu): a sessão chega pelo onAuthStateChanged.
-    Promise.resolve().then(function () { return auth.getRedirectResult(); }).catch(googleFailed);
+    // Volta do redirecionamento do Google ou da Apple (só quando a janela não abriu): a sessão chega pelo
+    // onAuthStateChanged.
+    Promise.resolve().then(function () { return auth.getRedirectResult(); }).then(function () { rememberProvider(null); }, redirectFailed);
     auth.onAuthStateChanged(function (user) {
       if (busy) return;
       if (!user) {
