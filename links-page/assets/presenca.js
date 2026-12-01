@@ -188,7 +188,7 @@
     var when = view && view.day ? " de " + view.day.charAt(0).toLowerCase() + view.day.slice(1) : "";
     return link.decline
       ? "Avisamos que você não vai ao jogo" + when + " assim que você continuar."
-      : "Sua vaga no jogo" + when + " fica confirmada assim que você continuar.";
+      : "Seu Vou no jogo" + when + " entra na lista assim que você continuar.";
   }
   function showPhone() {
     $("phone-name-field").hidden = Boolean(session.user.displayName);
@@ -215,9 +215,7 @@
     var kind = waitingApproval ? "pending" : status === "DECLINED" ? "out" : status === "WAITLISTED" ? "wait" : "ok";
     var texts = {
       ok: ["Sua vaga está confirmada", "Seu nome já está na lista " + where + ".", "Você vai", "Não vou mais"],
-      wait: ["Você está na lista de espera", own && own.waitlistPosition
-        ? "O jogo lotou. Você é o " + own.waitlistPosition + "º da espera " + where + "."
-        : "O jogo lotou. Você está na espera " + where + ".", "Na espera", "Sair da espera"],
+      wait: ["Você está na lista de espera", waitText(where), "Na espera", "Sair da espera"],
       out: ["Resposta registrada", "Você avisou que não vai a este jogo " + where + ".", "Você não vai", "Mudei de ideia, vou"],
       pending: [pendingAgain ? "Pedido ainda em análise" : "Pedido enviado", "Quem organiza o " + (group || "grupo") + " precisa aprovar sua entrada. Assim que aprovarem, toque em " +
         "Já fui aprovado para " + (link.decline ? "avisar que não vai." : "confirmar sua vaga."), "Aguardando aprovação", "Já fui aprovado"],
@@ -226,6 +224,7 @@
     $("result-title").textContent = texts[0];
     $("result-text").textContent = texts[1];
     $("game-badge").textContent = texts[2];
+    $("game-badge").className = kind === "out" || kind === "pending" ? "badge off" : "badge";
     $("result-action").textContent = texts[3];
     $("result-action").className = kind === "pending" || kind === "out" ? "btn btn-primary" : "btn btn-outline";
     $("result-action").disabled = changing;
@@ -246,6 +245,13 @@
     }
     renderRoster();
     screen("screen-result");
+  }
+  // Espera nem sempre é jogo cheio: com a prioridade de mensalista, o avulso espera mesmo com vaga sobrando (como no app).
+  function waitText(where) {
+    var place = own && own.waitlistPosition ? "Você é o " + own.waitlistPosition + "º da espera " + where + "."
+      : "Você está na espera " + where + ".";
+    var full = detail && typeof detail.capacity === "number" && detail.confirmedCount >= detail.capacity;
+    return full ? "As vagas acabaram. " + place : place + " Se ganhar uma vaga, seu nome entra na lista.";
   }
   function renderRoster() {
     var list = $("roster-list");

@@ -199,7 +199,7 @@ test('quem chega pelo Vou sem conta entra com o Google, informa o WhatsApp e cai
   await settle();
   assert.equal(JSON.stringify(page.auth.calls[0]), JSON.stringify(['popup', { prompt: 'select_account' }]));
   assert.deepEqual(visible(page), ['screen-phone']);
-  assert.match(page.text('phone-note-text'), /^Sua vaga no jogo de quinta, 3\/12 fica confirmada assim que você continuar\.$/);
+  assert.match(page.text('phone-note-text'), /^Seu Vou no jogo de quinta, 3\/12 entra na lista assim que você continuar\.$/);
   assert.equal(page.text('phone-submit'), 'Confirmar minha vaga');
   assert.equal(page.el('phone-name-field').hidden, true);
 
@@ -290,16 +290,21 @@ test('o Não vou grava a recusa, e "Mudei de ideia, vou" confirma com outro requ
   assert.equal(page.text('result-action'), 'Não vou mais');
 });
 
-test('jogo lotado: a pessoa vê o lugar na espera', async () => {
-  const routes = standard({ member: true, 'PUT /api/session': [200, session(false)],
-    [`PUT /api/groups/${GROUP}/games/${GAME}/attendance`]: mutation('WAITLISTED', { waitlistPosition: 3 }) });
-  const page = open({ user: fakeUser(), routes });
+test('espera: jogo lotado diz que as vagas acabaram; com vaga sobrando (prioridade de mensalista) não', async () => {
+  const answer = `PUT /api/groups/${GROUP}/games/${GAME}/attendance`;
+  const full = [200, { ...mutation('WAITLISTED', { waitlistPosition: 3 })[1], detail: detail(12, { waitlistCount: 3 }) }];
+  const page = open({ user: fakeUser(), routes: standard({ member: true, 'PUT /api/session': [200, session(false)], [answer]: full }) });
   await settle();
   assert.equal(page.el('result-icon').className, 'status-icon wait');
   assert.equal(page.text('result-title'), 'Você está na lista de espera');
-  assert.equal(page.text('result-text'), 'O jogo lotou. Você é o 3º da espera do Vôlei de quinta.');
+  assert.equal(page.text('result-text'), 'As vagas acabaram. Você é o 3º da espera do Vôlei de quinta.');
   assert.equal(page.text('game-badge'), 'Na espera');
   assert.equal(page.text('result-action'), 'Sair da espera');
+
+  const priority = [200, { ...mutation('WAITLISTED', { waitlistPosition: 1 })[1], detail: detail(0, { waitlistCount: 1 }) }];
+  const early = open({ user: fakeUser(), routes: standard({ member: true, 'PUT /api/session': [200, session(false)], [answer]: priority }) });
+  await settle();
+  assert.equal(early.text('result-text'), 'Você é o 1º da espera do Vôlei de quinta. Se ganhar uma vaga, seu nome entra na lista.');
 });
 
 test('grupo que aprova entradas: a pessoa vira pedido, sem erro, e "Já fui aprovado" confirma depois', async () => {

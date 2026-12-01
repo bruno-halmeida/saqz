@@ -11,6 +11,9 @@ body.web-flow {
   display:flex; flex-direction:column; width:min(480px,100%); min-height:100svh; margin:0 auto;
   font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--navy);
 }
+/* O `p` e o `h1` da página de lojas (index.html) não valem aqui; :where mantém a especificidade baixa. */
+:where(.flow) p { max-width:none; margin:0; font-size:inherit; line-height:inherit; color:inherit; }
+:where(.flow) h1 { margin:0; }
 .flow svg { fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
 .flow .g svg { stroke:none; }
 .flow-top {
@@ -64,6 +67,7 @@ body.web-flow {
   background:rgba(255,255,255,.14); font-size:12px; line-height:16px; font-weight:600; white-space:nowrap;
 }
 .badge::before { content:""; width:6px; height:6px; border-radius:3px; background:var(--lime); }
+.badge.off::before { background:rgba(255,255,255,.6); }
 .counts {
   display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:4px -20px -22px;
   background:rgba(255,255,255,.08); border-top:1px solid rgba(255,255,255,.18);
