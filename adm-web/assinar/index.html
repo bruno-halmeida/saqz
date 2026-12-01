@@ -362,6 +362,7 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 /* Computador depois do pagamento: o "Baixe o app" do /comecar/ (selos oficiais, sem recolorir) e o QR de links.saqz.app.
    .qr-app, e não .qr: o .qr é o do Pix. */
 .baixar-app { margin-top: 18px; }
+.voltar-criar { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
 .lojas { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
 .loja { display: inline-flex; line-height: 0; border-radius: 8px; }
 .loja img { display: block; height: 44px; width: auto; }
@@ -442,6 +443,9 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 </header>
 <main class="shell">
 
+<!-- Veio do onboarding da web (/criar/, ?volta=criar): a conta não tinha grupo livre; o jogo segue no navegador. -->
+<p class="voltar-criar" id="voltar-criar" hidden><a href="../criar/#conta">← Voltar ao meu jogo</a></p>
+
 <section id="estado-carregando" class="coluna"><div class="spinner" role="status" aria-label="Carregando"></div></section>
 
 <section id="estado-login" class="coluna" hidden>
@@ -466,6 +470,7 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
     <div class="marca" aria-hidden="true"></div>
     <h1>Você já é assinante</h1>
     <p class="sub" id="assinante-sub">Sua assinatura está ativa. Volte ao app para continuar.</p>
+    <a class="btn" id="assinante-criar" href="../criar/#conta" hidden>Voltar e salvar meu jogo</a>
     <div class="baixar-app" id="assinante-baixar" hidden>
       <div class="lojas">
         <a class="loja" id="assinante-ios-store" data-label="Baixar na App Store" hidden>
@@ -580,6 +585,7 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
     <div class="marca" aria-hidden="true"></div>
     <h1 id="sucesso-titulo">Assinatura ativa.</h1>
     <p class="sub" id="sucesso-sub">Pagamento confirmado. Volte ao app Saqz e crie seu grupo.</p>
+    <a class="btn" id="sucesso-criar" href="../criar/#conta" hidden>Voltar e salvar meu jogo</a>
     <p class="sub" id="sucesso-reembolso">Quer cancelar a compra? Em até 7 dias da primeira cobrança, escreva para <a href="mailto:contato@egysis.com">contato@egysis.com</a> e devolvemos o valor.</p>
     <div class="baixar-app" id="sucesso-baixar" hidden>
       <div class="lojas">

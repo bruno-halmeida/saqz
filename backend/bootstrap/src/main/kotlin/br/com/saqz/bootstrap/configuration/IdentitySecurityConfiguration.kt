@@ -146,16 +146,27 @@ class IdentitySecurityConfiguration {
                 allowedMethods = listOf("PATCH", "OPTIONS")
             })
         }
-        if (links.isNotEmpty()) {
-            val linksConfiguration = CorsConfiguration().apply {
-                allowedOrigins = links
+        // Rotas do onboarding na web: o "Vou" do atleta na página de links (LINKS_PATHS) e o organizador no saqz.app
+        // (WEB_ONBOARDING_PATHS). Uma regra só por rota, com a soma das origens e dos métodos de quem usa: a primeira
+        // regra que casa vence e registrar a mesma rota de novo troca a anterior (confirmação de e-mail e leitura do jogo
+        // são das duas superfícies).
+        val onboardingRoutes = linkedMapOf<String, Pair<MutableSet<String>, MutableSet<String>>>()
+        fun allow(routeOrigins: List<String>, routes: List<Pair<String, List<String>>>) {
+            if (routeOrigins.isEmpty()) return
+            routes.forEach { (path, methods) ->
+                val (routeAllowed, routeMethods) = onboardingRoutes.getOrPut(path) { linkedSetOf<String>() to linkedSetOf<String>() }
+                routeAllowed += routeOrigins
+                routeMethods += methods
+            }
+        }
+        allow(links, LINKS_PATHS)
+        allow(allowed, WEB_ONBOARDING_PATHS)
+        onboardingRoutes.forEach { (path, rule) ->
+            source.registerCorsConfiguration(path, CorsConfiguration().apply {
+                allowedOrigins = rule.first.toList()
+                allowedMethods = rule.second.toList() + "OPTIONS"
                 allowedHeaders = listOf("Authorization", "Content-Type")
-            }
-            LINKS_PATHS.forEach { (path, methods) ->
-                source.registerCorsConfiguration(path, CorsConfiguration(linksConfiguration).apply {
-                    allowedMethods = methods + "OPTIONS"
-                })
-            }
+            })
         }
         if (allowed.isNotEmpty()) {
             val configuration = CorsConfiguration().apply {
@@ -301,6 +312,18 @@ class IdentitySecurityConfiguration {
             "/api/groups/*/games/*" to listOf("GET"),
             "/api/groups/*/games/*/attendance" to listOf("GET", "PUT"),
             "/api/groups/*/games/*/attendance/roster" to listOf("GET"),
+        )
+
+        /**
+         * O organizador no saqz.app (onboarding web, fatia 2): o "Confirme seu e-mail no Saqz" da conta criada por e-mail
+         * no /comecar/ e no /criar/, o grupo e o primeiro jogo gravados de uma vez e a tela "Lista no grupo", que só lê o
+         * grupo e o jogo recém-criados.
+         */
+        val WEB_ONBOARDING_PATHS = listOf(
+            "/api/email-verification/request" to listOf("POST"),
+            "/api/onboarding/group-and-game" to listOf("POST"),
+            "/api/groups/*" to listOf("GET"),
+            "/api/groups/*/games/*" to listOf("GET"),
         )
     }
 }

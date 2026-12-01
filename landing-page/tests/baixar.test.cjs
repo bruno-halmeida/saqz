@@ -9,12 +9,23 @@ const nginx = readFileSync(join(root, "nginx-landing.conf"), "utf8");
 const config = readFileSync(join(root, "landing-page", "assets", "firebase-config.js"), "utf8");
 const analytics = readFileSync(join(root, "landing-page", "assets", "analytics.js"), "utf8");
 
-test("os botões da home levam à loja, não ao cadastro na web", () => {
+test("criar o grupo leva ao onboarding na web (/criar/); baixar continua indo à loja", () => {
   assert.ok(!home.includes('href="/comecar/"'), "nenhum botão da home aponta para /comecar/");
-  assert.ok(home.includes('<a class="primary" href="/baixar">Baixar grátis'));
-  assert.ok(home.includes('<a class="nav-cta" href="/baixar">Baixar grátis</a>'));
-  assert.ok(home.includes('<a class="primary" href="/baixar">Testar com meu grupo</a>'));
+  // Topo, cabeçalho e barra do celular: "Criar meu grupo" abre o passo 1 do onboarding na web (quadro Nova-landing).
+  assert.ok(home.includes('<a class="primary" href="/criar/">Criar meu grupo grátis'));
+  assert.ok(home.includes('<a class="nav-cta" href="/criar/">Criar meu grupo</a>'));
+  assert.ok(home.includes('<div class="barra-cta"><a href="/criar/">Criar meu grupo grátis'));
+  assert.ok(home.includes('<a class="primary" href="/criar/">Testar com meu grupo</a>'));
+  assert.ok(home.includes('<a class="primary" href="/baixar">Baixar grátis'), "o restante da página ainda oferece o app");
   assert.ok(home.includes('href="/assinar/"'), "assinar pela web continua na tabela de planos");
+});
+
+test("/criar/ é servido do adm-web pela landing, como /comecar/ e /assinar/", () => {
+  assert.match(nginx, /location = \/criar \{ return 301 \/criar\/\$is_args\$args; \}/);
+  assert.match(nginx, /location \/criar\/ \{ alias \/usr\/share\/nginx\/web\/criar\/; \}/);
+  const compose = readFileSync(join(root, "compose.server.yaml"), "utf8");
+  assert.ok(compose.includes("./adm-web/criar:/usr/share/nginx/web/criar:ro"));
+  assert.match(analytics, /a\[href="\/criar\/"\]/);
 });
 
 test("/baixar usa os mesmos links de loja do site", () => {

@@ -18,6 +18,8 @@
 
   var loginPorLink = new URLSearchParams(window.location.search).get("t");
   var redimindoLink = Boolean(loginPorLink);
+  // Veio do onboarding da web (/criar/): a assinatura termina com "Voltar e salvar meu jogo", sem mandar baixar o app.
+  var voltaCriar = new URLSearchParams(window.location.search).get("volta") === "criar";
   // Link de campanha (?cupom=CODIGO): o cupom é preenchido e validado ao escolher o plano.
   var cupomDaUrl = (new URLSearchParams(window.location.search).get("cupom") || "")
     .trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 32);
@@ -113,6 +115,13 @@
     }
   }
   function mostrarBaixarApp(estado) {
+    if (voltaCriar) {
+      $(estado + "-criar").hidden = false;
+      $(estado + "-sub").textContent = estado === "sucesso"
+        ? "Pagamento confirmado. Volte e salve o seu jogo: ele continua guardado."
+        : "Sua assinatura está ativa. Volte e salve o seu jogo: ele continua guardado.";
+      return;
+    }
     if (isIPhone() || isAndroid()) return;
     var ios = ligarSelo(estado + "-ios-store", config.iosAppStoreUrl);
     var android = ligarSelo(estado + "-android-store", config.androidPlayStoreUrl);
@@ -140,6 +149,7 @@
     ["carregando", "login", "assinante", "planos", "dados", "pix", "cartao", "sucesso", "erro"].forEach(function (nome) {
       $("estado-" + nome).hidden = nome !== estado;
     });
+    $("voltar-criar").hidden = !voltaCriar || estado === "sucesso" || estado === "assinante";
     if (estado === "sucesso" || estado === "assinante") mostrarBaixarApp(estado);
     var user = auth.currentUser;
     var rodape = $("rodape-sessao");

@@ -1,0 +1,292 @@
+// Onboarding da web (/criar/): login (Google ou e-mail) e gravação de uma vez, com o mesmo draftId nas repetições.
+// Ordem combinada com a fatia 1: login → PUT /api/session → (cupom) POST /subscriptions/trial/coupon →
+// POST /api/onboarding/group-and-game. Nada vai à API antes do login.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const C = require('../criar/conta.js');
+
+const flush = () => new Promise(setImmediate);
+const PEDIDO = { draftId: '2b0c7f2e-8a51-4c1e-9d3e-7f6a5b4c3d2e', timeZone: 'America/Sao_Paulo', group: { name: 'Vôlei de quinta' }, game: { weekday: 'THURSDAY' } };
+const RESULTADO = { group: { id: 'g-1', name: 'Vôlei de quinta' }, game: { id: 'j-1', localDate: '2026-12-03' } };
+
+function resposta(status, corpo) {
+  return { ok: status >= 200 && status < 300, status, json: async () => (corpo === undefined ? {} : corpo) };
+}
+
+function montar(opcoes = {}) {
+  const chamadas = [];
+  const avisos = [];
+  const medidas = [];
+  const sessao = new Map();
+  const respostas = Object.assign({
+    'PUT /api/session': () => resposta(200, { user: {} }),
+    'POST /subscriptions/trial/coupon': () => resposta(200, {}),
+    'POST /api/onboarding/group-and-game': () => resposta(201, RESULTADO),
+    'POST /api/email-verification/request': () => resposta(202),
+  }, opcoes.respostas || {});
+  const user = {
+    uid: 'u-1',
+    displayName: opcoes.displayName === undefined ? 'Ana Souza' : opcoes.displayName,
+    perfil: [],
+    tokens: [],
+    getIdToken(forcar) { this.tokens.push(Boolean(forcar)); return Promise.resolve('token-1'); },
+    updateProfile(perfil) { this.perfil.push(perfil); this.displayName = perfil.displayName; return Promise.resolve(); },
+  };
+  const auth = {
+    currentUser: opcoes.conectado ? user : null,
+    popups: 0,
+    redirects: 0,
+    saidas: 0,
+    signInWithPopup() {
+      this.popups += 1;
+      if (opcoes.popup) return opcoes.popup();
+      auth.currentUser = user;
+      return Promise.resolve({ user, additionalUserInfo: { isNewUser: Boolean(opcoes.novo) } });
+    },
+    signInWithRedirect() { this.redirects += 1; return new Promise(() => {}); },
+    getRedirectResult() {
+      if (opcoes.semRetornoDoGoogle) return Promise.resolve({ user: null });
+      auth.currentUser = user;
+      return Promise.resolve({ user, additionalUserInfo: { isNewUser: true } });
+    },
+    createUserWithEmailAndPassword(email, senha) {
+      if (opcoes.erroDeLogin) return Promise.reject({ code: opcoes.erroDeLogin });
+      auth.currentUser = user;
+      user.displayName = null;
+      return Promise.resolve({ user });
+    },
+    signInWithEmailAndPassword() {
+      if (opcoes.erroDeLogin) return Promise.reject({ code: opcoes.erroDeLogin });
+      auth.currentUser = user;
+      return Promise.resolve({ user });
+    },
+    signOut() { this.saidas += 1; auth.currentUser = null; return Promise.resolve(); },
+  };
+  let cupom = opcoes.cupom || '';
+  const fluxo = C.criarFluxo({
+    auth,
+    provedorGoogle: () => ({ providerId: 'google.com' }),
+    apiBaseUrl: 'https://api.saqz.test/',
+    fetch: (url, pedido) => {
+      const caminho = url.replace('https://api.saqz.test', '');
+      const chave = pedido.method + ' ' + caminho;
+      chamadas.push({ chave, pedido, corpo: pedido.body ? JSON.parse(pedido.body) : undefined });
+      const responder = respostas[chave];
+      if (!responder) return Promise.reject(new Error('rota inesperada ' + chave));
+      return Promise.resolve().then(responder);
+    },
+    pedido: () => PEDIDO,
+    cupom: () => cupom,
+    sessao: { getItem: (k) => (sessao.has(k) ? sessao.get(k) : null), setItem: (k, v) => sessao.set(k, v), removeItem: (k) => sessao.delete(k) },
+    aviso: (evento) => avisos.push(evento),
+    track: (nome, params) => medidas.push({ nome, params }),
+  });
+  return { fluxo, auth, user, chamadas, avisos, medidas, sessao, trocarCupom: (c) => { cupom = c; } };
+}
+const rotas = (chamadas) => chamadas.map((c) => c.chave);
+const ultimo = (avisos) => avisos[avisos.length - 1];
+
+test('Google: entra, cria a sessão e grava grupo e jogo de uma vez com o draftId do rascunho', async () => {
+  const t = montar({ novo: true });
+  t.fluxo.comGoogle();
+  assert.equal(t.auth.popups, 1, 'a janela do Google abre no mesmo toque, sem esperar um tick');
+  await flush(); await flush();
+  assert.deepEqual(rotas(t.chamadas), ['PUT /api/session', 'POST /api/onboarding/group-and-game']);
+  assert.deepEqual(t.chamadas[1].corpo, PEDIDO);
+  assert.equal(t.chamadas[1].pedido.headers.Authorization, 'Bearer token-1');
+  assert.equal(t.chamadas[1].pedido.headers['Content-Type'], 'application/json');
+  assert.deepEqual(ultimo(t.avisos), { tipo: 'salvo', resultado: { group: RESULTADO.group, game: RESULTADO.game, criado: true }, contaNova: true });
+  assert.ok(t.medidas.some((m) => m.nome === 'sign_up'));
+});
+
+test('nada vai à API antes do login: fechar a janela do Google volta à tela sem gravar', async () => {
+  const t = montar({ popup: () => Promise.reject({ code: 'auth/popup-closed-by-user' }) });
+  t.fluxo.comGoogle();
+  await flush();
+  assert.deepEqual(t.chamadas, []);
+  assert.deepEqual(ultimo(t.avisos), { tipo: 'livre' });
+});
+
+test('dois toques seguidos abrem uma janela só', async () => {
+  const t = montar({ popup: () => new Promise(() => {}) });
+  t.fluxo.comGoogle();
+  t.fluxo.comGoogle();
+  assert.equal(t.auth.popups, 1);
+  assert.equal(t.fluxo.ocupado(), true);
+});
+
+test('janela bloqueada: vai e volta pelo redirecionamento e grava ao voltar', async () => {
+  const t = montar({ popup: () => Promise.reject({ code: 'auth/popup-blocked' }) });
+  t.fluxo.comGoogle();
+  await flush();
+  assert.equal(t.auth.redirects, 1);
+  assert.equal(t.sessao.get(C.MARCA_REDIRECT), '1');
+  assert.deepEqual(t.chamadas, []);
+  // A página recarrega na volta: outro fluxo, mesma sessão do navegador.
+  const volta = montar();
+  volta.sessao.set(C.MARCA_REDIRECT, '1');
+  const voltou = await volta.fluxo.retomarGoogle();
+  await flush(); await flush();
+  assert.equal(voltou, true);
+  assert.equal(volta.sessao.has(C.MARCA_REDIRECT), false);
+  assert.deepEqual(rotas(volta.chamadas), ['PUT /api/session', 'POST /api/onboarding/group-and-game']);
+  assert.equal(ultimo(volta.avisos).tipo, 'salvo');
+});
+
+test('sem a marca da ida ao Google, uma sessão antiga não grava sozinha', async () => {
+  const t = montar({ conectado: true });
+  assert.equal(await t.fluxo.retomarGoogle(), false);
+  assert.deepEqual(t.chamadas, []);
+});
+
+test('volta do Google sem conta (cancelou lá) não grava', async () => {
+  const t = montar({ semRetornoDoGoogle: true });
+  t.sessao.set(C.MARCA_REDIRECT, '1');
+  await t.fluxo.retomarGoogle();
+  assert.deepEqual(t.chamadas, []);
+  assert.deepEqual(ultimo(t.avisos), { tipo: 'livre' });
+});
+
+test('com cupom: o cupom vai antes do grupo', async () => {
+  const t = montar({ cupom: 'ARENA10' });
+  t.fluxo.comGoogle();
+  await flush(); await flush(); await flush();
+  assert.deepEqual(rotas(t.chamadas), ['PUT /api/session', 'POST /subscriptions/trial/coupon', 'POST /api/onboarding/group-and-game']);
+  assert.deepEqual(t.chamadas[1].corpo, { code: 'ARENA10' });
+});
+
+test('cupom inválido (400) e conta sem teste grátis (409) param antes de existir grupo', async () => {
+  for (const [status, codigo] of [[400, 'CUPOM_INVALIDO'], [409, 'CUPOM_NAO_VALE']]) {
+    const t = montar({ cupom: 'X1', respostas: { 'POST /subscriptions/trial/coupon': () => resposta(status) } });
+    t.fluxo.comGoogle();
+    await flush(); await flush(); await flush();
+    assert.deepEqual(rotas(t.chamadas), ['PUT /api/session', 'POST /subscriptions/trial/coupon']);
+    assert.equal(ultimo(t.avisos).codigo, codigo);
+  }
+});
+
+test('erro na gravação: avisa, e a nova tentativa manda o mesmo rascunho (mesmo draftId)', async () => {
+  let vezes = 0;
+  const t = montar({ respostas: { 'POST /api/onboarding/group-and-game': () => (++vezes === 1 ? resposta(503) : resposta(200, RESULTADO)) } });
+  t.fluxo.comGoogle();
+  await flush(); await flush(); await flush();
+  assert.deepEqual(ultimo(t.avisos), { tipo: 'erro', codigo: 'FALHA', campos: undefined });
+  t.fluxo.comContaAtual();
+  await flush(); await flush(); await flush();
+  const gravacoes = t.chamadas.filter((c) => c.chave === 'POST /api/onboarding/group-and-game');
+  assert.equal(gravacoes.length, 2);
+  assert.deepEqual(gravacoes[0].corpo, gravacoes[1].corpo);
+  assert.equal(ultimo(t.avisos).tipo, 'salvo');
+  assert.equal(ultimo(t.avisos).resultado.criado, false, '200 = repetição do mesmo rascunho');
+});
+
+test('rede caída na gravação vira o mesmo aviso de "tente de novo"', async () => {
+  const t = montar({ respostas: { 'POST /api/onboarding/group-and-game': () => Promise.reject(new TypeError('Failed to fetch')) } });
+  t.fluxo.comGoogle();
+  await flush(); await flush(); await flush();
+  assert.equal(ultimo(t.avisos).codigo, 'FALHA');
+});
+
+test('respostas da gravação: limite do plano, plano acaba antes, campos e sessão vencida', async () => {
+  const casos = [
+    [resposta(403, { code: 'GROUP_LIMIT_EXCEEDED' }), 'LIMITE'],
+    [resposta(422, { code: 'GAME_AFTER_PLAN_END' }), 'PLANO_ACABA'],
+    [resposta(403, { code: 'ACCOUNT_SUSPENDED' }), 'SUSPENSA'],
+    [resposta(400, { code: 'VALIDATION_FAILED', fieldErrors: { 'game.venue.name': ['x'] } }), 'CAMPOS'],
+    [resposta(401, { code: 'AUTHENTICATION_REQUIRED' }), 'SESSAO'],
+  ];
+  for (const [r, codigo] of casos) {
+    const t = montar({ respostas: { 'POST /api/onboarding/group-and-game': () => r } });
+    t.fluxo.comGoogle();
+    await flush(); await flush(); await flush();
+    const aviso = ultimo(t.avisos);
+    assert.equal(aviso.codigo, codigo);
+    if (codigo === 'CAMPOS') assert.deepEqual(aviso.campos, { 'game.venue.name': ['x'] });
+    if (codigo === 'SESSAO') { await flush(); assert.equal(t.auth.saidas, 1); }
+  }
+});
+
+test('sessão recusada não chega a gravar', async () => {
+  const t = montar({ respostas: { 'PUT /api/session': () => resposta(403, { code: 'ACCOUNT_SUSPENDED' }) } });
+  t.fluxo.comGoogle();
+  await flush(); await flush();
+  assert.deepEqual(rotas(t.chamadas), ['PUT /api/session']);
+  assert.equal(ultimo(t.avisos).codigo, 'SUSPENSA');
+});
+
+test('e-mail: cria a conta com o nome, pede a confirmação do e-mail e grava', async () => {
+  const t = montar();
+  t.fluxo.comEmail('criar', 'Ana Souza', 'ana@exemplo.com', 'segredo123');
+  await flush(); await flush(); await flush(); await flush();
+  assert.deepEqual(t.user.perfil, [{ displayName: 'Ana Souza' }]);
+  assert.ok(t.user.tokens.includes(true), 'token novo leva o nome ao backend');
+  assert.deepEqual(rotas(t.chamadas).sort(), ['POST /api/email-verification/request', 'POST /api/onboarding/group-and-game', 'PUT /api/session'].sort());
+  assert.equal(ultimo(t.avisos).tipo, 'salvo');
+  assert.equal(ultimo(t.avisos).contaNova, true);
+});
+
+test('e-mail: quem já tem conta entra sem mudar o nome e sem novo e-mail de confirmação', async () => {
+  const t = montar();
+  t.fluxo.comEmail('entrar', '', 'ana@exemplo.com', 'segredo123');
+  await flush(); await flush(); await flush();
+  assert.deepEqual(t.user.perfil, []);
+  assert.deepEqual(rotas(t.chamadas), ['PUT /api/session', 'POST /api/onboarding/group-and-game']);
+  assert.equal(ultimo(t.avisos).contaNova, false);
+});
+
+test('e-mail: erros do Firebase viram avisos do formulário, sem chamar a API', async () => {
+  const casos = {
+    'auth/email-already-in-use': 'EMAIL_JA_EXISTE',
+    'auth/invalid-credential': 'EMAIL_SENHA',
+    'auth/wrong-password': 'EMAIL_SENHA',
+    'auth/weak-password': 'SENHA_FRACA',
+    'auth/too-many-requests': 'MUITAS_TENTATIVAS',
+    'auth/network-request-failed': 'REDE',
+  };
+  for (const [firebase, codigo] of Object.entries(casos)) {
+    const t = montar({ erroDeLogin: firebase });
+    t.fluxo.comEmail('criar', 'Ana', 'ana@exemplo.com', 'segredo123');
+    await flush();
+    assert.deepEqual(ultimo(t.avisos), { tipo: 'erro', codigo, login: true }, firebase);
+    assert.deepEqual(t.chamadas, []);
+  }
+});
+
+test('conta criada numa tentativa que falhou continua "nova" quando a repetição grava', async () => {
+  let vezes = 0;
+  const t = montar({ respostas: { 'POST /api/onboarding/group-and-game': () => (++vezes === 1 ? resposta(500) : resposta(201, RESULTADO)) } });
+  t.fluxo.comEmail('criar', 'Ana Souza', 'ana@exemplo.com', 'segredo123');
+  await flush(); await flush(); await flush(); await flush();
+  assert.equal(ultimo(t.avisos).codigo, 'FALHA');
+  t.fluxo.comContaAtual();
+  await flush(); await flush(); await flush();
+  assert.equal(ultimo(t.avisos).tipo, 'salvo');
+  assert.equal(ultimo(t.avisos).contaNova, true);
+});
+
+test('conta já conectada (voltou da assinatura) grava com um toque', async () => {
+  const t = montar({ conectado: true });
+  t.fluxo.comContaAtual();
+  await flush(); await flush(); await flush();
+  assert.deepEqual(rotas(t.chamadas), ['PUT /api/session', 'POST /api/onboarding/group-and-game']);
+  assert.equal(ultimo(t.avisos).tipo, 'salvo');
+});
+
+test('resposta de uma conta que já saiu não leva ninguém adiante', async () => {
+  let liberar;
+  const t = montar({ respostas: { 'POST /api/onboarding/group-and-game': () => new Promise((r) => { liberar = () => r(resposta(201, RESULTADO)); }) } });
+  t.fluxo.comGoogle();
+  await flush(); await flush();
+  await t.fluxo.sair();
+  liberar();
+  await flush(); await flush();
+  assert.notEqual(ultimo(t.avisos).tipo, 'salvo');
+});
+
+test('navegador do Instagram e do Facebook é reconhecido; Safari e Chrome não', () => {
+  assert.equal(C.navegadorInterno('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 300.0.0.0'), true);
+  assert.equal(C.navegadorInterno('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/440.0.0.0;]'), true);
+  assert.equal(C.navegadorInterno('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) [FBAN/FBIOS;FBAV/440.0]'), true);
+  assert.equal(C.navegadorInterno('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1'), false);
+  assert.equal(C.navegadorInterno('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36'), false);
+});

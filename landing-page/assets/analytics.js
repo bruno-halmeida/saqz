@@ -182,14 +182,14 @@
   }
 
   document.addEventListener('click', function (ev) {
-    var a = ev.target.closest && ev.target.closest('a[href="/comecar/"], a[href="/assinar/"], a[href^="/baixar"], a[href="/indicar"]');
+    var a = ev.target.closest && ev.target.closest('a[href="/comecar/"], a[href="/criar/"], a[href="/assinar/"], a[href^="/baixar"], a[href="/indicar"]');
     if (!a) return;
     var card = a.closest('.plan-card');
     var href = a.getAttribute('href');
     send('cta_click', {
       cta_position: position(a),
       cta_label: (a.textContent || '').replace(/\s+/g, ' ').trim(),
-      cta_target: href === '/assinar/' ? 'assinar' : href === '/comecar/' ? 'comecar' : href === '/indicar' ? 'indicar' : 'baixar',
+      cta_target: href === '/assinar/' ? 'assinar' : href === '/comecar/' ? 'comecar' : href === '/criar/' ? 'criar' : href === '/indicar' ? 'indicar' : 'baixar',
       plan: card ? (card.querySelector('h3') || {}).textContent : undefined,
     });
   });

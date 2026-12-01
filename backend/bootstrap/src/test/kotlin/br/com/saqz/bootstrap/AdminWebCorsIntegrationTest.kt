@@ -74,6 +74,54 @@ class AdminWebCorsIntegrationTest {
     }
 
     @Test
+    fun `web onboarding writes group and game and reads only them from configured web origin`() {
+        val origin = "http://127.0.0.1:8123"
+        val groupId = UUID.randomUUID()
+        listOf(
+            "/api/email-verification/request" to "POST",
+            "/api/onboarding/group-and-game" to "POST",
+            "/api/groups/$groupId" to "GET",
+            "/api/groups/$groupId/games/${UUID.randomUUID()}" to "GET",
+        ).forEach { (path, method) ->
+            val response = options(path, origin, method)
+            assertEquals(200, response.statusCode(), "$method $path")
+            assertEquals(origin, response.headers().firstValue("Access-Control-Allow-Origin").orElse(""))
+            assertEquals(403, options(path, "https://malicioso.example", method).statusCode())
+        }
+        assertEquals(403, options("/api/email-verification/request", origin, "GET").statusCode())
+        assertEquals(403, options("/api/onboarding/group-and-game", origin, "PUT").statusCode())
+        assertEquals(403, options("/api/groups/$groupId", origin, "PATCH").statusCode())
+        assertEquals(403, options("/api/groups/$groupId", origin, "DELETE").statusCode())
+        assertEquals(403, options("/api/groups/$groupId/games/${UUID.randomUUID()}", origin, "PUT").statusCode())
+        listOf("/api/groups/$groupId/games", "/api/groups/$groupId/members").forEach { path ->
+            assertEquals("", options(path, origin, "POST").headers().firstValue("Access-Control-Allow-Origin").orElse(""), path)
+        }
+    }
+
+    @Test
+    fun `rotas das duas superficies aceitam o painel e a pagina de links numa regra so`() {
+        val game = "/api/groups/${UUID.randomUUID()}/games/${UUID.randomUUID()}"
+        listOf("/api/email-verification/request" to "POST", game to "GET").forEach { (path, method) ->
+            listOf("http://127.0.0.1:8123", "http://127.0.0.1:8124").forEach { origin ->
+                val response = options(path, origin, method)
+                assertEquals(200, response.statusCode(), "$origin $method $path")
+                assertEquals(origin, response.headers().firstValue("Access-Control-Allow-Origin").orElse(""), "$origin $method $path")
+            }
+        }
+        // A página de links não ganha a gravação do organizador nem a leitura do grupo.
+        assertEquals(403, options("/api/onboarding/group-and-game", "http://127.0.0.1:8124", "POST").statusCode())
+        assertEquals(403, options("/api/groups/${UUID.randomUUID()}", "http://127.0.0.1:8124", "GET").statusCode())
+
+        val source = IdentitySecurityConfiguration().corsConfigurationSource("https://saqz.app", "https://links.saqz.app")
+        listOf("/api/email-verification/request", "/api/groups/g/games/j", "/api/session", "/api/session/profile").forEach { path ->
+            val configuration = source.getCorsConfiguration(MockHttpServletRequest("OPTIONS", path))
+            assertEquals(listOf("https://links.saqz.app", "https://saqz.app"), configuration?.allowedOrigins?.sorted(), path)
+        }
+        assertEquals(listOf("https://saqz.app"), source.getCorsConfiguration(MockHttpServletRequest("OPTIONS", "/api/onboarding/group-and-game"))?.allowedOrigins)
+        assertEquals(listOf("https://links.saqz.app"), source.getCorsConfiguration(MockHttpServletRequest("OPTIONS", "/api/invites/redeem"))?.allowedOrigins)
+    }
+
+    @Test
     fun `pagina de links alcanca so o Vou do atleta`() {
         val links = "http://127.0.0.1:8124"
         val game = "/api/groups/${UUID.randomUUID()}/games/${UUID.randomUUID()}"
@@ -103,7 +151,7 @@ class AdminWebCorsIntegrationTest {
         assertEquals(403, options("/subscriptions/trial", links, "GET").statusCode())
         assertEquals("", options("$game/attendance/override", links, "POST").headers().firstValue("Access-Control-Allow-Origin").orElse(""))
         assertEquals("", options("/api/groups", links, "GET").headers().firstValue("Access-Control-Allow-Origin").orElse(""))
-        // E o painel não ganha as rotas do atleta: a sessão é a única regra das duas origens.
+        // E o painel não ganha as rotas do atleta: só a sessão, a confirmação de e-mail e a leitura do jogo são das duas.
         assertEquals(403, options("/api/invites/redeem", "http://127.0.0.1:8123", "POST").statusCode())
         assertEquals(403, options("$game/attendance", "http://127.0.0.1:8123", "PUT").statusCode())
     }
