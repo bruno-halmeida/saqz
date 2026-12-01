@@ -9,6 +9,7 @@ import br.com.saqz.groups.application.communication.GAME_NOTICE_LEAD_DAYS
 import br.com.saqz.groups.application.communication.GroupCommunicationRepository
 import br.com.saqz.groups.application.communication.GroupMessage
 import br.com.saqz.groups.application.communication.GroupNotification
+import br.com.saqz.groups.application.communication.LinkedListCandidate
 import br.com.saqz.groups.application.communication.MessageChannel
 import br.com.saqz.groups.application.communication.OnChangeActivity
 import br.com.saqz.groups.application.communication.NotificationPreferences
@@ -20,6 +21,7 @@ import br.com.saqz.groups.application.communication.RosterEntry
 import br.com.saqz.groups.application.communication.RosterLayout
 import br.com.saqz.groups.domain.AthletePosition
 import br.com.saqz.groups.domain.attendance.GameSystem
+import br.com.saqz.groups.domain.group.GroupModality
 import br.com.saqz.groups.application.communication.WhatsAppPreferences
 import org.springframework.jdbc.core.simple.JdbcClient
 import java.sql.ResultSet
@@ -320,6 +322,48 @@ class JdbcGroupCommunicationRepository(dataSource: DataSource) : GroupCommunicat
         WHERE $NOTICE_WINDOW_OPEN
         """.trimIndent(),
     ).param("group", groupId).query { rs, _ -> candidate(rs) }.optional().orElse(null)
+
+    override fun linkedListCandidate(groupId: UUID, linker: UUID): LinkedListCandidate? = jdbc.sql(
+        """
+        SELECT games.id AS game_id, games.group_id, games.local_date, games.local_time, games.venue_name,
+               games.confirmation_deadline, games.capacity, groups.owner_user_id, groups.mensalista_priority,
+               groups.modality, groups.attendance_updates_mode, ${PersonNameSql.member("groups.id", ":linker")} AS linker_name
+        FROM games
+        JOIN access_groups groups ON groups.id = games.group_id AND groups.deleted_at IS NULL
+        WHERE games.group_id = :group AND games.status = 'PUBLISHED' AND games.starts_at > now()
+        ORDER BY games.starts_at, games.id
+        LIMIT 1
+        """.trimIndent(),
+    ).param("group", groupId).param("linker", linker).query { rs, _ ->
+        val next = candidate(rs)
+        LinkedListCandidate(
+            gameId = next.gameId,
+            game = next.game,
+            linkerName = rs.getString("linker_name").orEmpty(),
+            modality = rs.getString("modality")?.let { GroupModality.entries.find { entry -> entry.name == it } },
+            updatesMode = AttendanceUpdatesMode.valueOf(rs.getString("attendance_updates_mode")),
+        )
+    }.optional().orElse(null)
+
+    override fun publishToWhatsAppGroup(
+        groupId: UUID, actor: UUID, gameId: UUID, body: String, intro: String, reminderOrigin: AttendanceUpdatesMode?,
+    ): GroupMessage {
+        val id = UUID.randomUUID()
+        val requestId = UUID.randomUUID()
+        jdbc.sql(
+            """
+            INSERT INTO group_messages
+                (id, group_id, author_id, author_name, channel, request_id, body, game_id, whatsapp_intro, reminder_origin)
+            SELECT :id, :group, :actor, display_name, 'REMINDER', :request, :body, :game, :intro, :origin
+            FROM access_users WHERE id = :actor
+            """.trimIndent(),
+        ).param("id", id).param("group", groupId).param("actor", actor).param("request", requestId)
+            .param("body", body).param("game", gameId).param("intro", intro)
+            .param("origin", reminderOrigin?.name, Types.VARCHAR).update()
+        jdbc.sql("INSERT INTO notification_attendance_links(message_id) VALUES (:id)").param("id", id).update()
+        // Sem [deliver]: nenhuma linha em group_notifications, então nada de central nem push. O gatilho da fila leva ao grupo.
+        return checkNotNull(findRequest(groupId, actor, MessageChannel.REMINDER, requestId))
+    }
 
     /**
      * Jogos que entraram na janela de presença (DEB-113): de 8 h antes do prazo de confirmação até o prazo (o início do

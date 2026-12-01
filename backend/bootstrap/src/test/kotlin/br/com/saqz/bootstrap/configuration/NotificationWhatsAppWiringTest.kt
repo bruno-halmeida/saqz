@@ -3,9 +3,11 @@ package br.com.saqz.bootstrap.configuration
 import br.com.saqz.access.application.admin.PlatformAdminLookup
 import br.com.saqz.adminweb.http.AdminWhatsAppController
 import br.com.saqz.groups.adapter.input.http.VerifiedGroupActorResolver
+import br.com.saqz.groups.adapter.output.jdbc.communication.JdbcGroupCommunicationRepository
 import br.com.saqz.groups.adapter.output.jdbc.group.read.JdbcGroupReadRepository
 import br.com.saqz.groups.adapter.output.jdbc.transaction.JdbcTransactionRunner
 import br.com.saqz.groups.adapter.output.link.PublicAttendanceLinkFactory
+import br.com.saqz.groups.application.communication.GroupCommunicationService
 import br.com.saqz.groups.application.whatsapp.AdminWhatsAppMessages
 import br.com.saqz.sharedkernel.group.GroupReceivables
 import org.junit.jupiter.api.Test
@@ -73,6 +75,8 @@ class NotificationWhatsAppWiringTest {
         } as DataSource
         @Bean fun transaction(dataSource: DataSource) = JdbcTransactionRunner(dataSource)
         @Bean fun groups(dataSource: DataSource) = JdbcGroupReadRepository(dataSource)
+        @Bean fun communication(transaction: JdbcTransactionRunner, groups: JdbcGroupReadRepository, dataSource: DataSource) =
+            GroupCommunicationService(transaction, groups, JdbcGroupCommunicationRepository(dataSource))
         @Bean fun links() = PublicAttendanceLinkFactory(URI("https://links.invalid"))
         @Bean fun receivables(): GroupReceivables = GroupReceivables.NONE
         @Bean fun actors() = VerifiedGroupActorResolver { UUID.randomUUID() }

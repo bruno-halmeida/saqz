@@ -9,6 +9,7 @@ import br.com.saqz.groups.application.whatsapp.DirectoryError
 import br.com.saqz.groups.application.whatsapp.LinkGroupWhatsApp
 import br.com.saqz.groups.application.whatsapp.WhatsAppGroupDirectory
 import br.com.saqz.groups.application.whatsapp.WhatsAppGroupInfo
+import br.com.saqz.groups.application.whatsapp.WhatsAppLinkedList
 import br.com.saqz.groups.testing.allGroupFeatureMigrationLocations
 import br.com.saqz.postgrestesting.TestPostgres
 import org.junit.jupiter.api.BeforeEach
@@ -37,7 +38,10 @@ class NotificationWhatsAppGroupIntegrationTest {
         transaction = JdbcTransactionRunner(dataSource)
         service = GroupCommunicationService(transaction, JdbcGroupReadRepository(dataSource), JdbcGroupCommunicationRepository(dataSource))
         queue = JdbcNotificationWhatsAppGroup(dataSource, transaction, PublicAttendanceLinkFactory(URI("https://links.saqz.app")))
-        link = LinkGroupWhatsApp(transaction, JdbcGroupReadRepository(dataSource), JdbcGroupWhatsAppBindingRepository(dataSource), directory)
+        link = LinkGroupWhatsApp(
+            transaction, JdbcGroupReadRepository(dataSource), JdbcGroupWhatsAppBindingRepository(dataSource), directory,
+            WhatsAppLinkedList { actor, group -> service.publishLinkedList(actor, group) != null },
+        )
         directory.reset()
         owner = user("Owner", "+$OWNER_PHONE")
         member = user("Member")

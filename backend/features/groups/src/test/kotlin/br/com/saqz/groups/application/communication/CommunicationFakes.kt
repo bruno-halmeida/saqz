@@ -26,6 +26,12 @@ class FixedRoleGroups(private val groupId: UUID, var role: GroupRole?) : GroupRe
         } else null
 }
 
+/** Lista que saiu só para o grupo do WhatsApp, ao ligar o grupo. */
+data class WhatsAppOnlyMessage(
+    val groupId: UUID, val actor: UUID, val gameId: UUID, val body: String, val intro: String,
+    val reminderOrigin: AttendanceUpdatesMode? = null,
+)
+
 data class PublishedMessage(
     val groupId: UUID, val actor: UUID, val channel: MessageChannel, val requestId: UUID, val body: String, val gameId: UUID?,
     val reminderOrigin: AttendanceUpdatesMode? = null,
@@ -48,6 +54,9 @@ class MemoryCommunicationRepository : GroupCommunicationRepository {
     val onChangeAt = mutableListOf<Pair<UUID, Instant>>()
     var openGames = emptyList<ReminderCandidate>()
     var single: ReminderCandidate? = null
+    var linkedList: LinkedListCandidate? = null
+    val linkedListQueries = mutableListOf<Pair<UUID, UUID>>()
+    val whatsappOnly = mutableListOf<WhatsAppOnlyMessage>()
     var windows = emptyList<AttendanceWindowCandidate>()
     val read = mutableListOf<Pair<UUID, Long>>()
     var preferences = NotificationPreferences()
@@ -85,6 +94,17 @@ class MemoryCommunicationRepository : GroupCommunicationRepository {
     }
     override fun openGameCandidates() = openGames
     override fun reminderCandidate(groupId: UUID) = single
+    override fun linkedListCandidate(groupId: UUID, linker: UUID): LinkedListCandidate? {
+        linkedListQueries += groupId to linker
+        return linkedList
+    }
+    override fun publishToWhatsAppGroup(
+        groupId: UUID, actor: UUID, gameId: UUID, body: String, intro: String, reminderOrigin: AttendanceUpdatesMode?,
+    ): GroupMessage {
+        whatsappOnly += WhatsAppOnlyMessage(groupId, actor, gameId, body, intro, reminderOrigin)
+        if (reminderOrigin == AttendanceUpdatesMode.ON_CHANGE) onChangeAt += groupId to clock
+        return message(groupId, actor, MessageChannel.REMINDER, body, gameId)
+    }
     override fun attendanceWindowCandidates() = windows
     override fun inbox(actor: UUID, before: Long?): List<GroupNotification> {
         lastBefore = before

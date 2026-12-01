@@ -33,6 +33,25 @@ class UazapiGroupDirectoryTest {
     }
 
     @Test
+    fun `inviteInfo reads whether the group asks for the admin approval, at the top or nested`() {
+        val payloads = mapOf(
+            """{"group":{"JID":"$GROUP_JID","Name":"Aprova","IsJoinApprovalRequired":true}}""" to true,
+            """{"group":{"JID":"$GROUP_JID","Name":"Aprova","GroupMembershipApprovalMode":{"IsJoinApprovalRequired":true}}}""" to true,
+            """{"group":{"JID":"$GROUP_JID","Name":"Livre","IsJoinApprovalRequired":false}}""" to false,
+            groupJson() to false,
+        )
+        for ((payload, expected) in payloads) {
+            val server = Server()
+            server.on("/group/inviteInfo") { 200 to payload }
+            try {
+                assertEquals(expected, directory(server).inviteInfo("AbCdEf123456").joinApprovalRequired, payload)
+            } finally {
+                server.close()
+            }
+        }
+    }
+
+    @Test
     fun `groupInfo accepts an unwrapped group payload`() {
         val server = Server()
         server.on("/group/info") { 200 to flatGroupJson() }

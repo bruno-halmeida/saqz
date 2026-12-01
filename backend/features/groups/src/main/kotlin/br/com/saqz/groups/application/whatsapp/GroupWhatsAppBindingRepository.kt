@@ -29,4 +29,26 @@ interface GroupWhatsAppBindingRepository {
 
     /** Telefones dos membros ativos (só dígitos), incluindo o owner — insumo do anti-sequestro. */
     fun memberPhones(groupId: UUID): List<String>
+
+    /**
+     * Trava o grupo Saqz até o fim da transação: dois vínculos simultâneos do mesmo grupo entram um de cada vez, e a
+     * lista que sai ao ligar o grupo sai uma vez só.
+     */
+    fun lockGroup(groupId: UUID)
+
+    fun findJoinRequest(groupId: UUID): WhatsAppJoinRequest?
+
+    /**
+     * Grava o pedido de entrada do grupo (um por grupo Saqz). O mesmo JID de novo só registra a conferência e mantém a
+     * hora do primeiro pedido; outro JID substitui o pedido.
+     */
+    fun saveJoinRequest(
+        groupId: UUID,
+        whatsappJid: String,
+        inviteCode: String,
+        groupName: String,
+        requestedBy: UUID,
+    ): WhatsAppJoinRequest
+
+    fun deleteJoinRequest(groupId: UUID)
 }

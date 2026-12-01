@@ -2,14 +2,17 @@ package br.com.saqz.bootstrap
 
 import br.com.saqz.groups.adapter.input.http.GroupWhatsAppBindingController
 import br.com.saqz.groups.adapter.input.http.VerifiedGroupActorResolver
+import br.com.saqz.groups.adapter.output.jdbc.communication.JdbcGroupCommunicationRepository
 import br.com.saqz.groups.adapter.output.jdbc.group.read.JdbcGroupReadRepository
 import br.com.saqz.groups.adapter.output.jdbc.transaction.JdbcTransactionRunner
 import br.com.saqz.groups.adapter.output.jdbc.whatsapp.JdbcGroupWhatsAppBindingRepository
+import br.com.saqz.groups.application.communication.GroupCommunicationService
 import br.com.saqz.groups.application.whatsapp.DirectoryError
 import br.com.saqz.groups.application.whatsapp.LinkGroupWhatsApp
 import br.com.saqz.groups.application.whatsapp.ManageGroupWhatsAppBinding
 import br.com.saqz.groups.application.whatsapp.WhatsAppGroupDirectory
 import br.com.saqz.groups.application.whatsapp.WhatsAppGroupInfo
+import br.com.saqz.groups.application.whatsapp.WhatsAppLinkedList
 import br.com.saqz.identity.application.RawIdentityToken
 import br.com.saqz.identity.application.TokenVerification
 import br.com.saqz.identity.application.VerifyRequestIdentity
@@ -74,6 +77,8 @@ class GroupWhatsAppBindingEndpointIntegrationTest {
         assertEquals("Vôlei do CERET", linkedBody["groupName"].stringValue())
         assertEquals(true, linkedBody["enabled"].booleanValue())
         assertEquals("ACTIVE", linkedBody["status"].stringValue())
+        // Grupo sem jogo: liga sem lista.
+        assertEquals(false, linkedBody["listSent"].booleanValue())
 
         val read = json.readTree(request("GET", path).body())
         assertEquals(true, read["bound"].booleanValue())
@@ -168,10 +173,35 @@ class GroupWhatsAppBindingEndpointIntegrationTest {
     }
 
     @Test
-    fun `a join not confirmed is a conflict`() {
+    fun `a group that asks for approval waits, reads as waiting and links with the list once the admin approves`() {
+        publishedGameWithOwnerConfirmed()
         directory.member = false
 
-        assertEquals(409, request("PUT", bindingPath(), """{"inviteLink":"https://chat.whatsapp.com/AbCdEf123456"}""").statusCode())
+        val waiting = request("PUT", bindingPath(), """{"inviteLink":"https://chat.whatsapp.com/AbCdEf123456"}""")
+
+        assertEquals(202, waiting.statusCode(), waiting.body())
+        val waitingBody = json.readTree(waiting.body())
+        assertEquals("PENDING_APPROVAL", waitingBody["status"].stringValue())
+        assertEquals(directory.binding.jid, waitingBody["groupJid"].stringValue())
+        assertEquals("Vôlei do CERET", waitingBody["groupName"].stringValue())
+        assertEquals(false, waitingBody["enabled"].booleanValue())
+        assertNull(waitingBody["listSent"])
+        val read = json.readTree(request("GET", bindingPath()).body())
+        assertEquals(false, read["bound"].booleanValue())
+        assertEquals("PENDING_APPROVAL", read["status"].stringValue())
+        assertEquals("Vôlei do CERET", read["groupName"].stringValue())
+        assertEquals(0, reminders())
+
+        directory.member = true
+        val linked = request("PUT", bindingPath(), """{"inviteLink":"https://chat.whatsapp.com/AbCdEf123456"}""")
+
+        assertEquals(200, linked.statusCode(), linked.body())
+        assertEquals("ACTIVE", json.readTree(linked.body())["status"].stringValue())
+        assertEquals(true, json.readTree(linked.body())["listSent"].booleanValue())
+        assertEquals(true, json.readTree(request("GET", bindingPath()).body())["bound"].booleanValue())
+        assertEquals(1, reminders())
+        assertEquals(1, count("SELECT count(*) FROM notification_whatsapp_group_queue WHERE status = 'PENDING'"))
+        assertEquals(0, count("SELECT count(*) FROM group_notifications"))
     }
 
     @Test
@@ -185,6 +215,28 @@ class GroupWhatsAppBindingEndpointIntegrationTest {
     }
 
     private fun bindingPath() = "/api/groups/$group/whatsapp-binding"
+
+    private fun reminders() = count("SELECT count(*) FROM group_messages WHERE group_id = '$group' AND channel = 'REMINDER'")
+
+    private fun count(sql: String) = JdbcClient.create(dataSource).sql(sql).query(Int::class.java).single()
+
+    private fun publishedGameWithOwnerConfirmed() {
+        val jdbc = JdbcClient.create(dataSource)
+        val game = UUID.randomUUID()
+        jdbc.sql(
+            "INSERT INTO games(id, group_id, title, local_date, local_time, zone_id, starts_at, duration_minutes, " +
+                "confirmation_deadline, venue_name, venue_address, capacity, status, created_at, updated_at) " +
+                "VALUES (:id, :g, 'Treino', current_date + 2, '20:00', 'UTC', now() + interval '2 days', 120, " +
+                "now() + interval '1 day', 'Arena', 'Rua 100', 12, 'PUBLISHED', now(), now())",
+        ).param("id", game).param("g", group).update()
+        jdbc.sql(
+            "INSERT INTO group_memberships (group_id, user_id, role, created_at, updated_at) VALUES (:g, :u, 'ADMIN', now(), now())",
+        ).param("g", group).param("u", owner).update()
+        jdbc.sql(
+            "INSERT INTO game_attendance(game_id, group_id, member_user_id, status, responded_at, updated_at, member_display_name) " +
+                "VALUES (:game, :g, :u, 'CONFIRMED', now(), now(), 'Test Person')",
+        ).param("game", game).param("g", group).param("u", owner).update()
+    }
 
     private fun seedUser(jdbc: JdbcClient, id: UUID, subject: String, phone: String?) {
         jdbc.sql(
@@ -235,9 +287,14 @@ class GroupWhatsAppBindingEndpointIntegrationTest {
         ): GroupWhatsAppBindingController {
             val groups = JdbcGroupReadRepository(dataSource)
             val bindings = JdbcGroupWhatsAppBindingRepository(dataSource)
+            val transaction = JdbcTransactionRunner(dataSource)
+            val communication = GroupCommunicationService(transaction, groups, JdbcGroupCommunicationRepository(dataSource))
             return GroupWhatsAppBindingController(
                 VerifiedGroupActorResolver { UUID.fromString(it.subject) },
-                LinkGroupWhatsApp(JdbcTransactionRunner(dataSource), groups, bindings, directory),
+                LinkGroupWhatsApp(
+                    transaction, groups, bindings, directory,
+                    WhatsAppLinkedList { actor, group -> communication.publishLinkedList(actor, group) != null },
+                ),
                 ManageGroupWhatsAppBinding(groups, bindings, directory),
             )
         }

@@ -6,8 +6,16 @@ package br.com.saqz.groups.application.whatsapp
  * [admins] são telefones **só dígitos** (o adapter normaliza o `PhoneNumber`, que chega como
  * JID completo `551153040175@s.whatsapp.net`) — é o formato comparável ao telefone de um
  * membro Saqz. A lista nunca depende de `Owner*`.
+ *
+ * [joinApprovalRequired] é o `IsJoinApprovalRequired` do grupo (quem entra precisa da aprovação de um admin). Nunca foi
+ * visto num grupo real (T0, U4): é só um sinal a mais; quem decide a espera é a entrada não confirmada no `group/info`.
  */
-data class WhatsAppGroupInfo(val jid: String, val name: String, val admins: List<String>)
+data class WhatsAppGroupInfo(
+    val jid: String,
+    val name: String,
+    val admins: List<String>,
+    val joinApprovalRequired: Boolean = false,
+)
 
 /**
  * Falha da porta. `RuntimeException` para poder ser lançada como sinal de domínio; os quatro
