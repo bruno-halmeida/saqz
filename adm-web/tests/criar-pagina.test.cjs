@@ -159,7 +159,10 @@ test('Pronto (Nova-pronto): placar, avisos no WhatsApp do dono (pode pular), que
   assert.ok(tela.includes('Sua lista está no grupo'));
   for (const rotulo of ['<dt>Vão</dt>', '<dt>Espera</dt>', '<dt>Não vai</dt>']) assert.ok(tela.includes(rotulo), rotulo);
   assert.ok(tela.includes('Receba os avisos no seu WhatsApp'));
-  assert.ok(tela.includes('Quando a lista fechar, quando alguém desistir e quando alguém entrar na espera.'));
+  // Decisão do PO: o WhatsApp do dono serve para o aviso de quem entra pelo link; nada de lista fechando, desistência,
+  // espera ou mensalidade.
+  assert.ok(tela.includes('<span class="apoio">Avisamos no seu WhatsApp quando alguém entrar no grupo pelo link.</span>'));
+  assert.doesNotMatch(tela, /lista fechar|desistir|entrar na espera|mensalidade|mensalista/i);
   assert.ok(tela.includes('<label for="telefone">Seu WhatsApp com DDD</label>'));
   assert.ok(tela.includes('Receber os avisos'));
   assert.ok(tela.includes('Agora não'));
