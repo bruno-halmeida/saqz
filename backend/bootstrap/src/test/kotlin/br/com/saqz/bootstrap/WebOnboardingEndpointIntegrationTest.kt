@@ -85,7 +85,7 @@ class WebOnboardingEndpointIntegrationTest {
 
         // A presença do dono é de verdade: linha na lista, evento de resposta e o mesmo Vou na leitura do app.
         assertEquals("CONFIRMED", text("SELECT status FROM game_attendance WHERE game_id = '$game' AND member_user_id = '$owner'"))
-        // Entra como no "Colocar no jogo" do organizador: o próprio "Vou" do avulso esperaria a prioridade de mensalista.
+        // O dono entra como no "Colocar no jogo" do organizador, confirmado com vaga em qualquer configuração do grupo.
         assertEquals(
             "ORGANIZER Organizador do grupo",
             text("SELECT source || ' ' || reason FROM attendance_events WHERE game_id = '$game' AND member_user_id = '$owner' AND new_status = 'CONFIRMED'"),
@@ -173,6 +173,39 @@ class WebOnboardingEndpointIntegrationTest {
         assertEquals(2, count("SELECT count(*) FROM access_groups WHERE owner_user_id = '$owner'"))
         assertEquals(trialBefore, text("SELECT ends_at::text FROM organizer_trials WHERE owner_user_id = '$owner'"))
         assertEquals("CONFIRMED", text("SELECT status FROM game_attendance WHERE member_user_id = '$owner'"))
+    }
+
+    @Test
+    fun `an avulso who joins by the invite code and answers Vou is confirmed, as the group has no mensalista priority`() {
+        val created = json.readTree(onboard("dona", draft()).body())
+        val group = created["group"]["id"].stringValue()
+        val game = created["game"]["id"].stringValue()
+
+        val invite = send("dona", "POST", "/api/groups/$group/invite")
+        assertEquals(200, invite.statusCode(), invite.body())
+        val joined = send("avulso", "POST", "/api/invites/redeem", """{"code":"${json.readTree(invite.body())["code"].stringValue()}"}""")
+        assertEquals(200, joined.statusCode(), joined.body())
+        val athlete = userId("avulso")
+        assertEquals("AVULSO", text("SELECT membership_type::text FROM group_memberships WHERE group_id = '$group' AND user_id = '$athlete'"))
+
+        val vou = send(
+            "avulso", "PUT", "/api/groups/$group/games/$game/attendance",
+            """{"requestId":"${UUID.randomUUID()}","intent":"CONFIRM"}""",
+        )
+        assertEquals(200, vou.statusCode(), vou.body())
+        assertEquals("CONFIRMED", text("SELECT status FROM game_attendance WHERE game_id = '$game' AND member_user_id = '$athlete'"))
+        assertEquals("SELF", text("SELECT source FROM attendance_events WHERE game_id = '$game' AND member_user_id = '$athlete'"))
+        assertEquals(2, json.readTree(send("dona", "GET", "/api/groups/$group/games/$game").body())["confirmedCount"].intValue())
+        assertEquals(false, one("SELECT mensalista_priority FROM access_groups WHERE id = '$group'", Boolean::class.java))
+
+        // A regra e o padrão do app não mudam: o grupo criado pelo app segue nascendo com a prioridade ligada.
+        val appGroup = send(
+            "dona", "POST", "/api/groups",
+            """{"requestId":"${UUID.randomUUID()}","name":"Vôlei do app","modality":"COURT_VOLLEYBALL","composition":"MIXED","timeZone":"America/Sao_Paulo"}""",
+        )
+        assertEquals(201, appGroup.statusCode(), appGroup.body())
+        val appGroupId = json.readTree(appGroup.body())["id"].stringValue()
+        assertEquals(true, one("SELECT mensalista_priority FROM access_groups WHERE id = '$appGroupId'", Boolean::class.java))
     }
 
     @Test

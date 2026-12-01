@@ -34,7 +34,8 @@ import java.util.UUID
 /**
  * O que a web junta no navegador antes de a conta existir: o grupo e o primeiro jogo, que se repete toda semana.
  * Nulo = o padrão do app ao criar grupo (`GroupSetupDefaults`), menos o valor por jogo: sem valor e sem marca vale o
- * "Sem diária" que a tela da web já mostra escolhido.
+ * "Sem diária" que a tela da web já mostra escolhido. A prioridade de mensalista nasce desligada: o grupo
+ * ainda não tem mensalista.
  */
 data class GroupWithFirstGameInput(
     val name: String?,
@@ -132,8 +133,8 @@ class CreateGroupWithFirstGame(
             ),
         )
         gameStep(lifecycle.execute(actor, group.id, gameId, draft.version, GameMutation.PUBLISH))
-        // O "Vou" do próprio avulso esperaria o prazo atrás da prioridade de mensalista (regra de 13/10), e no grupo novo
-        // não há mensalista para proteger: o dono entra como no "Colocar no jogo" do organizador, que confirma com vaga.
+        // O dono entra como no "Colocar no jogo" do organizador, que confirma com vaga em qualquer configuração do grupo
+        // (o "Vou" do próprio avulso depende da prioridade de mensalista, regra de 13/10).
         val going = attendance.execute(
             actor, group.id, gameId,
             memberId = actor,
@@ -175,6 +176,9 @@ class CreateGroupWithFirstGame(
         defaultConfirmationLeadMinutes = DEFAULT_CONFIRMATION_LEAD_MINUTES,
         defaultGameFeeCents = gameFeeCents,
         defaultNoGameFee = noGameFee ?: (gameFeeCents == null),
+        // Decisão do PO (01/12): o grupo nasce sem mensalista, então sem a prioridade deles; o "Vou" do avulso confirma
+        // direto com vaga. O grupo do app segue nascendo com ela ligada, e o organizador liga quando quiser.
+        mensalistaPriority = false,
     )
 
     companion object {
