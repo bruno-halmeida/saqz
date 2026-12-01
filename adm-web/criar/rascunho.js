@@ -31,8 +31,6 @@
   // Os mesmos limites do backend (GroupProfileDefaultsValidator e GameCapacity).
   var LIMITES = { nomeMin: 2, nomeMax: 80, localMin: 2, localMax: 120, vagasMin: 4, vagasMax: 100, diariaMax: 99999999 };
   var VAGAS_PADRAO = 12;
-  // Prazo de confirmação padrão do grupo (GroupSetupDefaults): só para o exemplo da prévia.
-  var PRAZO_PADRAO_MIN = 360;
 
   function dia(id) {
     for (var i = 0; i < DIAS.length; i++) if (DIAS[i].id === id) return DIAS[i];
@@ -223,22 +221,21 @@
   function maiuscula(texto) {
     return texto ? texto.charAt(0).toUpperCase() + texto.slice(1) : texto;
   }
-  function dois(n) { return (n < 10 ? "0" : "") + n; }
 
-  /** Textos do celular de exemplo da prévia, com o jogo da pessoa. */
+  /**
+   * Textos do celular de exemplo da prévia, com o jogo da pessoa. Sem a linha "Prioridade dos mensalistas até":
+   * o grupo da web nasce sem a prioridade (fatia 1), e a mensagem real não a mostra.
+   */
   function exemplo(r, agora) {
     var inicio = proximoJogo(r, agora || new Date());
     var local = (r.venue || "").trim();
     if (!inicio) return null;
-    var prazo = new Date(inicio.getTime() - PRAZO_PADRAO_MIN * 60000);
-    var diaPrazo = DIAS.filter(function (d) { return d.js === prazo.getDay(); })[0];
     return {
       nome: nomeDoGrupo(r),
       dataCurta: dataCurta(inicio),
       dataTitulo: maiuscula(dataCurta(inicio)),
       hora: r.startTime,
       local: local,
-      prazo: diaPrazo.curto + " " + dois(prazo.getHours()) + "h" + dois(prazo.getMinutes()),
       vagas: r.capacity,
     };
   }

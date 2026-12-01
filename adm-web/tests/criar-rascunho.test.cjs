@@ -136,17 +136,15 @@ test('cartão do jogo: "Quintas, 20:00 · Arena Central" e "12 vagas · Quadra �
   assert.equal(R.resumo(completo({ feeMode: 'CHARGE', gameFeeCents: 1500, modality: 'FOOTVOLLEY' })).detalhes, '12 vagas · Futevôlei · Diária R$ 15,00');
 });
 
-test('exemplo da prévia usa o próximo dia e hora do jogo e o prazo padrão de 6 h antes', () => {
+test('exemplo da prévia usa o próximo dia e hora do jogo, sem a linha de prioridade de mensalista', () => {
   const terca = new Date(2026, 11, 1, 10, 0); // terça, 1/12/2026
   const ex = R.exemplo(completo(), terca);
   assert.equal(ex.dataCurta, 'quinta, 3/12');
   assert.equal(ex.dataTitulo, 'Quinta, 3/12');
-  assert.equal(ex.prazo, 'qui 14h00');
+  assert.equal('prazo' in ex, false, 'o grupo da web nasce sem a prioridade de mensalista');
   assert.equal(ex.vagas, 12);
   const quintaDepois = new Date(2026, 11, 3, 21, 0);
   assert.equal(R.exemplo(completo(), quintaDepois).dataCurta, 'quinta, 10/12', 'horário já passou: semana seguinte');
-  const cedo = R.exemplo(completo({ weekday: 'FRIDAY', startTime: '05:00' }), terca);
-  assert.equal(cedo.prazo, 'qui 23h00');
   assert.equal(R.exemplo(R.novo(), terca), null);
 });
 

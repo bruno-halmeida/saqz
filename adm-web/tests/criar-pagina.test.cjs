@@ -39,6 +39,7 @@ test('prévia: título, cartão com Editar, celular de exemplo e o botão sempre
   }
   assert.match(previa, /Os nomes são só exemplo\./);
   assert.match(previa, /Carlos Mendes/);
+  assert.doesNotMatch(previa, /Prioridade dos mensalistas/, 'grupo da web nasce sem prioridade de mensalista');
   assert.match(previa, /<div class="rodape">\s*<button class="btn" id="colocar-lista" type="button">Colocar a lista no meu grupo<\/button>/);
   assert.match(css, /\.rodape \{ position: sticky; bottom: 0;/);
 });

@@ -34,10 +34,22 @@ HTML + React UMD + `dc-runtime.js` + `saqz-design-system.js`; não há etapa de 
 
 Não inferir recursos de cobrança, reembolso ou percentuais a partir do desenho original: somente ações ligadas aos endpoints atuais são funcionais.
 
+## Onboarding do organizador na web (`/criar/`)
+
+Servido em `saqz.app/criar/` pelo nginx da landing (alias para `adm-web/criar`, como `/comecar/` e `/assinar/`; a config de produção é a `/assets/firebase-config.js` da landing). Sem framework: `index.html`, `criar.css` e três scripts.
+
+- **Telas** (canvas "5 · Nova ordem"): `#jogo` (dia, horário e local; nome "Vôlei de <dia>", 12 vagas, quadra e sem diária já vêm prontos), `#previa` (cartão com o Editar e o celular de exemplo em CSS: 3 passos em 14 s, só `transform` e `opacity`, parado com `prefers-reduced-motion`) e `#conta` (Google ou e-mail, sem telefone; cupom; erro). As telas são âncoras: o voltar do navegador funciona e a volta do Google cai em `#conta`.
+- **Rascunho** (`rascunho.js`, sem DOM): fica no `localStorage` (`saqz-criar-rascunho`) com o `draftId` gerado no navegador. Nada vai para o banco antes do login. Quem fecha e volta cai na prévia.
+- **Gravação** (`conta.js`, sem DOM): login → `PUT /api/session` → (cupom) `POST /subscriptions/trial/coupon` → `POST /api/onboarding/group-and-game`. A repetição manda o mesmo `draftId` (200 devolve o mesmo grupo). 400 com `fieldErrors` leva ao campo; 403 de limite e 422 de fim de plano mandam para `/assinar/?volta=criar`, que termina em "Voltar e salvar meu jogo"; cupom 400/409 para antes de existir grupo.
+- **Google**: janela (`signInWithPopup`), como no `/comecar/`; se a janela não abre, vai e volta pelo redirecionamento. O `authDomain` é o próprio `saqz.app` (`/__/auth/` pelo nginx), então a volta é first-party também no Safari do iPhone. No navegador do Instagram e do Facebook o e-mail vira o botão principal.
+- **Computador** (a partir de 760 px): as mesmas telas num cartão de até 1120 px em duas colunas; abaixo disso, o desenho do celular.
+- **`/criar/lista/`**: esqueleto da "Lista no grupo" (fatia 4) com o grupo e o jogo lidos da API; entrega os dois em `window.SaqzListaNoGrupo` e no evento `saqz:lista-carregada`.
+
 ## Testes
 
 ```sh
 node --test adm-web/tests/pagination.test.cjs
+node --test adm-web/tests/criar-*.test.cjs   # onboarding /criar/: rascunho, conta e página
 ```
 
 A suíte executa a lógica de produção extraída do HTML com API controlada. Cobre três listas, filtros, limites, redução do total, erros, respostas fora de ordem, logout e retorno de detalhe. Não é E2E contra backend.
