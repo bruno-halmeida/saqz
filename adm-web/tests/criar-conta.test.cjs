@@ -252,6 +252,18 @@ test('e-mail: erros do Firebase viram avisos do formulário, sem chamar a API', 
   }
 });
 
+test('conta criada numa tentativa que falhou continua "nova" quando a repetição grava', async () => {
+  let vezes = 0;
+  const t = montar({ respostas: { 'POST /api/onboarding/group-and-game': () => (++vezes === 1 ? resposta(500) : resposta(201, RESULTADO)) } });
+  t.fluxo.comEmail('criar', 'Ana Souza', 'ana@exemplo.com', 'segredo123');
+  await flush(); await flush(); await flush(); await flush();
+  assert.equal(ultimo(t.avisos).codigo, 'FALHA');
+  t.fluxo.comContaAtual();
+  await flush(); await flush(); await flush();
+  assert.equal(ultimo(t.avisos).tipo, 'salvo');
+  assert.equal(ultimo(t.avisos).contaNova, true);
+});
+
 test('conta já conectada (voltou da assinatura) grava com um toque', async () => {
   const t = montar({ conectado: true });
   t.fluxo.comContaAtual();

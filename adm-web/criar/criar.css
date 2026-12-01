@@ -251,3 +251,83 @@ body:has(.saqz-consent:not([hidden])) .rodape { padding-bottom: 120px; }
 @media (prefers-reduced-motion: reduce) { .pv-l2, .pv-l3 { transform: none !important; } .pv-k1, .pv-k2, .pv-k3 { opacity: 1 !important; } .pp-phone { background: transparent !important; padding: 0 !important; box-shadow: none !important; } .pp-phone .pv-layer { border: 0; border-radius: 24px; } }
 /* Celular estreito (iPhone SE de 320px): o celular de exemplo encolhe para caber sem rolar para o lado. */
 @media (max-width: 370px) { .pp-phone > div { zoom: 0.76 !important; } }
+
+/* ---------- Computador e tablet (a partir de 760 px): as MESMAS telas em layout responsivo ----------
+   Sem a coluna de celular no meio da tela: cada passo vira um cartão de até 1120 px com duas colunas de conteúdo
+   (quadros "Passo 1 no computador" e "Convite no computador"): à esquerda o formulário ou as ações; à direita, em
+   azul, a lista ao vivo (passo 1), o celular de exemplo (prévia) ou o resumo do jogo (conta). Abaixo de 760 px nada
+   muda: é o desenho do celular. */
+.ao-vivo, .resumo { display: none; }
+.selo { position: relative; display: flex; align-items: center; gap: 9px; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.82); }
+.selo .ponto { width: 16px; height: 16px; flex: none; border-radius: 8px; background: rgba(199, 243, 0, 0.18); display: flex; align-items: center; justify-content: center; }
+.selo .ponto::after { content: ""; width: 8px; height: 8px; border-radius: 4px; background: var(--lima); }
+.bola-fundo { position: absolute; right: -80px; top: -60px; opacity: 0.16; pointer-events: none; }
+.btn-claro { border: 1.5px solid rgba(255, 255, 255, 0.85); background: transparent; color: var(--branco); }
+.btn-claro:hover { background: rgba(255, 255, 255, 0.12); }
+.conversa { position: relative; padding: 14px 12px; border-radius: 16px; background: #EFEAE2; }
+.bolha { display: flex; flex-direction: column; max-width: 300px; padding: 6px 10px 0; border-radius: 0 8px 8px 8px; background: #FFFFFF; color: #111B21; font-size: 14px; line-height: 19px; box-shadow: 0 1px 0.5px rgba(11, 20, 26, 0.13); }
+.bolha-autor { margin-bottom: 2px; font-size: 13px; line-height: 17px; font-weight: 600; color: var(--azul); }
+.bolha-espaco { height: 10px; }
+.bolha-hora { align-self: flex-end; margin: 2px 0 4px; font-size: 11px; line-height: 14px; color: #667781; }
+.bolha-botao { display: flex; align-items: center; justify-content: center; height: 40px; margin: 0 -10px; border-top: 1px solid #E9EDEF; color: #008069; font-weight: 500; }
+.ao-vivo-nota { position: relative; margin: 0; font-size: 15px; line-height: 22px; color: rgba(255, 255, 255, 0.86); }
+.resumo-nome { position: relative; margin: 0; font-family: Anybody, "Arial Black", Inter, sans-serif; font-stretch: 110%; font-weight: 800; font-size: 40px; line-height: 44px; letter-spacing: -0.03em; overflow-wrap: anywhere; }
+.resumo-linha { position: relative; display: flex; align-items: flex-start; gap: 10px; margin: 0; font-size: 16px; line-height: 22px; font-weight: 600; overflow-wrap: anywhere; }
+.resumo-linha svg { flex: none; margin-top: 2px; color: rgba(255, 255, 255, 0.82); }
+.resumo .btn { position: relative; margin-top: 8px; align-self: flex-start; width: auto; }
+
+@media (min-width: 760px) {
+  .app { max-width: none; border-left: 0; border-right: 0; padding-bottom: 40px; }
+  .topo { min-height: 64px; padding: 8px 40px; margin-bottom: 40px; }
+  .topo .logo { width: 112px; height: 34px; }
+  #tela-jogo { flex: 1 0 auto; }
+  .painel {
+    flex: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(360px, 38%, 440px);
+    grid-template-rows: auto 1fr;
+    width: calc(100% - 48px);
+    max-width: 1120px;
+    margin: auto;
+    background: var(--branco);
+    border: 1px solid var(--linha);
+    border-radius: 28px;
+    overflow: hidden;
+  }
+  .painel.uma { grid-template-columns: minmax(0, 1fr); max-width: 720px; }
+  .painel > .conteudo { grid-column: 1; grid-row: 1; padding: 40px 40px 8px; }
+  .painel > .rodape { grid-column: 1; grid-row: 2; align-self: start; position: static; margin-top: 0; padding: 12px 40px 40px; border-top: 0; background: transparent; }
+  .painel > .rodape .btn { max-width: 420px; }
+  .painel > .rodape .nota { max-width: 420px; }
+  .painel > .ao-vivo,
+  .painel > .como-funciona,
+  .painel > .resumo { grid-column: 2; grid-row: 1 / span 2; }
+  .painel.uma > .conteudo { padding-bottom: 40px; }
+  h1 { font-size: 28px; line-height: 34px; }
+
+  /* Passo 1: a lista do WhatsApp ao lado do formulário. */
+  .ao-vivo { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: 40px; background: var(--azul); color: var(--branco); }
+
+  /* Prévia: o cartão e o botão de um lado, o celular de exemplo do outro. */
+  .como-funciona { margin: 0; padding: 32px 24px; justify-content: center; }
+  .painel > .conteudo.junto { padding-bottom: 8px; }
+  /* O celular de exemplo dita a altura: título, cartão e botão ficam juntos no meio da coluna. */
+  #tela-previa.painel { grid-template-rows: 1fr 1fr; }
+  #tela-previa > .conteudo { align-self: end; }
+
+  /* Conta: o resumo do jogo ao lado do login; o cartão do celular sai daqui. */
+  #tela-conta > .conteudo > .cartao-jogo { display: none; }
+  #tela-conta > .conteudo { grid-row: 1 / span 2; padding-bottom: 40px; }
+  .resumo { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 40px; background: var(--azul); color: var(--branco); }
+
+  /* Editar: no computador é uma janela no meio da tela, não uma folha que sobe do rodapé. */
+  dialog.folha { margin: auto; max-width: 480px; border-radius: 20px; padding: 16px 24px 24px; box-shadow: 0 24px 60px rgba(14, 23, 56, 0.24); }
+  .folha-alca { display: none; }
+
+  body:has(.saqz-consent:not([hidden])) .rodape { padding-bottom: 40px; }
+}
+@media (min-width: 760px) and (max-width: 979px) {
+  .painel > .conteudo { padding: 32px 28px 8px; }
+  .painel > .rodape { padding: 12px 28px 32px; }
+  .ao-vivo, .resumo { padding: 32px 28px; }
+}

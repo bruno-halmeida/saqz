@@ -52,6 +52,8 @@
     var base = String(deps.apiBaseUrl || "").replace(/\/$/, "");
     var emAndamento = false;
     var tentativa = 0;
+    // Conta que nasceu nesta página: a nova tentativa depois de um erro continua sendo "Conta criada".
+    var contasNovas = {};
 
     function avisar(evento) { try { deps.aviso(evento); } catch (ignorado) {} }
     function medir(nome, params) { try { if (deps.track) deps.track(nome, params || {}); } catch (ignorado) {} }
@@ -133,6 +135,7 @@
     function gravar(user, opcoes) {
       var minha = ++tentativa;
       var conta = opcoes || {};
+      if (conta.contaNova) contasNovas[user.uid] = true;
       function vigente() { return minha === tentativa && auth.currentUser === user; }
       avisar({ tipo: "salvando" });
       return prepararNome(user, conta.nome)
@@ -142,7 +145,7 @@
         .then(function (resultado) {
           if (!vigente()) return;
           medir("group_created", { method: conta.metodo || "sessao", replay: !resultado.criado });
-          avisar({ tipo: "salvo", resultado: resultado, contaNova: Boolean(conta.contaNova) });
+          avisar({ tipo: "salvo", resultado: resultado, contaNova: Boolean(conta.contaNova || contasNovas[user.uid]) });
         })
         .catch(function (erro) {
           if (!vigente()) return;

@@ -128,6 +128,8 @@ test('valor da diária em reais vira centavos', () => {
 test('cartão do jogo: "Quintas, 20:00 · Arena Central" e "12 vagas · Quadra · Sem diária"', () => {
   assert.deepEqual(R.resumo(completo()), {
     titulo: 'Vôlei de quinta',
+    quando: 'Quintas, 20:00',
+    onde: 'Arena Central',
     quandoEOnde: 'Quintas, 20:00 · Arena Central',
     detalhes: '12 vagas · Quadra · Sem diária',
   });

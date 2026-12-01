@@ -195,6 +195,8 @@
     var local = (r.venue || "").trim();
     return {
       titulo: nomeDoGrupo(r),
+      quando: quando,
+      onde: local,
       quandoEOnde: local ? quando + " · " + local : quando,
       detalhes: r.capacity + " vagas · " + (modalidade(r.modality) || MODALIDADES[0]).nome + " · " + valorDaDiaria(r),
     };

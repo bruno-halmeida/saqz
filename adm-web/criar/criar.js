@@ -98,7 +98,19 @@
   }
 
   // ---------- Passo 1 ----------
+  // Computador: a lista do WhatsApp ao lado do formulário acompanha o que a pessoa escolhe.
+  function pintarAoVivo() {
+    var exemplo = R.exemplo(rascunho, new Date());
+    var local = (rascunho.venue || "").trim();
+    var valores = {
+      quando: exemplo ? exemplo.dataCurta + " às " + exemplo.hora : "escolha o dia e o horário",
+      local: local || "onde é o jogo?",
+      vagas: String(rascunho.capacity),
+    };
+    todos("[data-vivo]").forEach(function (el) { el.textContent = valores[el.getAttribute("data-vivo")]; });
+  }
   function pintarJogo() {
+    pintarAoVivo();
     todos('input[name="dia"]').forEach(function (radio) { radio.checked = radio.value === rascunho.weekday; });
     if ($("horario").value !== rascunho.startTime) $("horario").value = rascunho.startTime || "";
     if ($("local").value !== rascunho.venue) $("local").value = rascunho.venue;
@@ -115,12 +127,14 @@
         guardar();
         mostrarErro(CAMPOS_JOGO.weekday, null);
         pintarResumo();
+        pintarAoVivo();
       });
     });
     function lerHorario() {
       var valor = String($("horario").value || "").slice(0, 5);
       rascunho.startTime = /^\d\d:\d\d$/.test(valor) ? valor : "";
       guardar();
+      pintarAoVivo();
       if (rascunho.startTime) mostrarErro(CAMPOS_JOGO.startTime, null);
     }
     $("horario").addEventListener("input", lerHorario);
@@ -128,6 +142,7 @@
     $("local").addEventListener("input", function () {
       rascunho.venue = $("local").value.slice(0, R.LIMITES.localMax);
       guardar();
+      pintarAoVivo();
       if (rascunho.venue.trim().length >= R.LIMITES.localMin) mostrarErro(CAMPOS_JOGO.venue, null);
     });
     $("form-jogo").addEventListener("submit", function (evento) {
@@ -335,7 +350,7 @@
       pintarModoEmail();
     }
     if (codigo === "EMAIL_INVALIDO") return mostrarErroDoCampo("email-email", "Confira o e-mail.");
-    if (codigo === "SENHA_FRACA") return mostrarErroDoCampo("email-senha", "Use pelo menos 8 caracteres.");
+    if (codigo === "SENHA_FRACA") { $("senha-apoio").hidden = true; return mostrarErroDoCampo("email-senha", "Use pelo menos 8 caracteres."); }
     $("erro-email").textContent = ERROS_DO_LOGIN[codigo] || ERROS_DO_LOGIN.EMAIL_SENHA;
     $("erro-email").hidden = false;
     if (codigo === "EMAIL_JA_EXISTE") $("email-senha").focus();
@@ -447,6 +462,7 @@
       if (erros[id]) $(id).setAttribute("aria-invalid", "true"); else $(id).removeAttribute("aria-invalid");
       if (erros[id] && !primeiro) primeiro = id;
     });
+    $("senha-apoio").hidden = !criar || Boolean(erros["email-senha"]);
     if (primeiro) { focar($(primeiro)); return; }
     fluxo.comEmail(criar ? "criar" : "entrar", nome, email, senha);
   }

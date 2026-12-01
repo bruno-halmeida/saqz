@@ -118,3 +118,20 @@ test('o /assinar/ devolve quem veio do /criar/ para salvar o jogo', () => {
   assert.match(assinarHtml, /id="assinante-criar" href="\.\.\/criar\/#conta" hidden>Voltar e salvar meu jogo/);
   assert.match(html, /href="\/assinar\/\?volta=criar"/);
 });
+
+test('computador: as mesmas telas em duas colunas, sem a coluna de celular, e o celular igual', () => {
+  const computador = css.slice(css.indexOf('@media (min-width: 760px) {'));
+  assert.match(computador, /\.app \{ max-width: none;/);
+  assert.match(computador, /grid-template-columns: minmax\(0, 1fr\) clamp\(360px, 38%, 440px\)/);
+  assert.match(computador, /max-width: 1120px;/);
+  assert.match(computador, /\.painel > \.ao-vivo,\s*\.painel > \.como-funciona,\s*\.painel > \.resumo \{ grid-column: 2;/);
+  assert.match(computador, /#tela-conta > \.conteudo > \.cartao-jogo \{ display: none; \}/);
+  assert.match(computador, /dialog\.folha \{ margin: auto; max-width: 480px;/);
+  // Fora do computador a lista ao vivo e o resumo não aparecem: o celular segue o desenho.
+  assert.match(css, /^\.ao-vivo, \.resumo \{ display: none; \}/m);
+  assert.match(html, /<form class="tela painel" id="form-jogo"/);
+  assert.match(html, /<section class="tela painel" id="tela-previa"/);
+  assert.match(html, /<section class="tela painel" id="tela-conta"/);
+  assert.match(html, /<aside class="ao-vivo"[\s\S]*data-vivo="quando"[\s\S]*data-vivo="local"[\s\S]*data-vivo="vagas"/);
+  assert.match(html, /<aside class="resumo"[\s\S]*data-resumo="quando"[\s\S]*data-resumo="onde"[\s\S]*data-editar>Editar o jogo/);
+});
