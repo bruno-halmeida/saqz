@@ -17,6 +17,8 @@
   // Depois da resposta gravada a URL ganha esta marca: recarregar a página mostra a resposta, não grava de novo
   // (um "Não vou mais" não vira confirmação no F5). Um toque novo no WhatsApp abre o link sem ela e responde.
   var ANSWERED = "#respondido";
+  // Pedido de entrada feito (grupo com aprovação): recarregar mostra o pedido, sem pedir de novo.
+  var REQUESTED = "#pedido";
   var WEEKDAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
   var SCREENS = ["screen-loading", "screen-auth", "screen-phone", "screen-result", "screen-message"];
   // Navegadores embutidos (Instagram, Facebook, TikTok e WebViews do Android): o Google recusa o login neles.
@@ -68,9 +70,9 @@
   function forget() {
     try { localStorage.removeItem(STORAGE_KEY); } catch (ignored) {}
   }
-  function markAnswered() {
+  function mark(hash) {
     try {
-      if (location.hash !== ANSWERED) history.replaceState(null, "", location.pathname + location.search + ANSWERED);
+      if (location.hash !== hash) history.replaceState(null, "", location.pathname + location.search + hash);
     } catch (ignored) {}
   }
 
@@ -496,7 +498,7 @@
 
   // ---- Grupo e resposta ----
   function answer(current) {
-    if (location.hash === ANSWERED) return review(current);
+    if (location.hash === ANSWERED || location.hash === REQUESTED) return review(current);
     loading(link.decline ? "Avisando que você não vai…" : "Confirmando sua vaga…");
     resolve(current, function (found) { respond(current, found); }, function () { join(current); });
   }
@@ -543,14 +545,15 @@
     own = attendance;
     detail = summary || detail;
     waitingApproval = false;
-    markAnswered();
+    mark(ANSWERED);
     forget();
     showResult();
     loadGame(current);
     loadRoster(current);
   }
-  // Página recarregada depois da resposta, ou "Já fui aprovado": mostra a resposta sem gravar de novo. Quem entrou no
-  // grupo e ainda não respondeu (o pedido acabou de ser aprovado) recebe agora a resposta que o link trouxe.
+  // Página recarregada depois da resposta ou do pedido, ou "Já fui aprovado": mostra a resposta sem gravar de novo. Quem
+  // entrou no grupo e ainda não respondeu (o pedido acabou de ser aprovado) recebe agora a resposta que o link trouxe.
+  // Quem não é do grupo segue com o pedido feito nesta página ou, se não houve pedido (outra conta), entra pelo código.
   function review(current) {
     loading("Abrindo sua resposta…");
     resolve(current, function (found) {
@@ -561,7 +564,10 @@
         if (!result.data.ownAttendance) return respond(current, found);
         answered(current, result.data.ownAttendance, result.data);
       });
-    }, function () { pending(target && target.groupId, true); });
+    }, function () {
+      if (location.hash === REQUESTED) return pending(target && target.groupId, true);
+      join(current);
+    });
   }
   function pending(groupId, again) {
     own = null;
@@ -570,7 +576,7 @@
     waitingApproval = true;
     pendingAgain = Boolean(again);
     target = groupId ? { groupId: groupId } : null;
-    markAnswered();
+    mark(REQUESTED);
     forget();
     showResult();
   }

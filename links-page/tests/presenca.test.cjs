@@ -330,7 +330,7 @@ test('grupo que aprova entradas: a pessoa vira pedido, sem erro, e "Já fui apro
   assert.equal(page.el('result-note').hidden, true);
   assert.equal(page.text('result-action'), 'Já fui aprovado');
   assert.ok(!page.paths().some(item => item.endsWith('/attendance')), 'nada é gravado antes da aprovação');
-  assert.equal(page.location.hash, '#respondido', 'recarregar não refaz o pedido');
+  assert.equal(page.location.hash, '#pedido', 'recarregar não refaz o pedido');
 
   page.el('result-action').fire('click');
   await settle();
@@ -353,6 +353,19 @@ test('página recarregada depois da resposta mostra a resposta sem gravar de nov
   assert.ok(!page.requests.some(request => request.method === 'PUT' && request.path.endsWith('/attendance')));
   assert.equal(page.text('result-title'), 'Resposta registrada');
   assert.equal(page.text('count-going'), '4');
+});
+
+test('recarregar mostra o pedido sem pedir de novo; outra conta fora do grupo entra pelo código', async () => {
+  const stranger = [404, { code: 'ATTENDANCE_LINK_INVALID_OR_EXPIRED' }];
+  const requested = open({ user: fakeUser(), hash: '#pedido', routes: standard({ 'PUT /api/session': [200, session(false)], 'POST /api/attendance-links/resolve': stranger }) });
+  await settle();
+  assert.equal(requested.text('result-title'), 'Pedido ainda em análise');
+  assert.ok(!requested.paths().includes('POST /api/invites/redeem'));
+
+  const other = open({ user: fakeUser({ uid: 'uid-2' }), hash: '#respondido', routes: standard({ 'PUT /api/session': [200, session(false)] }) });
+  await settle();
+  assert.ok(other.paths().includes('POST /api/invites/redeem'));
+  assert.equal(other.text('result-title'), 'Sua vaga está confirmada');
 });
 
 test('jogo cancelado, começado ou link morto mostram o motivo, sem entrar no grupo', async () => {

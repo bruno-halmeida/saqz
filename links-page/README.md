@@ -131,8 +131,9 @@ canvas: Nova-atleta-convite, Nova-atleta-telefone e Nova-atleta-confirmado.
   escolhe a posição pelo perfil ou pela que tem mais vaga (como nos apps 1.0.6 a 1.0.9).
 - **Ida e volta do Google:** o código e o Vou/Não vou ficam em `localStorage` (`saqz_presenca`) até a resposta
   ser gravada; se a volta cair em `https://links.saqz.app/` sem o código (até 30 min), o celular retoma o link.
-- **Recarregar não grava de novo:** depois da resposta a URL ganha `#respondido`, e a página só mostra o estado
-  (um "Não vou mais" não vira confirmação no F5). Um toque novo no WhatsApp abre o link sem a marca e responde.
+- **Recarregar não grava de novo:** depois da resposta a URL ganha `#respondido` (no pedido de entrada, `#pedido`),
+  e a página só mostra o estado: um "Não vou mais" não vira confirmação no F5, e o pedido não é refeito. Um toque
+  novo no WhatsApp abre o link sem a marca e responde.
 - **Computador:** segue com o QR e as lojas (versão para computador fora do escopo).
 - **App instalado:** o link universal / App Link continua abrindo o app direto; a página oferece "Já tem o app?
   Abrir no app" (`intent://` no Android, `saqz:///` no iPhone).
