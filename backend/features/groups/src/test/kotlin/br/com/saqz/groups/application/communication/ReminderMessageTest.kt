@@ -1,5 +1,6 @@
 package br.com.saqz.groups.application.communication
 
+import br.com.saqz.groups.domain.group.GroupModality
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.time.LocalDate
@@ -8,6 +9,15 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class ReminderMessageTest {
+    @Test fun `the line above the first list names who linked the group, in whatsapp bold, and the sport of the group`() {
+        val text = "*Ana colocou a lista do vôlei aqui. Toque em Vou para confirmar.*"
+        assertEquals(text, linkedListIntro("Ana", GroupModality.COURT_VOLLEYBALL))
+        assertEquals(text, linkedListIntro(" Ana ", GroupModality.BEACH_VOLLEYBALL))
+        assertEquals(text, linkedListIntro("Ana", null))
+        assertEquals("*Ana colocou a lista do futevôlei aqui. Toque em Vou para confirmar.*", linkedListIntro("Ana", GroupModality.FOOTVOLLEY))
+        assertEquals("*O organizador colocou a lista do vôlei aqui. Toque em Vou para confirmar.*", linkedListIntro("  ", null))
+    }
+
     @Test fun `formats the schedule with the pt br weekday and zero padded values`() {
         assertEquals("domingo, 20/09 às 19:30", gameSchedule(LocalDate.of(2026, 9, 20), LocalTime.of(19, 30)))
         assertEquals("quarta, 12/08 às 07:05", gameSchedule(LocalDate.of(2026, 8, 12), LocalTime.of(7, 5)))

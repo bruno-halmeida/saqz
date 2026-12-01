@@ -2,6 +2,7 @@ package br.com.saqz.groups.application.communication
 
 import br.com.saqz.groups.domain.AthletePosition
 import br.com.saqz.groups.domain.attendance.GameSystem
+import br.com.saqz.groups.domain.group.GroupModality
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -101,6 +102,18 @@ data class ReminderCandidate(
     val game: ReminderGame,
 )
 
+/**
+ * O jogo da lista que sai ao ligar o grupo do WhatsApp: o próximo jogo publicado do grupo, sem a janela dos avisos.
+ * [linkerName] é quem ligou o grupo, com o nome que aparece nas listas; [modality] e [updatesMode] são os do grupo.
+ */
+data class LinkedListCandidate(
+    val gameId: UUID,
+    val game: ReminderGame,
+    val linkerName: String,
+    val modality: GroupModality?,
+    val updatesMode: AttendanceUpdatesMode = AttendanceUpdatesMode.SCHEDULED,
+)
+
 /** Jogo que entrou na janela de presença, com a contagem do momento em que ela abre. */
 data class AttendanceWindowCandidate(
     val gameId: UUID,
@@ -164,6 +177,21 @@ interface GroupCommunicationRepository {
 
     /** O próximo jogo aberto de um grupo: a mesma regra de [reminderCandidates], para um grupo só. */
     fun reminderCandidate(groupId: UUID): ReminderCandidate?
+
+    /**
+     * O próximo jogo publicado do grupo com início no futuro, sem a janela dos avisos e com ou sem prazo vencido: a lista
+     * que sai ao ligar o grupo do WhatsApp. [linker] é quem ligou o grupo.
+     */
+    fun linkedListCandidate(groupId: UUID, linker: UUID): LinkedListCandidate?
+
+    /**
+     * Lembrete do [gameId] só para o grupo do WhatsApp, com [intro] em cima e os botões de presença: não vai para a central
+     * nem para o push. Sem [reminderOrigin] sai em qualquer modo de lista do grupo, como o "Avisar"; com ON_CHANGE conta no
+     * freio desse modo.
+     */
+    fun publishToWhatsAppGroup(
+        groupId: UUID, actor: UUID, gameId: UUID, body: String, intro: String, reminderOrigin: AttendanceUpdatesMode? = null,
+    ): GroupMessage
     fun attendanceWindowCandidates(): List<AttendanceWindowCandidate>
     fun inbox(actor: UUID, before: Long?): List<GroupNotification>
     fun markRead(actor: UUID, sequence: Long)

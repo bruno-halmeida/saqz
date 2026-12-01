@@ -178,6 +178,27 @@ class GroupCommunicationService(
     }
 
     /**
+     * A lista que sai na hora ao ligar o grupo do WhatsApp (onboarding na web, fatia 3): o corpo do "Avisar" do próximo jogo
+     * publicado do grupo, mesmo fora da janela de [GAME_NOTICE_LEAD_DAYS] dias (todo grupo criado já vem com jogo), com a
+     * linha "<quem ligou> colocou a lista do vôlei aqui. Toque em Vou para confirmar." em cima e os botões de presença.
+     * Só o grupo do WhatsApp recebe: nada de push nem central (no onboarding o grupo só tem o dono). Grupo sem jogo e grupo
+     * congelado (DEB-074) não recebem nada. Roda na transação do vínculo. No modo ON_CHANGE a lista conta no freio (15 min
+     * e o mínimo do dia) e a assinatura fica gravada, para a passada seguinte não repetir a mesma lista; os lembretes
+     * seguintes saem como sempre, cada um uma mensagem nova.
+     */
+    fun publishLinkedList(actor: UUID, groupId: UUID, now: Instant = Instant.now()): GroupMessage? = transaction.inTransaction {
+        if (!writeAccess.canWrite(groupId)) return@inTransaction null
+        val candidate = repository.linkedListCandidate(groupId, actor) ?: return@inTransaction null
+        val roster = repository.reminderRoster(groupId, candidate.gameId)
+        repository.saveAttendanceDigest(candidate.gameId, rosterDigest(roster))
+        repository.publishToWhatsAppGroup(
+            groupId, actor, candidate.gameId, reminderBody(candidate.game, roster, now),
+            linkedListIntro(candidate.linkerName, candidate.modality),
+            AttendanceUpdatesMode.ON_CHANGE.takeIf { candidate.updatesMode == it },
+        )
+    }
+
+    /**
      * Janela de presença (DEB-113): uma mensagem por jogo que entrou na janela (8 h antes do prazo de confirmação), para
      * quem ainda não respondeu (dono incluído). A view revalida a entrega até o fim da janela, que é o prazo.
      */

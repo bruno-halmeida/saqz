@@ -98,6 +98,7 @@ class JdbcNotificationWhatsAppGroup(
 
     private fun load(messageId: UUID): PendingMessage? = jdbc.sql("""
         SELECT m.group_id, m.channel, m.game_id, m.body, m.reminder_origin, m.event_kind, m.whatsapp_button_label, m.whatsapp_button_url,
+               m.whatsapp_intro,
                g.attendance_updates_mode, b.whatsapp_jid, b.group_name, b.enabled,
                b.broken_at, link.code
         FROM group_messages m
@@ -126,6 +127,7 @@ class JdbcNotificationWhatsAppGroup(
             updatesMode = rs.getString("attendance_updates_mode"),
             settleButton = rs.getString("whatsapp_button_url")?.takeIf { rs.getString("event_kind") == "SETTLE_TIME" }
                 ?.let { WhatsAppGroupButton(rs.getString("whatsapp_button_label"), it) },
+            intro = rs.getString("whatsapp_intro"),
         )
     }.optional().orElse(null)
 
@@ -138,7 +140,8 @@ class JdbcNotificationWhatsAppGroup(
         // Hora do acerto (FIN-013): o texto já vem montado com o nome do grupo; um botão de URL e a imagem do acerto.
         message.settleButton?.let { return GroupContent(message.body, listOf(it), settleImageUrl) }
         val prefix = if (message.channel == "REMINDER") binding.groupName else "Saqz · ${binding.groupName}"
-        val text = "$prefix\n${message.body}"
+        // A lista que sai ao ligar o grupo leva uma linha em cima de tudo ("Ana colocou a lista do vôlei aqui. …").
+        val text = listOfNotNull(message.intro, "$prefix\n${message.body}").joinToString("\n\n")
         if (message.channel != "REMINDER") return GroupContent(text, emptyList())
         val code = message.code ?: return null
         val attendance = AttendanceLinkCode.from(code)
@@ -187,6 +190,7 @@ class JdbcNotificationWhatsAppGroup(
     private data class PendingMessage(
         val groupId: UUID, val channel: String, val gameId: UUID?, val body: String, val code: String?, val binding: Binding?,
         val reminderOrigin: String?, val updatesMode: String, val settleButton: WhatsAppGroupButton? = null,
+        val intro: String? = null,
     )
     /** [buttons] vazio é mensagem de texto; não-vazio vira botões, nunca embutidos no texto. */
     private data class GroupContent(val text: String, val buttons: List<WhatsAppGroupButton>, val image: String? = null)

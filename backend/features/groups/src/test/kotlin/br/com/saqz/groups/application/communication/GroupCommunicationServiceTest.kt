@@ -315,6 +315,58 @@ class GroupCommunicationServiceTest {
         assertEquals(PushPreferences(notices = false, messages = false, reminders = false, charges = false), off.push)
     }
 
+    // --- lista que sai ao ligar o grupo do WhatsApp (onboarding na web) ---
+
+    @Test fun `ao ligar o grupo, a lista do próximo jogo vai só ao WhatsApp, com a linha de quem ligou em cima`() {
+        val now = Instant.parse("2026-12-01T18:00:00Z")
+        val deadline = Instant.parse("2026-12-10T17:00:00Z")
+        val next = ReminderGame(LocalDate.of(2026, 12, 10), LocalTime.of(20, 0), "Arena Central", deadline, 12, mensalistaPriority = false)
+        repository.linkedList = LinkedListCandidate(game, next, "Ana", null)
+        repository.roster = ReminderRoster(confirmed = listOf("Ana"), waitlisted = emptyList(), declined = emptyList())
+
+        val sent = service.publishLinkedList(actor, group, now)
+
+        val message = repository.whatsappOnly.single()
+        assertEquals(WhatsAppOnlyMessage(group, actor, game, reminderBody(next, repository.roster, now), "*Ana colocou a lista do vôlei aqui. Toque em Vou para confirmar.*", null), message)
+        assertEquals("Jogo: quinta, 10/12 às 20:00\nLocal: Arena Central\nVagas: 1/12\n\n✅ Confirmados:\nAna", message.body)
+        assertEquals(listOf(group to actor), repository.linkedListQueries)
+        // Nada pelo caminho de sempre (central e push) e a assinatura gravada para o ON_CHANGE não repetir a lista.
+        assertTrue(repository.published.isEmpty())
+        assertEquals(rosterDigest(repository.roster), repository.digests[game])
+        assertEquals(game, sent?.gameId)
+    }
+
+    @Test fun `no modo a cada mudança, a lista do vínculo conta no freio e a passada seguinte não repete a mesma lista`() {
+        val now = Instant.parse("2026-12-01T15:00:00Z") // 12h em São Paulo: o mínimo do dia já valeria
+        val next = ReminderGame(LocalDate.of(2026, 12, 3), LocalTime.of(20, 0), "Arena Central", Instant.parse("2026-12-03T17:00:00Z"), 12)
+        repository.linkedList = LinkedListCandidate(game, next, "Ana", null, AttendanceUpdatesMode.ON_CHANGE)
+        repository.onChangeReminders = listOf(ReminderCandidate(game, group, owner, next))
+        repository.roster = ReminderRoster(confirmed = listOf("Ana"), waitlisted = emptyList(), declined = emptyList())
+        repository.clock = now
+
+        service.publishLinkedList(actor, group, now)
+
+        assertEquals(AttendanceUpdatesMode.ON_CHANGE, repository.whatsappOnly.single().reminderOrigin)
+        assertEquals(0, service.remindOnChanges(now.plusSeconds(5 * 60)))
+        assertTrue(repository.published.isEmpty())
+    }
+
+    @Test fun `grupo sem jogo publicado liga sem mensagem nenhuma`() {
+        assertNull(service.publishLinkedList(actor, group))
+        assertTrue(repository.whatsappOnly.isEmpty())
+        assertTrue(repository.published.isEmpty())
+        assertTrue(repository.digests.isEmpty())
+    }
+
+    @Test fun `grupo congelado liga sem lista`() {
+        repository.linkedList = LinkedListCandidate(game, reminderGame(), "Ana", null)
+
+        assertNull(GroupCommunicationService(transaction, groups, repository) { it != group }.publishLinkedList(actor, group))
+
+        assertTrue(repository.whatsappOnly.isEmpty())
+        assertTrue(repository.linkedListQueries.isEmpty())
+    }
+
     private fun failure(error: CommunicationError) = CommunicationResult.Failure(error)
     private fun reminderGame() = ReminderGame(LocalDate.of(2026, 9, 20), LocalTime.of(19, 30), "Arena Central")
     private fun candidate(groupId: UUID, ownerId: UUID) = ReminderCandidate(UUID.randomUUID(), groupId, ownerId, reminderGame())
