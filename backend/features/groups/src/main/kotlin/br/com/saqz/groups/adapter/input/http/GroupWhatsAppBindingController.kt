@@ -53,6 +53,11 @@ data class GroupWhatsAppBindingResponse(
     val groupJid: String? = null,
     val groupName: String? = null,
     val status: String? = null,
+    /**
+     * Só na espera da aprovação: o link do convite que o organizador colou, para o "Já aprovaram, conferir" repetir o PUT
+     * de outro aparelho ou navegador (onboarding na web, fatia 4). Só dono e admin leem esta rota.
+     */
+    val inviteLink: String? = null,
 )
 
 @RestController
@@ -144,6 +149,7 @@ class GroupWhatsAppBindingController(
         groupJid = request.whatsappJid,
         groupName = request.groupName,
         status = PENDING_APPROVAL,
+        inviteLink = "https://chat.whatsapp.com/${request.inviteCode}",
     )
 
     private fun invalid(field: String): Nothing =

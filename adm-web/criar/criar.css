@@ -91,6 +91,7 @@ h1:focus { outline: none; }
 .btn:hover { background: var(--azul-escuro); }
 .btn:focus-visible { outline: 3px solid rgba(6, 56, 223, 0.35); outline-offset: 2px; }
 .btn[disabled] { opacity: 0.6; cursor: default; }
+.btn > span { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .btn-contorno { border: 1.5px solid var(--azul); background: var(--branco); color: var(--azul); }
 .btn-contorno:hover { background: #F4F7FF; }
 .btn .g { width: 30px; height: 30px; flex: none; border-radius: 15px; background: var(--branco); display: flex; align-items: center; justify-content: center; }
@@ -429,12 +430,15 @@ body:has(.saqz-consent:not([hidden])) .rodape { padding-bottom: 120px; }
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
     grid-template-rows: repeat(4, auto) 1fr;
     column-gap: 40px;
-    row-gap: 20px;
+    row-gap: 0;
     align-items: start;
     padding: 32px 40px 40px;
   }
+  /* Sem row-gap: as linhas que sobram (o cartão do "eu mando" escondido) não abrem espaço; a altura a mais de quem
+     confirmou vai para a última linha. */
   .pronto-corpo > .confirmados { grid-column: 1; grid-row: 1 / span 5; }
-  .pronto-corpo > :not(.confirmados) { grid-column: 2; }
+  .pronto-corpo > :not(.confirmados) { grid-column: 2; margin-bottom: 20px; }
+  .pronto-corpo > .outro-grupo { margin-bottom: 0; }
   .outro-grupo { justify-self: start; padding-left: 4px; }
 }
 @media (min-width: 760px) and (max-width: 979px) {

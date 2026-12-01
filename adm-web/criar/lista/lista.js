@@ -49,6 +49,8 @@
   var conta = null;
   var vinculo = "nenhum";
   var grupoDoWhatsApp = "";
+  // Link do convite do pedido que espera aprovação, devolvido pelo GET do vínculo (vale em outro navegador).
+  var linkDoPedido = "";
   var tela = null;
   var ocupado = false;
   var mensagem = null;
@@ -126,6 +128,7 @@
       conta = r[3].ok ? r[3].dados : null;
       vinculo = r[2].ok ? L.estadoDoVinculo(r[2].dados) : "nenhum";
       grupoDoWhatsApp = (r[2].ok && r[2].dados && r[2].dados.groupName) || "";
+      linkDoPedido = (r[2].ok && r[2].dados && L.linkDoGrupo(r[2].dados.inviteLink)) || "";
       if (L.jogoAberto(jogo, Date.now())) return true;
       // Outro dia: o jogo guardado já passou; o Pronto mostra o próximo da série.
       return api("GET", g + "/games").then(function (lista) {
@@ -220,7 +223,7 @@
     $("lista-vinculo").hidden = !avisoVinculo;
     $("pendente-sub").textContent = "O Saqz pediu para entrar no " + (grupoDoWhatsApp || (grupo && grupo.name) || "grupo") + ".";
     var campo = $("link-grupo");
-    if (pendente && !campo.value && registro.link) campo.value = registro.link;
+    if (pendente && !campo.value) campo.value = linkDoPedido || registro.link || "";
   }
 
   function erroDoLink(texto) {

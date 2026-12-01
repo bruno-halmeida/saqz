@@ -189,7 +189,9 @@ class OnboardingWebSlicesIntegrationTest {
         val waiting = fromOrigin(WEB, "ana", "PUT", binding, """{"inviteLink":"$INVITE"}""")
         assertEquals(202, waiting.statusCode(), waiting.body())
         assertEquals("PENDING_APPROVAL", json.readTree(waiting.body())["status"].stringValue())
-        assertEquals("PENDING_APPROVAL", json.readTree(fromOrigin(WEB, "ana", "GET", binding).body())["status"].stringValue())
+        val pending = json.readTree(fromOrigin(WEB, "ana", "GET", binding).body())
+        assertEquals("PENDING_APPROVAL", pending["status"].stringValue())
+        assertEquals(INVITE, pending["inviteLink"].stringValue())
         assertEquals(0, count("SELECT count(*) FROM notification_whatsapp_group_queue"))
 
         // "Eu mando a lista": o texto com a lista do jogo e os dois botões do lembrete como links, sem entregar nada.

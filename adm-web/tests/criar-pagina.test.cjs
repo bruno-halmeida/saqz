@@ -135,7 +135,9 @@ test('espera da aprovação (Nova-lista-pendente): a mesma tela e o mesmo campo,
   // Um PUT só, o mesmo no "Colocar" e no "conferir"; a volta à página lê o GET do vínculo.
   assert.equal((listaJs.match(/api\("PUT", rotaDoGrupo\(\) \+ "\/whatsapp-binding"/g) || []).length, 1);
   assert.match(listaJs, /api\("GET", g \+ "\/whatsapp-binding"\)/);
-  assert.match(listaJs, /if \(pendente && !campo\.value && registro\.link\) campo\.value = registro\.link;/);
+  // Na volta, o link vem do GET do vínculo (vale em outro navegador) ou do que ficou guardado neste.
+  assert.match(listaJs, /linkDoPedido = \(r\[2\]\.ok && r\[2\]\.dados && L\.linkDoGrupo\(r\[2\]\.dados\.inviteLink\)\) \|\| "";/);
+  assert.match(listaJs, /if \(pendente && !campo\.value\) campo\.value = linkDoPedido \|\| registro\.link \|\| "";/);
 });
 
 test('Eu mando a lista (Nova-lista-eu-mando): texto do backend, compartilhar do celular ou wa.me', () => {
@@ -186,7 +188,7 @@ test('computador: Lista e Eu mando com a mensagem ao lado; Pronto com quem confi
   assert.match(ultimo, /#tela-eu-mando \.mensagem-aqui \{ display: none; \}/);
   assert.match(ultimo, /grid-template-columns: minmax\(0, 1\.1fr\) minmax\(0, 1fr\);/);
   assert.match(ultimo, /\.pronto-corpo > \.confirmados \{ grid-column: 1; grid-row: 1 \/ span 5; \}/);
-  assert.match(ultimo, /\.pronto-corpo > :not\(\.confirmados\) \{ grid-column: 2; \}/);
+  assert.match(ultimo, /\.pronto-corpo > :not\(\.confirmados\) \{ grid-column: 2; margin-bottom: 20px; \}/);
   assert.match(lista, /<section class="tela painel" id="tela-lista"[\s\S]*?<aside class="ao-vivo"[\s\S]*?Assim chega no seu grupo/);
   assert.match(lista, /<section class="tela painel" id="tela-eu-mando"[\s\S]*?<aside class="ao-vivo"[\s\S]*?data-mensagem/);
 });
