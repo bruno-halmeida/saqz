@@ -61,7 +61,7 @@
 
   // ---------- API ----------
   function api(metodo, caminho, corpo) {
-    return Promise.resolve(usuario.getIdToken()).then(function (token) {
+    return Promise.resolve().then(function () { return usuario.getIdToken(); }).then(function (token) {
       var opcoes = { method: metodo, headers: { Authorization: "Bearer " + token } };
       if (corpo !== undefined) {
         opcoes.headers["Content-Type"] = "application/json";
@@ -253,7 +253,10 @@
     var area = navigator.clipboard;
     var semColar = function () { $("colar-apoio").hidden = false; focar($("link-grupo")); };
     if (!area || typeof area.readText !== "function") { semColar(); return; }
-    Promise.resolve().then(function () { return area.readText(); }).then(function (texto) {
+    // Chamado direto no toque: o Safari só deixa ler a área de transferência dentro do gesto.
+    var leitura;
+    try { leitura = area.readText(); } catch (ignorado) { semColar(); return; }
+    Promise.resolve(leitura).then(function (texto) {
       limparAvisosDaLista();
       if (!String(texto || "").trim()) { semColar(); return; }
       var link = L.linkDoGrupo(texto);

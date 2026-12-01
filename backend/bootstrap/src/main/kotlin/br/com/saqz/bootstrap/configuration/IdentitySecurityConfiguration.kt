@@ -318,8 +318,9 @@ class IdentitySecurityConfiguration {
          * O organizador no saqz.app (onboarding web, fatias 2 e 4): o "Confirme seu e-mail no Saqz" da conta criada por
          * e-mail no /comecar/ e no /criar/, o grupo e o primeiro jogo gravados de uma vez, e as telas "Lista no grupo" e
          * "Pronto": ler o grupo e os jogos (quem volta outro dia vê o próximo jogo da série), ligar e conferir o grupo do
-         * WhatsApp, o texto do "Eu mando a lista" e quem confirmou. O WhatsApp do dono vai pelo PATCH de /api/session/profile, que já é da regra da sessão. A leitura de
-         * quem confirmou também é da página de links, com o mesmo método.
+         * WhatsApp, o texto do "Eu mando a lista" e quem confirmou. O WhatsApp do dono vai pelo PATCH de
+         * /api/session/profile, que já é da regra da sessão. A leitura de quem confirmou também é da página de links, com o
+         * mesmo método.
          */
         val WEB_ONBOARDING_PATHS = listOf(
             "/api/email-verification/request" to listOf("POST"),

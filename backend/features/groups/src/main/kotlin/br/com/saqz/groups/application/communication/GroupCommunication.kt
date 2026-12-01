@@ -46,6 +46,7 @@ data class CommunicationPage<T>(val items: List<T>, val nextCursor: Long?)
 
 /** Lembrete do "Eu mando a lista" gravado: o jogo dele e o código do Vou (`links.saqz.app/attendance/<código>`). */
 data class SharedReminder(val gameId: UUID?, val code: String)
+
 data class GroupNotification(val sequence: Long, val message: GroupMessage, val read: Boolean)
 
 /**
