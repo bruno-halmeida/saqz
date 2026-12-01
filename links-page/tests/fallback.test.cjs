@@ -278,16 +278,32 @@ test('desktop invite: QR with the canonical link and both stores, no redirect an
   assert.deepEqual(result.requests, []);
 });
 
-test('desktop attendance: the QR carries the token, decline included', async () => {
+// Computador (canvas de 30/11, "Convite no computador"): o mesmo fluxo do celular, responsivo, sem QR e sem "Já tem o
+// app?". O QR só volta se o fluxo não carregar.
+test('desktop attendance answers on the web like the phone, without QR; the fallback goes back to the QR', async () => {
   const confirm = page(desktop, '/attendance/' + code, '', { fetch: webUp });
   await settle();
-  assert.equal(confirm.heading.textContent, 'Responda no Saqz');
-  assert.equal(confirm.qr.attributes['data-link'], 'https://links.saqz.app/attendance/' + code);
+  assert.equal(confirm.qr.hidden, true);
+  assert.equal(confirm.qr.innerHTML, '');
+  assert.equal(confirm.page.hidden, true);
+  assert.equal(confirm.flow.hidden, false);
+  assert.equal(confirm.context.SAQZ_ATTENDANCE.code, code);
+  assert.equal(confirm.context.SAQZ_ATTENDANCE.decline, false);
+  assert.equal(confirm.context.SAQZ_ATTENDANCE.openApp, null);
   assert.equal(confirm.location.replaced, undefined);
+  assert.equal(confirm.location.href, undefined);
+  confirm.sheet().onload();
+  assert.deepEqual(confirm.scripts().map(node => node.src), flowScripts);
+
   const decline = page(desktop, '/attendance/' + code, '?saqz_intent=decline', { fetch: webUp });
-  await settle();
+  assert.equal(decline.context.SAQZ_ATTENDANCE.decline, true);
+  decline.fallback();
+  assert.equal(decline.page.hidden, false);
+  assert.equal(decline.flow.hidden, true);
   assert.ok(qrDrawn(decline));
   assert.equal(decline.qr.attributes['data-link'], `https://links.saqz.app/attendance/${code}?saqz_intent=decline`);
+  assert.equal(decline.primary.href, appStore);
+  assert.equal(decline.secondary.href, play);
   assert.equal(decline.location.replaced, undefined);
 });
 
@@ -472,7 +488,7 @@ function memoryStorage(values = {}) {
   return { getItem: key => (key in values ? values[key] : null), setItem(key, value) { values[key] = String(value); } };
 }
 
-test('the bare link on the phone resumes the answer saved before the Google round trip', () => {
+test('the bare link resumes the answer saved before the Google round trip', () => {
   const fresh = memoryStorage({ saqz_presenca: JSON.stringify({ code, decline: true, at: Date.now() - 60000 }) });
   const resumed = page(iPhone, '/', '', { storage: fresh });
   assert.equal(resumed.history.url, `/attendance/${code}?saqz_intent=decline`);
@@ -484,7 +500,6 @@ test('the bare link on the phone resumes the answer saved before the Google roun
     ['velho', memoryStorage({ saqz_presenca: JSON.stringify({ code, decline: false, at: Date.now() - 31 * 60000 }) }), iPhone, ''],
     ['código ruim', memoryStorage({ saqz_presenca: JSON.stringify({ code: 'curto', at: Date.now() }) }), iPhone, ''],
     ['quebrado', memoryStorage({ saqz_presenca: '{' }), iPhone, ''],
-    ['computador', fresh, desktop, ''],
     ['convite na URL', fresh, iPhone, '?saqz_invite=' + code],
   ];
   for (const [name, storage, userAgent, search] of cases) {
@@ -492,6 +507,11 @@ test('the bare link on the phone resumes the answer saved before the Google roun
     assert.equal(result.history.url, undefined, name);
     assert.equal(result.context.SAQZ_ATTENDANCE, undefined, name);
   }
+  // O computador também retoma (o fluxo é o mesmo).
+  const desk = page(desktop, '/', '', { storage: memoryStorage({ saqz_presenca: JSON.stringify({ code, decline: false, at: Date.now() }) }) });
+  assert.equal(desk.history.url, `/attendance/${code}`);
+  assert.equal(desk.flow.hidden, false);
+  assert.equal(desk.qr.hidden, true);
   // Sem localStorage (navegador que bloqueia), segue a página comum.
   assert.equal(page(iPhone, '/', '').context.SAQZ_ATTENDANCE, undefined);
 });

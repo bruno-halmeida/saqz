@@ -91,141 +91,145 @@
   <a id="primary" class="primary" href="https://saqz.app">Acessar site do Saqz</a>
   <a id="secondary" class="secondary" hidden></a>
 </main>
-<!-- O "Vou" do atleta no celular (onboarding web, fatia 5): telas do assets/presenca.js, estilo em assets/presenca.css.
-     Quadros do canvas: Nova-atleta-convite, Nova-atleta-telefone e Nova-atleta-confirmado. -->
+<!-- O "Vou" do atleta (onboarding web, fatia 5), no celular e no computador: telas do assets/presenca.js, estilo em
+     assets/presenca.css. Quadros do canvas: Nova-atleta-convite, -telefone e -confirmado; Atleta-computador. -->
 <div id="flow" class="flow" hidden>
   <header class="flow-top"><img src="/assets/saqz-logo.svg" alt="Saqz" width="96" height="29"></header>
-
-  <section id="screen-loading" class="screen loading" aria-live="polite">
-    <span class="spinner" aria-hidden="true"></span>
-    <p id="loading-text">Abrindo o jogo…</p>
-  </section>
-
-  <section id="screen-auth" class="screen" hidden>
-    <div class="hero">
+  <!-- Celular: uma coluna, como o canvas. Computador: cartão de duas colunas, com o hero (ou o cartão do jogo, na
+       resposta) à esquerda e a tela à direita (presenca.css, media queries). -->
+  <div class="flow-main">
+    <section id="hero" class="hero" aria-label="Convite" hidden>
       <p class="kicker"><span class="dot" aria-hidden="true"></span><span id="hero-kicker">Lista do jogo</span></p>
       <h1 id="hero-group">Responda no Saqz</h1>
       <p id="hero-inviter" class="hero-sub" hidden></p>
       <span class="chip"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span id="hero-chip-text">Você tocou em Vou</span></span>
       <p id="hero-when" class="hero-line" hidden><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg><span id="hero-when-text"></span></p>
       <p id="hero-where" class="hero-line" hidden><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg><span id="hero-where-text"></span></p>
-    </div>
-    <div class="body">
-      <div class="heading">
-        <h2 id="auth-title">Entre para garantir sua vaga</h2>
-        <p id="auth-lead" class="muted">Leva 1 minuto e não precisa baixar nada.</p>
-      </div>
-      <div id="auth-actions" class="actions">
-        <button id="google" class="btn btn-primary btn-google" type="button">
-          <span class="g" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg></span>
-          Continuar com o Google
-        </button>
-        <p id="google-hint" class="hint">Mais rápido · sem criar senha</p>
-        <button id="email-open" class="btn btn-outline" type="button"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>Continuar com e-mail</button>
-      </div>
-      <form id="email-form" class="email-form" novalidate hidden>
-        <div class="switch" role="group" aria-label="Tipo de acesso">
-          <button type="button" id="signup-tab" aria-pressed="true">Criar conta</button>
-          <button type="button" id="login-tab" aria-pressed="false">Já tenho conta</button>
-        </div>
-        <div id="name-field" class="field">
-          <label for="name">Nome</label>
-          <input id="name" autocomplete="name" maxlength="80" autocapitalize="words">
-        </div>
-        <div class="field">
-          <label for="email">E-mail</label>
-          <input id="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false">
-        </div>
-        <div class="field">
-          <label for="password">Senha</label>
-          <input id="password" type="password" autocomplete="new-password">
-          <p id="password-hint" class="hint left">Pelo menos 8 caracteres.</p>
-        </div>
-        <button id="email-submit" class="btn btn-primary" type="submit">Criar conta e continuar</button>
-      </form>
-      <p id="auth-error" class="notice error" role="alert" hidden></p>
-      <p class="terms">Ao continuar, você aceita os <a href="https://saqz.app/termos/" target="_blank" rel="noopener">Termos</a> e a <a href="https://saqz.app/privacidade/" target="_blank" rel="noopener">Política de privacidade</a>.</p>
-      <a id="open-app" class="app-link" hidden><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg>Já tem o app? Abrir no app</a>
-    </div>
-  </section>
+    </section>
 
-  <section id="screen-phone" class="screen" hidden>
-    <form id="phone-form" class="screen-form" novalidate>
+    <section id="screen-loading" class="screen loading" aria-live="polite">
+      <span class="spinner" aria-hidden="true"></span>
+      <p id="loading-text">Abrindo o jogo…</p>
+    </section>
+
+    <section id="screen-auth" class="screen" hidden>
       <div class="body">
-        <div class="steps" aria-hidden="true"><span></span><span></span></div>
-        <p class="step-label">Passo 2 de 2 · Seu WhatsApp</p>
         <div class="heading">
-          <h1 class="title">Quase lá!</h1>
-          <p class="muted">Qual é o seu WhatsApp? É por ele que chegam os avisos do grupo.</p>
+          <h2 id="auth-title">Entre para garantir sua vaga</h2>
+          <p id="auth-lead" class="muted">Leva 1 minuto e não precisa baixar nada.</p>
         </div>
-        <div id="phone-name-field" class="field" hidden>
-          <label for="phone-name">Seu nome</label>
-          <input id="phone-name" autocomplete="name" maxlength="80" autocapitalize="words">
+        <div id="auth-actions" class="actions">
+          <button id="google" class="btn btn-primary btn-google" type="button">
+            <span class="g" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg></span>
+            Continuar com o Google
+          </button>
+          <p id="google-hint" class="hint">Mais rápido · sem criar senha</p>
+          <button id="email-open" class="btn btn-outline" type="button"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>Continuar com e-mail</button>
         </div>
-        <div class="field">
-          <label for="phone">WhatsApp com DDD</label>
-          <div class="with-icon"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg><input id="phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="(11) 98765-4321"></div>
-          <p class="hint left">Só os 11 números, sem o +55.</p>
-        </div>
-        <p class="note-ok"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span id="phone-note-text">Sua vaga no jogo fica confirmada assim que você continuar.</span></p>
-        <p id="phone-error" class="notice error" role="alert" hidden></p>
+        <form id="email-form" class="email-form" novalidate hidden>
+          <div class="switch" role="group" aria-label="Tipo de acesso">
+            <button type="button" id="signup-tab" aria-pressed="true">Criar conta</button>
+            <button type="button" id="login-tab" aria-pressed="false">Já tenho conta</button>
+          </div>
+          <div id="name-field" class="field">
+            <label for="name">Nome</label>
+            <input id="name" autocomplete="name" maxlength="80" autocapitalize="words">
+          </div>
+          <div class="field">
+            <label for="email">E-mail</label>
+            <input id="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="password">Senha</label>
+            <input id="password" type="password" autocomplete="new-password">
+            <p id="password-hint" class="hint left">Pelo menos 8 caracteres.</p>
+          </div>
+          <button id="email-submit" class="btn btn-primary" type="submit">Criar conta e continuar</button>
+        </form>
+        <p id="auth-error" class="notice error" role="alert" hidden></p>
+        <p class="terms">Ao continuar, você aceita os <a href="https://saqz.app/termos/" target="_blank" rel="noopener">Termos</a> e a <a href="https://saqz.app/privacidade/" target="_blank" rel="noopener">Política de privacidade</a>.</p>
+        <a id="open-app" class="app-link" hidden><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg>Já tem o app? Abrir no app</a>
       </div>
-      <div class="bar"><button id="phone-submit" class="btn btn-primary" type="submit">Confirmar minha vaga</button></div>
-    </form>
-  </section>
+    </section>
 
-  <section id="screen-result" class="screen" hidden>
-    <div class="pad">
-      <div class="status" role="status">
-        <span id="result-icon" class="status-icon ok" aria-hidden="true">
-          <svg class="i-ok" width="20" height="20" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
-          <svg class="i-wait" width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-          <svg class="i-out" width="20" height="20" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
-          <svg class="i-pending" width="20" height="20" viewBox="0 0 24 24"><path d="M5 22h14M5 2h14M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/></svg>
-        </span>
-        <div class="status-copy">
-          <p id="result-title" class="status-title">Sua vaga está confirmada</p>
-          <p id="result-text" class="muted"></p>
+    <section id="screen-phone" class="screen" hidden>
+      <form id="phone-form" class="screen-form" novalidate>
+        <div class="body">
+          <div class="steps" aria-hidden="true"><span></span><span></span></div>
+          <p class="step-label">Passo 2 de 2 · Seu WhatsApp</p>
+          <div class="heading">
+            <h1 class="title">Quase lá!</h1>
+            <p class="muted">Qual é o seu WhatsApp? É por ele que chegam os avisos do grupo.</p>
+          </div>
+          <div id="phone-name-field" class="field" hidden>
+            <label for="phone-name">Seu nome</label>
+            <input id="phone-name" autocomplete="name" maxlength="80" autocapitalize="words">
+          </div>
+          <div class="field">
+            <label for="phone">WhatsApp com DDD</label>
+            <div class="with-icon"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg><input id="phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="(11) 98765-4321"></div>
+            <p class="hint left">Só os 11 números, sem o +55.</p>
+          </div>
+          <p class="note-ok"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span id="phone-note-text">Sua vaga no jogo fica confirmada assim que você continuar.</span></p>
+          <p id="phone-error" class="notice error" role="alert" hidden></p>
+        </div>
+        <div class="bar"><button id="phone-submit" class="btn btn-primary" type="submit">Confirmar minha vaga</button></div>
+      </form>
+    </section>
+
+    <section id="screen-result" class="screen result" hidden>
+      <div class="pad">
+        <div class="status" role="status">
+          <span id="result-icon" class="status-icon ok" aria-hidden="true">
+            <svg class="i-ok" width="20" height="20" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
+            <svg class="i-wait" width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <svg class="i-out" width="20" height="20" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            <svg class="i-pending" width="20" height="20" viewBox="0 0 24 24"><path d="M5 22h14M5 2h14M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/></svg>
+          </span>
+          <div class="status-copy">
+            <p id="result-title" class="status-title">Sua vaga está confirmada</p>
+            <p id="result-text" class="muted"></p>
+          </div>
         </div>
       </div>
-    </div>
-    <div id="game-card" class="game" hidden>
-      <div class="game-top">
-        <p class="kicker"><span class="dot" aria-hidden="true"></span>Próximo jogo</p>
-        <span id="game-badge" class="badge">Você vai</span>
+      <div id="game-card" class="game" hidden>
+        <div class="game-top">
+          <p class="kicker"><span class="dot" aria-hidden="true"></span>Próximo jogo</p>
+          <span id="game-badge" class="badge">Você vai</span>
+        </div>
+        <h1 id="game-date"></h1>
+        <p id="game-time" class="hero-line" hidden><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="game-time-text"></span></p>
+        <p id="game-venue" class="hero-line" hidden><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg><span id="game-venue-text"></span></p>
+        <div id="game-counts" class="counts" hidden>
+          <div class="count on"><span class="value"><b id="count-going">0</b><small id="count-capacity">/0</small></span><span>Vão</span></div>
+          <div class="count"><span class="value"><b id="count-waiting">0</b></span><span>Espera</span></div>
+          <div class="count"><span class="value"><b id="count-out">0</b></span><span>Não vai</span></div>
+        </div>
       </div>
-      <h1 id="game-date"></h1>
-      <p id="game-time" class="hero-line" hidden><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="game-time-text"></span></p>
-      <p id="game-venue" class="hero-line" hidden><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg><span id="game-venue-text"></span></p>
-      <div id="game-counts" class="counts" hidden>
-        <div class="count on"><span class="value"><b id="count-going">0</b><small id="count-capacity">/0</small></span><span>Vão</span></div>
-        <div class="count"><span class="value"><b id="count-waiting">0</b></span><span>Espera</span></div>
-        <div class="count"><span class="value"><b id="count-out">0</b></span><span>Não vai</span></div>
+      <div id="roster" class="roster" hidden>
+        <ul id="roster-list"></ul>
+        <button id="roster-more" class="roster-more" type="button" hidden>Ver quem vai</button>
       </div>
-    </div>
-    <div id="roster" class="roster" hidden>
-      <ul id="roster-list"></ul>
-      <button id="roster-more" class="roster-more" type="button" hidden>Ver quem vai</button>
-    </div>
-    <div class="body">
-      <p id="result-note" class="small-note"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/></svg>Os avisos do grupo chegam no seu WhatsApp.</p>
-      <button id="result-action" class="btn btn-outline" type="button">Não vou mais</button>
-      <p id="result-error" class="notice error" role="alert" hidden></p>
-      <button id="logout" class="link-btn" type="button">Não é você? Sair</button>
-    </div>
-  </section>
+      <div class="body">
+        <p id="result-note" class="small-note"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/></svg>Os avisos do grupo chegam no seu WhatsApp.</p>
+        <button id="result-action" class="btn btn-outline" type="button">Não vou mais</button>
+        <p id="result-error" class="notice error" role="alert" hidden></p>
+        <button id="logout" class="link-btn" type="button">Não é você? Sair</button>
+      </div>
+    </section>
 
-  <section id="screen-message" class="screen" hidden>
-    <div class="body">
-      <div class="heading">
-        <h1 id="message-title" class="title"></h1>
-        <p id="message-text" class="muted"></p>
+    <section id="screen-message" class="screen" hidden>
+      <div class="body">
+        <div class="heading">
+          <h1 id="message-title" class="title"></h1>
+          <p id="message-text" class="muted"></p>
+        </div>
+        <button id="message-retry" class="btn btn-primary" type="button" hidden>Tentar de novo</button>
+        <a id="message-app" class="app-link" hidden><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg>Abrir no app</a>
+        <button id="message-logout" class="link-btn" type="button" hidden>Sair e entrar com outra conta</button>
       </div>
-      <button id="message-retry" class="btn btn-primary" type="button" hidden>Tentar de novo</button>
-      <a id="message-app" class="app-link" hidden><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg>Abrir no app</a>
-      <button id="message-logout" class="link-btn" type="button" hidden>Sair e entrar com outra conta</button>
-    </div>
-  </section>
+    </section>
+  </div>
 </div>
 <script src="/assets/qrcode.js"></script>
 <script>
@@ -252,10 +256,9 @@
     var invite = inviteCode(params.get("saqz_invite"));
     var onboarding = params.get("saqz_onboarding");
     var decline = params.get("saqz_intent") === "decline";
-    // Volta do login do Google sem o código na URL: o celular retoma o "Vou"/"Não vou" que o assets/presenca.js
+    // Volta do login do Google sem o código na URL: a página retoma o "Vou"/"Não vou" que o assets/presenca.js
     // guardou no navegador e ainda não foi gravado (vale por 30 min).
-    var saved = !path && !settle && !params.toString() && location.pathname === "/" && (isIOS || isAndroid)
-      ? savedAttendance() : null;
+    var saved = !path && !settle && !params.toString() && location.pathname === "/" ? savedAttendance() : null;
     if (saved) {
       path = [null, saved.code];
       decline = saved.decline === true;
@@ -294,10 +297,10 @@
     if (kind === "attendance") heading.textContent = "Responda no Saqz";
     if (kind === "settle") heading.textContent = "Pague no Saqz";
 
-    // O computador mostra o QR do link e as duas lojas. No celular, a presença responde aqui mesmo (webFlow); o resto
-    // vai à loja do sistema e o app retoma o link.
-    if (!isIOS && !isAndroid) return desktopFlow();
+    // A presença responde aqui mesmo, no celular e no computador (webFlow, sem QR). O resto: o computador mostra o QR
+    // do link e as duas lojas; o celular vai à loja do sistema e o app retoma o link.
     if (kind === "attendance") return webFlow();
+    if (!isIOS && !isAndroid) return desktopFlow();
     appFlow();
 
     // Loja do aparelho e o link que abre o app já instalado com o mesmo código.
@@ -316,14 +319,15 @@
       return { store: store, open: open };
     }
 
-    // Presença no celular (onboarding web, fatia 5): a pessoa entra, informa o WhatsApp e responde aqui mesmo, sem o
-    // app; o assets/presenca.js conduz. Sem o Firebase ou sem o script (rede, bloqueador), volta ao caminho da loja.
+    // Presença (onboarding web, fatia 5): a pessoa entra, informa o WhatsApp e responde aqui mesmo, sem o app; o
+    // assets/presenca.js conduz. Sem o Firebase ou sem o script (rede, bloqueador), volta ao caminho de antes: loja
+    // no celular, QR no computador. "Já tem o app?" só no celular.
     function webFlow() {
       var page = document.getElementById("page");
       var flow = document.getElementById("flow");
       var gaveUp = false;
       var attendance = window.SAQZ_ATTENDANCE = {
-        code: path[1], decline: decline, openApp: appLinks().open, fallback: fallback,
+        code: path[1], decline: decline, openApp: isIOS || isAndroid ? appLinks().open : null, fallback: fallback,
       };
       document.body.classList.add("web-flow");
       page.hidden = true;
@@ -345,7 +349,7 @@
         document.body.classList.remove("web-flow");
         flow.hidden = true;
         page.hidden = false;
-        appFlow();
+        if (isIOS || isAndroid) appFlow(); else desktopFlow();
       }
     }
 

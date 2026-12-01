@@ -545,3 +545,37 @@ test('todo id que o fluxo usa existe no index.html e as telas começam carregand
   assert.equal(elements['screen-loading'].hidden, false);
   for (const id of ['screen-auth', 'screen-phone', 'screen-result', 'screen-message']) assert.equal(elements[id].hidden, true, id);
 });
+
+// Celular x computador (canvas "Convite no computador"): as mesmas telas; o CSS lê a tela atual em data-screen.
+test('a tela atual vai em data-screen e o hero do convite fica disponível para o CSS', async () => {
+  const page = open({ user: fakeUser(), routes: standard({ member: true }) });
+  assert.equal(page.el('hero').hidden, false);
+  assert.equal(page.el('flow').attributes['data-screen'], undefined);
+  await settle();
+  assert.equal(page.el('flow').attributes['data-screen'], 'phone');
+  await page.phone('(11) 98765-4321');
+  assert.equal(page.el('flow').attributes['data-screen'], 'result');
+  const guest = open();
+  await settle();
+  assert.equal(guest.el('flow').attributes['data-screen'], 'auth');
+});
+
+test('o celular não muda: as colunas do computador só entram por min-width', () => {
+  const css = fs.readFileSync(path.resolve(__dirname, '../assets/presenca.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(css, /@media[^{]*max-width/, 'sem max-width: o celular é a base');
+  const blocks = [];
+  let outside = css;
+  for (const match of css.matchAll(/@media\s*\(min-width:(\d+)px\)\s*\{/g)) {
+    let depth = 1;
+    let index = match.index + match[0].length;
+    while (depth && index < css.length) { depth += css[index] === '{' ? 1 : css[index] === '}' ? -1 : 0; index += 1; }
+    blocks.push({ width: Number(match[1]), body: css.slice(match.index, index) });
+    outside = outside.replace(css.slice(match.index, index), '');
+  }
+  assert.deepEqual(blocks.map(block => block.width), [600, 880]);
+  assert.doesNotMatch(outside, /\.flow-main\s*\{[^}]*display:grid/, 'duas colunas fora do computador');
+  assert.match(blocks[1].body, /\.flow-main\s*\{[^}]*display:grid; grid-template-columns:repeat\(2/);
+  assert.match(outside, /\.flow:not\(\[data-screen="auth"\]\) #hero \{ display:none; \}/, 'no celular o hero só abre a entrada');
+  assert.match(outside, /\.flow \{[^}]*width:min\(480px,100%\)/, 'a coluna do celular continua com 480 px no máximo');
+});
+

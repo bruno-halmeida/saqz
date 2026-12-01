@@ -21,7 +21,10 @@ body.web-flow {
   padding-top:max(6px,env(safe-area-inset-top)); border-bottom:1px solid var(--line);
 }
 .flow-top img { display:block; width:96px; height:auto; }
+.flow-main { display:flex; flex-direction:column; flex:1 0 auto; }
 .screen { display:flex; flex-direction:column; flex:1 0 auto; }
+/* Celular: o hero do convite só abre a tela de entrada, como no canvas. */
+.flow:not([data-screen="auth"]) #hero { display:none; }
 .screen-form { display:flex; flex-direction:column; flex:1 0 auto; }
 
 /* Carregando */
@@ -174,6 +177,57 @@ body.web-flow {
 }
 .small-note { display:flex; align-items:center; gap:8px; margin:0; font-size:14px; line-height:20px; color:var(--muted); }
 .small-note svg { color:var(--ok); }
+
+/* ---- Tablet e computador: as mesmas telas, sem a coluna de celular ----
+   De 600 px: cartão de uma coluna, largo, com o hero do convite em cima também no telefone e nos avisos.
+   De 880 px: cartão de duas colunas (Atleta-computador): hero ou cartão do jogo à esquerda, a tela à direita. */
+@media (min-width:600px) {
+  .flow { width:100%; padding-bottom:40px; }
+  .flow-top { min-height:64px; padding:8px 40px; }
+  .flow-top img { width:112px; }
+  .flow-main {
+    flex:0 0 auto; width:min(680px,100% - 64px); margin:32px auto 0; overflow:hidden;
+    background:var(--white); border:1px solid var(--line); border-radius:28px;
+  }
+  .flow[data-screen="loading"] .flow-main { background:none; border-color:transparent; }
+  .flow:not([data-screen="auth"]) #hero { display:flex; }
+  .flow[data-screen="loading"] #hero, .flow[data-screen="result"] #hero { display:none; }
+  .hero { padding:32px; }
+  .body { padding:28px 32px 32px; }
+  .bar { position:static; padding:0 32px 32px; background:none; border-top:0; }
+  .result .pad { padding:28px 32px 16px; }
+  .game { padding:28px 32px 22px; }
+  .counts { margin:4px -32px -22px; }
+  .roster { margin:16px 32px 0; border:1px solid var(--line); border-radius:16px; overflow:hidden; }
+  .result > .body { padding-top:20px; }
+  .roster li { padding:10px 16px; }
+  .status { border:0; padding:0; }
+}
+@media (min-width:880px) {
+  .flow-main {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:min(1040px,100% - 80px); margin:auto;
+  }
+  .flow { gap:40px; }
+  .flow[data-screen="loading"] .flow-main { display:flex; }
+  .flow-main > .screen { justify-content:center; }
+  .hero { justify-content:center; gap:14px; padding:48px; }
+  .hero::before, .game::before { width:300px; height:300px; right:-80px; top:-60px; }
+  .hero h1, .game h1 { font-size:clamp(40px,3.6vw,48px); line-height:1.05; }
+  .body { padding:48px; gap:20px; }
+  #screen-auth h2 { font-size:28px; line-height:34px; letter-spacing:-.03em; }
+  .screen-form { justify-content:center; }
+  .screen-form .body { padding-bottom:16px; }
+  .bar { padding:0 48px 48px; }
+  /* Resposta: o cartão do jogo ocupa a coluna da esquerda; status, lista e ações à direita. */
+  .result { grid-column:1 / -1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto auto 1fr; }
+  .result .pad { grid-area:1 / 2; padding:40px 40px 16px; }
+  .result #roster { grid-area:2 / 2; margin:8px 40px 0; }
+  .result > .body { grid-area:3 / 2; padding:24px 40px 40px; }
+  /* Jogo centrado na coluna; o placar fica no pé do cartão. */
+  .result .game { grid-area:1 / 1 / 4 / 2; justify-content:center; gap:14px; padding:48px; }
+  .result .game:has(> .counts:not([hidden])) { padding-bottom:140px; }
+  .result .game > .counts { position:absolute; left:0; right:0; bottom:0; margin:0; }
+}
 
 @media (prefers-reduced-motion:reduce) {
   .spinner { animation-duration:2.4s; }

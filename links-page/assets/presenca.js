@@ -1,6 +1,6 @@
 // O "Vou" do atleta na web (onboarding web, fatia 5). O botão da lista no grupo do WhatsApp abre
-// links.saqz.app/attendance/<código> (com ?saqz_intent=decline no "Não vou"); no celular o index.html carrega
-// este arquivo e a pessoa termina aqui, sem o app:
+// links.saqz.app/attendance/<código> (com ?saqz_intent=decline no "Não vou"); no celular e no computador o
+// index.html carrega este arquivo e a pessoa termina aqui, sem o app (as mesmas telas, responsivas):
 //   1. entra ou cria a conta (Google ou e-mail e senha, o mesmo Firebase do /comecar/);
 //   2. informa o WhatsApp, se a conta ainda não tem (o Saqz manda o link de confirmação, que não bloqueia nada);
 //   3. entra no grupo pelo próprio código do lembrete, que vale como convite;
@@ -46,8 +46,11 @@
 
   function $(id) { return document.getElementById(id); }
   function intent() { return link.decline ? "DECLINE" : "CONFIRM"; }
+  // A tela atual vai em data-screen: o CSS decide onde o hero do convite aparece (no celular só na entrada; no
+  // computador, ao lado da entrada, do telefone e dos avisos) e monta as duas colunas do computador.
   function screen(id) {
     SCREENS.forEach(function (name) { $(name).hidden = name !== id; });
+    $("flow").setAttribute("data-screen", id.replace("screen-", ""));
     try { window.scrollTo(0, 0); } catch (ignored) {}
   }
   function loading(text) {
@@ -715,6 +718,7 @@
       return;
     }
     bind();
+    $("hero").hidden = false;
     prepareAuth();
     loadPreview();
     // Volta do redirecionamento do Google (só quando a janela não abriu): a sessão chega pelo onAuthStateChanged.
