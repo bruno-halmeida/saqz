@@ -272,7 +272,7 @@ class NextGameAlwaysVisibleIntegrationTest {
         val outcome = ExtendGameSeries(
             JdbcWeeklySeriesRepository(dataSource), JdbcGroupScheduleRepository(dataSource),
             MaterializeWeeklySeries(JdbcTransactionRunner(dataSource), JdbcOccurrenceMaterializationRepository(dataSource), UUID::randomUUID, clock, horizon = horizon),
-            boundary(), sync(), horizon, UUID::randomUUID, clock, release(),
+            sync(), horizon, clock, release(),
         ) { what, failure -> throw AssertionError("routine failed at $what", failure) }.run()
         assertEquals(0, outcome.failed)
     }

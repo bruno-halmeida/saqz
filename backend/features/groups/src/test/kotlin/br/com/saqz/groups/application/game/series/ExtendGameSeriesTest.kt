@@ -1,22 +1,21 @@
 package br.com.saqz.groups.application.game.series
 
+import br.com.saqz.groups.application.game.FrozenGroupGames
 import br.com.saqz.groups.application.game.recurrence.GameIdFactory
 import br.com.saqz.groups.application.game.recurrence.MaterializeWeeklySeries
 import br.com.saqz.groups.application.game.recurrence.MaterializedGameOccurrence
 import br.com.saqz.groups.application.game.recurrence.OccurrenceMaterializationRepository
 import br.com.saqz.sharedkernel.subscription.GameCreationHorizon
 import org.junit.jupiter.api.Test
-import java.time.LocalDate
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Rotina diária da série: jogos nascem mês a mês, trial vencido cancela o futuro, e uma falha não para as outras. */
+/** Rotina da série: jogos nascem mês a mês, grupo congelado guarda tudo e volta sozinho, e uma falha não para as outras. */
 class ExtendGameSeriesTest {
     private val group = UUID.randomUUID()
     private val series = MemorySeriesRepository()
     private val inserted = mutableListOf<List<MaterializedGameOccurrence>>()
-    private val boundaryRepository = RecordingBoundary()
     private val synced = mutableListOf<UUID>()
     private var released = 0
     private val failures = mutableListOf<Pair<String, Throwable>>()
@@ -24,7 +23,11 @@ class ExtendGameSeriesTest {
     private var horizon = GameCreationHorizon.Unlimited
     private var failSync: UUID? = null
     private var failRelease = false
-    private val nextId = UUID.randomUUID()
+    private var failFrozen = false
+    private var heldGames = 0
+    private var restoredGames = 0
+    /** Ordem dos passos que mexem em jogo publicado: guardar, publicar de volta e liberar. */
+    private val steps = mutableListOf<String>()
 
     private fun routine() = ExtendGameSeries(
         series,
@@ -39,14 +42,16 @@ class ExtendGameSeriesTest {
             SERIES_CLOCK,
             horizon = horizon,
         ),
-        ApplySeriesBoundary(boundaryRepository, { nextId }, SERIES_CLOCK),
         ScheduleSeriesSync { if (it == failSync) error("conflito") else synced += it },
         horizon,
-        { nextId },
         SERIES_CLOCK,
         object : SeriesOccurrenceRelease {
             override fun release(groupId: UUID) = Unit
-            override fun releaseAll() { if (failRelease) error("fora do ar"); released++ }
+            override fun releaseAll() { if (failRelease) error("fora do ar"); released++; steps += "release" }
+        },
+        object : FrozenGroupGames {
+            override fun hold(): Int { if (failFrozen) error("banco fora"); steps += "hold"; return heldGames }
+            override fun restore(): Int { steps += "restore"; return restoredGames }
         },
         { what, error -> failures += what to error },
     )
@@ -62,7 +67,6 @@ class ExtendGameSeriesTest {
         val outcome = routine().run()
         assertEquals(ExtendGameSeries.Outcome(series = 1, groups = 0, failed = 0), outcome)
         assertEquals(12, inserted.single().size)
-        assertTrue(boundaryRepository.future.isEmpty())
     }
 
     @Test fun `série que sumiu entre a lista e a leitura é pulada sem erro`() {
@@ -71,40 +75,33 @@ class ExtendGameSeriesTest {
         assertEquals(1, outcome.series)
         assertEquals(0, outcome.failed)
         assertTrue(inserted.isEmpty())
-        assertTrue(boundaryRepository.future.isEmpty())
     }
 
-    @Test fun `sem plano ativo a série é cancelada daqui para frente, na revisão seguinte`() {
+    @Test fun `sem plano ativo a série fica guardada como está, sem jogo novo`() {
         horizon = GameCreationHorizon { null }
         val rule = seriesRule(group)
         open(rule)
-        routine().run()
-        val cancel = boundaryRepository.future.single()
-        assertEquals(SeriesBoundaryAction.CANCEL, cancel.action)
-        assertEquals(rule.revisionId, cancel.currentRevisionId)
-        assertEquals(9L, cancel.expectedVersion)
-        assertEquals(5, cancel.revisionNumber)
-        assertEquals(SERIES_TODAY, cancel.boundary)
-        assertEquals(nextId, cancel.successorRule.revisionId)
-        assertEquals(SERIES_TODAY, cancel.successorRule.localStartDate)
+        val outcome = routine().run()
         assertTrue(inserted.isEmpty())
+        assertEquals(rule, series.stored.getValue(group to rule.seriesId).rule)
+        assertEquals(0, outcome.failed)
     }
 
-    @Test fun `série que só começa no futuro é cancelada a partir do início dela`() {
-        horizon = GameCreationHorizon { null }
-        val start = LocalDate.of(2026, 3, 4)
-        open(seriesRule(group, start = start))
-        routine().run()
-        assertEquals(start, boundaryRepository.future.single().boundary)
+    @Test fun `a rodada guarda os jogos de quem congelou e publica os de quem voltou, antes da liberação`() {
+        heldGames = 2
+        restoredGames = 3
+        val outcome = routine().run()
+        assertEquals(listOf("hold", "restore", "release"), steps)
+        assertEquals(2, outcome.held)
+        assertEquals(3, outcome.restored)
     }
 
-    @Test fun `a data de hoje vale no fuso da série, não no do servidor`() {
-        horizon = GameCreationHorizon { null }
-        // 01/01 12:00Z já é 02/01 em Auckland
-        val rule = seriesRule(group).copy(zoneId = "Pacific/Auckland")
-        open(rule)
-        routine().run()
-        assertEquals(LocalDate.of(2026, 1, 2), boundaryRepository.future.single().boundary)
+    @Test fun `falha ao guardar conta e não impede publicar de volta nem liberar`() {
+        failFrozen = true
+        val outcome = routine().run()
+        assertEquals(listOf("restore", "release"), steps)
+        assertEquals(1, outcome.failed)
+        assertEquals("hold", failures.single().first)
     }
 
     @Test fun `cada grupo com horário regular é sincronizado, e a liberação roda uma vez`() {
@@ -149,10 +146,8 @@ class ExtendGameSeriesTest {
             failing,
             object : ScheduleSeriesDefaultsRepository { override fun seriesDefaults(groupId: UUID) = null },
             MaterializeWeeklySeries(DirectTransaction, OccurrenceMaterializationRepository { inserted += it; it.size }, GameIdFactory { UUID.randomUUID() }, SERIES_CLOCK),
-            ApplySeriesBoundary(boundaryRepository, { nextId }, SERIES_CLOCK),
             ScheduleSeriesSync { },
             GameCreationHorizon.Unlimited,
-            { nextId },
             SERIES_CLOCK,
             onFailure = { what, error -> failures += what to error },
         )

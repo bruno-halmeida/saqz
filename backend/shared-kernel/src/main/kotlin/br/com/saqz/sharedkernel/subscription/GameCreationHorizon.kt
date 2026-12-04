@@ -4,8 +4,9 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * Até quando jogos do grupo podem ser criados. `null` = grupo em modo leitura (trial expirado sem
- * assinatura): não cria nada e os jogos futuros da recorrência são cancelados.
+ * Até quando jogos do grupo podem ser criados. `null` = grupo congelado, em modo leitura (dono sem plano
+ * ativo): não cria nem publica nada, e os jogos futuros ficam guardados em rascunho, com série e presenças,
+ * até o plano voltar, quando voltam publicados sozinhos.
  */
 fun interface GameCreationHorizon {
     /** Horizonte da série, mês a mês: nunca passa de [startsBefore]. */

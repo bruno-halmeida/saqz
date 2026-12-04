@@ -217,11 +217,14 @@ class SyncScheduleSeriesTest {
         assertTrue(cancel.adopted.isEmpty())
     }
 
-    @Test fun `trial vencido sem assinatura cancela o futuro da série existente`() {
+    @Test fun `grupo congelado deixa a série existente como está, sem cancelar nem editar`() {
         sync.sync(group)
         horizon = GameCreationHorizon { null }
         sync.sync(group)
-        assertEquals(SeriesBoundaryAction.CANCEL, boundaryRepository.future.single().action)
+        // Nem a mudança de horário (que o app não deixa fazer congelado) mexe na série guardada.
+        defaults = defaultsFor(slots = listOf(ScheduleSeriesSlot(DayOfWeek.THURSDAY, LocalTime.of(20, 0), 60)))
+        sync.sync(group)
+        assertTrue(boundaryRepository.future.isEmpty())
         assertEquals(1, series.created.size)
     }
 

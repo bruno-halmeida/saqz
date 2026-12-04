@@ -57,7 +57,7 @@ class ReleaseSeriesOccurrences(
     private fun releaseNext(groupId: UUID?) {
         repository.nextOccurrences(clock.instant(), groupId)
             .groupBy { it.groupId }
-            // Trial expirado sem assinatura: a rotina cancela o futuro da série; nada a liberar.
+            // Grupo congelado (dono sem plano ativo): os jogos ficam guardados em rascunho; nada a liberar até o plano voltar.
             // Jogo no limite do plano ou depois fica em rascunho e sai sozinho quando o plano renova (DEB-075).
             .mapNotNull { (group, occurrences) -> horizon.startsBefore(group)?.let { limit -> occurrences.filter { it.startsAt < limit } } }
             .flatten()

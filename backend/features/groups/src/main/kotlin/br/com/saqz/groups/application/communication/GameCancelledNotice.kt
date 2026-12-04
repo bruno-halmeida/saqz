@@ -7,7 +7,8 @@ import java.util.UUID
 
 /**
  * Cancelar um jogo publicado avisa quem ia: confirmados e lista de espera, na central e no push, e o grupo do
- * WhatsApp vinculado. O rascunho cancelado nunca dispara efeitos (ver ChangeGameLifecycle), então não avisa ninguém.
+ * WhatsApp vinculado. O rascunho que nunca foi publicado não dispara efeitos (ver ChangeGameLifecycle), então não avisa
+ * ninguém; o guardado pelo congelamento já foi publicado e avisa como publicado.
  */
 class GameCancelledNotice(private val communication: GroupCommunicationService) : GameSideEffectPort {
     override fun apply(game: Game, actorId: UUID, effects: Set<GameSideEffect>) {

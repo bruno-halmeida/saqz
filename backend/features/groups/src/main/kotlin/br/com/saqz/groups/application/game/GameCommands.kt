@@ -278,8 +278,10 @@ class ChangeGameLifecycle(
             val changed = context.game.copy(status = requireNotNull(GameLifecyclePolicy.target(mutation)))
             when (val write = repository.update(changed, expectedVersion)) {
                 is GameWriteResult.Saved -> {
-                    // Rascunho cancelado nunca foi visto por ninguém: não há o que avisar, congelar nem cobrar.
-                    val unpublishedDraftCancelled = mutation == GameMutation.CANCEL && context.game.status == GameStatus.DRAFT
+                    // Rascunho cancelado nunca foi visto por ninguém: não há o que avisar, congelar nem cobrar. O jogo guardado
+                    // pelo congelamento é rascunho que já foi publicado, com presenças e diárias: cancela como publicado.
+                    val unpublishedDraftCancelled = mutation == GameMutation.CANCEL && context.game.status == GameStatus.DRAFT &&
+                        !context.game.wasPublished
                     if (!unpublishedDraftCancelled) sideEffects.apply(write.game, actor, mutation.effects())
                     val responseGame = if (mutation == GameMutation.CANCEL && !unpublishedDraftCancelled) {
                         repository.find(actor, groupId, gameId)?.game ?: write.game

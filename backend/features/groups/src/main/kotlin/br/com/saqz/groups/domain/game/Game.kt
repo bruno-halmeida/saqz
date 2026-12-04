@@ -283,6 +283,12 @@ data class Game(
     val seriesId: UUID? = null,
     /** Opção do grupo na hora da leitura (DEB-150, PROM-010); não é gravada no jogo. */
     val advancePaymentRequired: Boolean = false,
+    /**
+     * Já saiu publicado alguma vez (`games.published_at`, que nunca volta a nulo). Rascunho assim é jogo guardado pelo
+     * congelamento do grupo ([br.com.saqz.groups.application.game.HoldGamesWhileFrozen]): só a rotina leva um jogo
+     * publicado de volta a rascunho. Só leitura: não é gravado pelo repositório.
+     */
+    val wasPublished: Boolean = false,
 )
 
 object GameLifecyclePolicy {
@@ -309,10 +315,12 @@ object GameLifecyclePolicy {
     /**
      * A série nasce mês a mês em rascunho e a rotina libera (publica) só o próximo jogo de cada
      * horário. Até lá a ocorrência não existe para o app, nem para o gestor: ele só cancela o que
-     * já foi liberado. O rascunho avulso continua sendo do gestor.
+     * já foi liberado. O rascunho avulso continua sendo do gestor, e o jogo da série guardado pelo
+     * congelamento também: ele já foi liberado e o gestor o vê como rascunho até voltar publicado.
      */
     fun visibleTo(game: Game, role: GroupRole?): Boolean =
         visibleTo(game.status, role) && !isUnreleasedOccurrence(game)
 
-    fun isUnreleasedOccurrence(game: Game): Boolean = game.status == GameStatus.DRAFT && game.seriesId != null
+    fun isUnreleasedOccurrence(game: Game): Boolean =
+        game.status == GameStatus.DRAFT && game.seriesId != null && !game.wasPublished
 }

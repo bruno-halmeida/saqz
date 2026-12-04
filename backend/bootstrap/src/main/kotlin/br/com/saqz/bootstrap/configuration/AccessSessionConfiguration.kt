@@ -970,17 +970,27 @@ class AccessSessionConfiguration {
         org.slf4j.LoggerFactory.getLogger(br.com.saqz.groups.application.game.series.ReleaseSeriesOccurrences::class.java)
             .warn("game series release failed for {}", what, failure)
     }
+    // Grupo congelado guarda os jogos em rascunho e o plano de volta os publica de novo (rotina da recorrência).
+    @Bean fun holdGamesWhileFrozen(
+        dataSource: DataSource,
+        lifecycle: ChangeGameLifecycle,
+        horizon: br.com.saqz.sharedkernel.subscription.GameCreationHorizon,
+    ) = br.com.saqz.groups.application.game.HoldGamesWhileFrozen(
+        br.com.saqz.groups.adapter.output.jdbc.game.JdbcFrozenGroupGamesRepository(dataSource), lifecycle, horizon, Clock.systemUTC(),
+    ) { what, failure ->
+        org.slf4j.LoggerFactory.getLogger(br.com.saqz.groups.application.game.HoldGamesWhileFrozen::class.java)
+            .warn("frozen group games step failed for {}", what, failure)
+    }
     @Bean fun extendGameSeries(
         series: JdbcWeeklySeriesRepository,
         schedules: br.com.saqz.groups.adapter.output.jdbc.group.settings.JdbcGroupScheduleRepository,
         materialize: MaterializeWeeklySeries,
-        boundary: ApplySeriesBoundary,
         scheduleSeries: br.com.saqz.groups.application.game.series.SyncScheduleSeries,
         horizon: br.com.saqz.sharedkernel.subscription.GameCreationHorizon,
-        ids: GameIdFactory,
         release: br.com.saqz.groups.application.game.series.ReleaseSeriesOccurrences,
+        frozen: br.com.saqz.groups.application.game.HoldGamesWhileFrozen,
     ) = br.com.saqz.groups.application.game.series.ExtendGameSeries(
-        series, schedules, materialize, boundary, scheduleSeries, horizon, ids::create, Clock.systemUTC(), release,
+        series, schedules, materialize, scheduleSeries, horizon, Clock.systemUTC(), release, frozen,
     ) { what, failure ->
         val log = org.slf4j.LoggerFactory.getLogger(br.com.saqz.groups.application.game.series.ExtendGameSeries::class.java)
         // Grupo antigo que já tem série do editor no mesmo horário: a série da agenda não nasce, e isso não é erro.

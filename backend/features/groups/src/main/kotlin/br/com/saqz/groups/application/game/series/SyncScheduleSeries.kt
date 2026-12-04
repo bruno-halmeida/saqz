@@ -63,6 +63,9 @@ class SyncScheduleSeries(
         if (group.paused) return false
         // A série exige local (venue_name/venue_address NOT NULL); sem quadra padrão não há o que gerar.
         val venue = group.venue ?: return false
+        // Sem horizonte = grupo congelado (dono sem plano ativo): a série fica guardada como está, sem criar nem cancelar
+        // nada; os jogos já publicados ficam em rascunho pela rotina e voltam quando o plano volta (HoldGamesWhileFrozen).
+        val until = horizon.until(groupId) ?: return false
         val now = clock.instant()
         val today = LocalDate.ofInstant(now, ZoneId.of(group.zoneId))
 
@@ -77,15 +80,13 @@ class SyncScheduleSeries(
             generation++
             current = series.find(groupId, lineageId(groupId, generation))
         }
-        // Sem horizonte = trial expirado sem assinatura: mesma saída de recorrência desligada, cancela o futuro.
-        val until = horizon.until(groupId)
         // Jogo avulso já marcado no horário de um slot (o "marcar jogo" com repetição faz isso de
         // propósito) não vira conflito: a série não cria essa ocorrência. Se o avulso está publicado,
         // ele é adotado como o primeiro jogo do horário; rascunho avulso segue do gestor, só pulado.
         val occupied = series.occupiedStartsAt(groupId, lineageId(groupId, generation), now)
         val ranges = series.occupiedRanges(groupId, lineageId(groupId, generation), now)
         val adoptable = series.adoptableStartsAt(groupId, lineageId(groupId, generation), now)
-        val slots = (if (until == null) emptyList() else group.slots).map { slot ->
+        val slots = group.slots.map { slot ->
             WeeklySlotRule(
                 // Chave por dia+hora: horário que não mudou mantém os mesmos jogos (e presenças) na edição.
                 slotKey = derivedId(groupId, "slot:${slot.weekday}:${slot.startTime}"),
@@ -103,7 +104,7 @@ class SyncScheduleSeries(
         }
         when {
             current == null && slots.isEmpty() -> return false
-            current == null -> create(groupId, generation, group.zoneId, start, slots, until ?: now, occupied, ranges, adoptable)
+            current == null -> create(groupId, generation, group.zoneId, start, slots, until, occupied, ranges, adoptable)
             current.rule.slots.toSet() == slots.toSet() -> return false
             // Vale a partir de agora: a fronteira é hoje e o repositório não toca em jogo que já começou.
             else -> boundary.thisAndFuture(

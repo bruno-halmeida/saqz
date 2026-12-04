@@ -290,6 +290,23 @@ class GameCommandsTest {
         assertTrue(fixture.effects.calls.isEmpty())
     }
 
+    @Test fun `a draft held by the frozen group was published, so cancelling it warns and settles like a published game`() {
+        val fixture = fixture(GroupRole.OWNER, wasPublished = true)
+        assertIs<GameCommandResult.Success>(fixture.lifecycle.execute(actor, groupId, gameId, 1, GameMutation.CANCEL))
+
+        assertEquals(GameStatus.CANCELLED, fixture.repository.updates.single().first.status)
+        assertEquals(
+            setOf(
+                GameSideEffect.SCHEDULE_CHANGED,
+                GameSideEffect.ATTENDANCE_FROZEN,
+                GameSideEffect.PENDING_CHARGES_CANCELLED,
+                GameSideEffect.FINANCE_REVIEW_MARKED,
+                GameSideEffect.PARTICIPANTS_NOTIFIED_OF_CANCELLATION,
+            ),
+            fixture.effects.calls.single().second,
+        )
+    }
+
     @Test fun `publish refuses an elapsed confirmation deadline but the series release does not`() {
         val late = java.time.Clock.fixed(START.minusSeconds(1800), java.time.ZoneOffset.UTC)
         val manual = fixture(GroupRole.OWNER, clock = late)
@@ -455,11 +472,12 @@ class GameCommandsTest {
         defaults: GroupGameDefaults = defaults(),
         clock: java.time.Clock = java.time.Clock.fixed(java.time.Instant.parse("2026-08-01T12:00:00Z"), java.time.ZoneOffset.UTC),
         horizon: GameCreationHorizon = GameCreationHorizon.Unlimited,
+        wasPublished: Boolean = false,
     ): Fixture {
         val transaction = ImmediateTransaction()
         val repository = FakeRepository(
             GameCreationContext(role, defaults),
-            GameCommandContext(role, Game(gameId, groupId, validSnapshot(), status, version)),
+            GameCommandContext(role, Game(gameId, groupId, validSnapshot(), status, version, wasPublished = wasPublished)),
         )
         val effects = FakeEffects()
         return Fixture(

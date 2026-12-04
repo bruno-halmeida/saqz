@@ -9,9 +9,9 @@ import java.util.UUID
 import javax.sql.DataSource
 
 /**
- * Uso do teste do Organizador nos grupos de que ele é dono: jogos publicados ou encerrados no período,
- * atletas distintos que confirmaram presença nesses jogos e entradas no caixa (cobranças pagas e lançamentos
- * de entrada), com o mesmo critério do caixa do app.
+ * Uso do teste do Organizador nos grupos de que ele é dono: jogos publicados (inclusive os guardados pelo
+ * congelamento) ou encerrados no período, atletas distintos que confirmaram presença nesses jogos e entradas no
+ * caixa (cobranças pagas e lançamentos de entrada), com o mesmo critério do caixa do app.
  */
 class JdbcTrialUsage(dataSource: DataSource) : TrialUsageLookup {
     private val jdbc = JdbcClient.create(dataSource)
@@ -21,7 +21,9 @@ class JdbcTrialUsage(dataSource: DataSource) : TrialUsageLookup {
         WITH owned AS (SELECT id FROM access_groups WHERE owner_user_id = :owner AND deleted_at IS NULL),
         trial_games AS (
             SELECT g.id FROM games g JOIN owned ON owned.id = g.group_id
-            WHERE g.status IN ('PUBLISHED', 'COMPLETED') AND g.published_at >= :since AND g.published_at <= :until
+            -- Rascunho com published_at é jogo guardado pelo congelamento: foi publicado no teste e continua contando.
+            WHERE (g.status IN ('PUBLISHED', 'COMPLETED') OR (g.status = 'DRAFT' AND g.published_at IS NOT NULL))
+              AND g.published_at >= :since AND g.published_at <= :until
         )
         SELECT
             (SELECT count(*) FROM trial_games) AS games,

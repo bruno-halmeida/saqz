@@ -82,13 +82,15 @@ class SyncScheduleSeriesIntegrationTest {
         assertEquals(2, int("SELECT count(DISTINCT lineage_id) FROM game_series WHERE group_id='$group'"))
         assertEquals(1 + 5, activeGames())
 
-        // Trial expirado sem assinatura: cancela o futuro; ao voltar o plano, a rotina recria.
+        // Grupo congelado (dono sem plano ativo): a série fica guardada, nada é cancelado nem criado; ao voltar o
+        // plano, segue a mesma série, sem geração nova (FrozenGroupGamesIntegrationTest cobre os jogos publicados).
         until = null
         sync(); sync()
-        assertEquals(1, activeGames())
+        assertEquals(1 + 5, activeGames())
         until = Instant.parse("2026-10-17T15:00:00Z")
         sync(); sync()
         assertEquals(1 + 5, activeGames())
+        assertEquals(2, int("SELECT count(DISTINCT lineage_id) FROM game_series WHERE group_id='$group'"))
     }
 
     @Test fun `routine extends open series month by month`() {
@@ -180,7 +182,7 @@ class SyncScheduleSeriesIntegrationTest {
     private fun extend(onFailure: (String, Throwable) -> Unit = { _, _ -> }) = ExtendGameSeries(
         JdbcWeeklySeriesRepository(dataSource), JdbcGroupScheduleRepository(dataSource),
         MaterializeWeeklySeries(JdbcTransactionRunner(dataSource), JdbcOccurrenceMaterializationRepository(dataSource), UUID::randomUUID, CLOCK, horizon = horizon),
-        boundary(), syncer(), horizon, UUID::randomUUID, CLOCK, onFailure = onFailure,
+        syncer(), horizon, CLOCK, onFailure = onFailure,
     ).run()
 
     /** Jogo avulso publicado, fora de qualquer série, como o editor de jogo cria. */

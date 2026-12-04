@@ -199,6 +199,7 @@ class JdbcGameOccurrenceRepository(dataSource: DataSource) : GameCommandReposito
         financeReviewRequired = rs.getBoolean("finance_review_required"),
         seriesId = rs.getObject("series_id", UUID::class.java),
         advancePaymentRequired = rs.getBoolean("advance_payment_required"),
+        wasPublished = rs.getBoolean("was_published"),
     )
 
     private companion object {
@@ -250,7 +251,7 @@ class JdbcGameOccurrenceRepository(dataSource: DataSource) : GameCommandReposito
             WHERE group_id = :groupId
               AND game_time_range(starts_at, duration_minutes) && game_time_range(:startsAt, :durationMinutes)
               AND status IN ('DRAFT', 'PUBLISHED')
-              AND NOT (status = 'DRAFT' AND series_id IS NOT NULL)
+              AND NOT (status = 'DRAFT' AND series_id IS NOT NULL AND published_at IS NULL)
             ORDER BY id
             LIMIT 1
         """
@@ -262,15 +263,17 @@ class JdbcGameOccurrenceRepository(dataSource: DataSource) : GameCommandReposito
               AND game_time_range(starts_at, duration_minutes) && game_time_range(:startsAt, :durationMinutes)
               AND id <> :excludingGameId
               AND status IN ('DRAFT', 'PUBLISHED')
-              AND NOT (status = 'DRAFT' AND series_id IS NOT NULL)
+              AND NOT (status = 'DRAFT' AND series_id IS NOT NULL AND published_at IS NULL)
             ORDER BY id
             LIMIT 1
         """
 
+        // Jogo guardado pelo congelamento (rascunho que já foi publicado) não é ocorrência escondida: tem presenças e
+        // volta publicado sozinho; ele conta como conflito e nunca é apagado aqui.
         const val YIELD_HIDDEN_OCCURRENCES = """
             DELETE FROM games
             WHERE group_id = :groupId
-              AND status = 'DRAFT' AND series_id IS NOT NULL
+              AND status = 'DRAFT' AND series_id IS NOT NULL AND published_at IS NULL
               AND game_time_range(starts_at, duration_minutes) && game_time_range(:startsAt, :durationMinutes)
               AND (CAST(:excludingGameId AS uuid) IS NULL OR id <> CAST(:excludingGameId AS uuid))
         """
@@ -298,7 +301,8 @@ class JdbcGameOccurrenceRepository(dataSource: DataSource) : GameCommandReposito
                    g.starts_at, g.duration_minutes, g.confirmation_deadline, g.venue_id,
                    g.venue_name, g.venue_address, g.venue_court, g.capacity,
                    g.game_fee_cents, g.notes, g.status, g.version, g.detached_from_series,
-                   g.finance_review_required, g.series_id, g.no_game_fee, groups.advance_payment_required
+                   g.finance_review_required, g.series_id, g.no_game_fee, groups.advance_payment_required,
+                   g.published_at IS NOT NULL AS was_published
             FROM games g
             JOIN access_groups groups ON groups.id = g.group_id AND groups.deleted_at IS NULL
         """

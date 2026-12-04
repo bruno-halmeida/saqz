@@ -118,6 +118,17 @@ class TrialEndingIntegrationTest {
         assertEquals(TrialUsage(0, 0, 0), usage.usageOf(user("Sem nada"), since, until))
     }
 
+    /** Grupo congelado guarda o jogo em rascunho: o paywall e os avisos de depois do teste seguem contando o que ele fez. */
+    @Test fun `jogo guardado pelo congelamento segue contando no uso do teste, e o rascunho nunca publicado nao`() {
+        val since = Instant.now().minusSeconds(14 * 86400)
+        val until = Instant.now().plusSeconds(60)
+        val held = game(group, "DRAFT", Instant.now().minusSeconds(3600))
+        game(group, "DRAFT", null)
+        attendance(held, athlete, "CONFIRMED")
+
+        assertEquals(TrialUsage(games = 1, confirmedAthletes = 1, cashCents = 0), usage.usageOf(owner, since, until))
+    }
+
     private fun pushEnabled(recipient: UUID) =
         jdbc.sql("SELECT push_enabled FROM notification_delivery_context WHERE recipient_id = :r AND channel = 'TRIAL_ENDING'")
             .param("r", recipient).query(Boolean::class.javaObjectType).single()
