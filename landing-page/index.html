@@ -226,6 +226,26 @@ nav.shell {
 .nav-cta:hover { background: var(--blue-deep); transform: translateY(-2px); }
 .nav-cta:active { transform: scale(0.97); }
 
+/* Lojas para quem já usa o app: só os ícones, colados no botão. */
+.nav-lojas {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: calc(10px - var(--space-lg));
+}
+.nav-loja {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  color: var(--ink);
+  transition: background-color 0.2s ease;
+}
+.nav-loja:hover { background: rgba(7, 16, 37, 0.06); }
+.nav-loja:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.nav-loja svg { display: block; width: 20px; height: 20px; }
+
 /* =========================================================================
    5. BUTTONS + CTAs
    ========================================================================= */
@@ -301,9 +321,6 @@ nav.shell {
   font-weight: 500;
 }
 
-/* Court-blue hero: keep the click-trigger lines crisp/translucent white */
-.hero--azul .click-trigger { color: rgba(255, 255, 255, 0.84); }
-
 /* =========================================================================
    6. HERO — Split Studio (brand blue gradient)
    ========================================================================= */
@@ -334,11 +351,16 @@ nav.shell {
   background-size: cover;
   opacity: 0.18;
 }
+/* O fade de entrada (sq-fade) termina com a foto inteira, não nos 18% acima. --lado-texto escurece só onde o
+   texto fica (em cima no celular, à esquerda no computador) para o texto passar no WCAG AA no ponto mais claro
+   da foto; o resto da foto e o celular à direita ficam como estavam. */
+.hero { --lado-texto: linear-gradient(180deg, rgba(4, 36, 148, 0.5) 0, rgba(4, 36, 148, 0.5) 460px, rgba(4, 36, 148, 0) 700px); }
 .photo::after {
   content: "";
   position: absolute;
   inset: 0;
   background:
+    var(--lado-texto),
     linear-gradient(180deg, rgba(6, 56, 223, 0.4) 0%, rgba(6, 56, 223, 0.62) 55%, rgba(4, 36, 148, 0.92) 100%),
     radial-gradient(120% 120% at 18% 0%, rgba(6, 56, 223, 0) 28%, rgba(4, 36, 148, 0.72) 100%);
 }
@@ -458,10 +480,8 @@ nav.shell {
 .video-pausa[aria-pressed="true"] .icone-tocar { display: block; }
 .video-pausa:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
-/* Topo: o botão vem logo depois do texto (antes do vídeo) e o vídeo fecha com o link das lojas para quem já usa. */
+/* Topo: o botão vem logo depois do texto (antes do vídeo); as lojas para quem já usa ficam no cabeçalho. */
 .hero .lead + .primary { margin-top: 20px; }
-.ja-usa { margin: 14px 0 0; font-size: 14px; line-height: 20px; color: rgba(255, 255, 255, 0.84); }
-.ja-usa a { color: #fff; font-weight: 600; }
 
 /* Top-of-page share */
 
@@ -1574,6 +1594,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
   }
   .copy > .hero-video + .primary { margin-top: 22px; }
 
+  .hero { --lado-texto: linear-gradient(90deg, rgba(4, 36, 148, 0.5) 0%, rgba(4, 36, 148, 0.5) 46%, rgba(4, 36, 148, 0) 66%); }
   .hero h1 { max-width: 14ch; font-size: clamp(38px, 3.4vw, 52px); line-height: 1; }
   .lead { max-width: 42ch; margin-top: 18px; font-size: 18px; line-height: 1.55; }
 
@@ -1641,6 +1662,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
    ========================================================================= */
 @media (max-width: 900px) {
   .nav-links { display: none; }
+  .nav-lojas { margin-left: auto; }
 
   .hero-grid { padding: 40px 0 48px; }
   .hero h1 { max-width: 100%; }
@@ -1666,8 +1688,6 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
     display: flex;
     margin: 16px auto 0;
   }
-  .hero--azul .click-trigger,
-  .hero--azul .ja-usa,
   .hero--azul .share-link {
     display: block;
     width: min(356px, 100%);
@@ -1736,9 +1756,11 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
 @media (max-width: 520px) {
   .shell { width: min(1240px, calc(100% - 28px)); }
 
-  nav.shell { min-height: 68px; }
+  nav.shell { min-height: 68px; gap: 8px; }
   .logo { width: 116px; }
   .nav-cta { padding: 10px 14px; font-size: 13px; }
+  .nav-lojas { margin-right: 0; }
+  .nav-loja { width: 36px; height: 36px; }
 
   .hero-grid { padding: 28px 0 36px; }
   .kicker { margin-bottom: 10px; font-size: 11px; }
@@ -1758,8 +1780,6 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
     display: flex;
     margin: 16px auto 0;
   }
-  .hero--azul .click-trigger,
-  .hero--azul .ja-usa,
   .hero--azul .share-link {
     display: block;
     width: min(356px, 100%);
@@ -1798,6 +1818,18 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
   .final h2 { font-size: clamp(28px, 8vw, 38px); }
 
   .hero-relatos { padding: 14px 0 26px; }
+}
+
+/* Celulares estreitos: o logo encolhe antes que os ícones das lojas empurrem o botão do cabeçalho. */
+@media (max-width: 370px) {
+  .logo { width: 104px; }
+}
+@media (max-width: 350px) {
+  nav.shell { gap: 6px; }
+  .logo { width: 80px; }
+  .nav-loja { width: 32px; height: 32px; }
+  .nav-loja svg { width: 18px; height: 18px; }
+  .nav-cta { padding: 10px 12px; }
 }
 
 /* =========================================================================
@@ -1844,7 +1876,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
   <link rel="stylesheet" href="assets/app-preview.css">
 </head>
 <body>
-  <header><nav class="shell"><img class="logo" src="assets/saqz-logo.svg" alt="Saqz"><div class="nav-links"><a href="#painel">Como funciona</a><a href="#precos">Planos</a><a href="#faq">Perguntas</a></div><a class="nav-cta" href="/criar/">Criar meu grupo</a></nav></header>
+  <header><nav class="shell"><img class="logo" src="assets/saqz-logo.svg" alt="Saqz"><div class="nav-links"><a href="#painel">Como funciona</a><a href="#precos">Planos</a><a href="#faq">Perguntas</a></div><div class="nav-lojas"><a class="nav-loja" href="https://apps.apple.com/br/app/id6812743525" aria-label="Baixar o Saqz na App Store" title="App Store"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg></a><a class="nav-loja" href="https://play.google.com/store/apps/details?id=app.saqz" aria-label="Baixar o Saqz no Google Play" title="Google Play"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="#4285f4" d="M1.337.924a1.486 1.486 0 0 0-.112.568v21.017c0 .217.045.419.124.6l11.155-11.087z"/><path fill="#34a853" d="M13.544 10.989l3.258-3.238L3.45.195a1.466 1.466 0 0 0-.946-.179z"/><path fill="#fbbc04" d="M22.018 13.298l-3.919 2.218-3.515-3.493 3.543-3.521 3.891 2.202a1.49 1.49 0 0 1 0 2.594z"/><path fill="#ea4335" d="M13.544 13.056l-11 10.933c.298.036.612-.016.906-.183l13.324-7.54z"/></svg></a></div><a class="nav-cta" href="/criar/">Criar meu grupo</a></nav></header>
   <div class="barra-cta"><a href="/criar/">Criar meu grupo grátis <span aria-hidden="true">→</span></a></div>
   <main>
     <section class="hero hero--azul">
@@ -1855,7 +1887,6 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
           <h1>A lista do vôlei fecha sozinha no WhatsApp. E o caixa também.</h1>
           <p class="lead">A galera toca em Vou ou Não vou direto no grupo. Você vê na hora quem está confirmado, quem entrou na fila de espera e quem já pagou.</p>
           <a class="primary" href="/criar/">Criar meu grupo grátis <span class="arrow" aria-hidden="true">→</span></a>
-          <span class="click-trigger">14 dias grátis · sem cartão · sem baixar nada</span>
           <figure class="hero-video">
             <video muted autoplay loop playsinline preload="auto" width="600" height="750" poster="assets/video/lista-whatsapp-capa.jpg" aria-describedby="video-topo-descricao">
               <source src="assets/video/lista-whatsapp.webm" type="video/webm">
@@ -1864,7 +1895,6 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
             <button type="button" class="video-pausa" data-video-pausa aria-pressed="true" aria-label="Pausar o vídeo"><svg class="icone-pausar" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h3v12H4zM9 2h3v12H9z"/></svg><svg class="icone-tocar" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z"/></svg></button>
             <figcaption id="video-topo-descricao" class="sr-only">Vídeo sem som: no grupo do WhatsApp a lista vira bagunça, com listas copiadas, mensalista e avulso misturados e ninguém sabendo quem pagou. Com o Saqz, a lista chega pronta no grupo, cada um confirma com um toque em Vou, a lista volta atualizada, quem organiza vê mensalista e avulso cada um no seu lugar e quem já pagou.</figcaption>
           </figure>
-          <p class="ja-usa">Já usa o Saqz? <a href="https://apps.apple.com/br/app/id6812743525">App Store</a> · <a href="https://play.google.com/store/apps/details?id=app.saqz">Google Play</a></p>
           <a class="share-link" href="/indicar">Não organiza o grupo? Mande para quem organiza</a>
           <template id="prova-isa">
             <figure class="depoimento">
@@ -2023,7 +2053,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
         <article class="pain-card" data-reveal data-reveal-delay="180"><span class="pain-tag">Antes · quinta, 23h15</span><h3>O Pix da quadra entrou, mas ninguém sabe quem já pagou.</h3><p>Depois: o caixa marca quem está em dia e quem ainda deve, sem planilha e sem cobrar um por um.</p></article>
       </div>
       <p class="pain-bridge" data-reveal>O Saqz tira essas três perguntas da sua mão. Sobra o que você queria desde o início: jogar.</p>
-      <div class="pain-cta" data-reveal><a class="primary" href="/criar/">Testar com meu grupo <span class="arrow" aria-hidden="true">→</span></a><span class="click-trigger">14 dias grátis · sem cartão</span></div>
+      <div class="pain-cta" data-reveal><a class="primary" href="/criar/">Testar com meu grupo <span class="arrow" aria-hidden="true">→</span></a></div>
     </section>
     <section class="below shell" id="painel">
       <div class="below-head" data-reveal><div><h2>Confirmações, fila de espera e caixa em uma tela só.</h2></div><p class="section-lead">Enquanto a lista roda sozinha no WhatsApp às 9h, 12h30 e 18h, o seu painel separa mensalistas, avulsos e pagamentos em tempo real.</p></div>

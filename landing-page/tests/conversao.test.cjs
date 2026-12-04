@@ -47,10 +47,17 @@ test("every ad keeps its own top and the top plays the silent video with a pause
   assert.match(counter, /prefers-reduced-motion: reduce/);
 });
 
-test("the top promises nothing to install, keeps the store links for current users and names real groups", () => {
-  assert.ok(home.includes("14 dias grátis · sem cartão · sem baixar nada"));
+test("the buttons carry no trial line, the store links live as icons in the header and real groups are named", () => {
+  assert.ok(!home.includes("14 dias grátis · sem cartão"));
   assert.ok(!home.includes("Cada um instala uma vez."));
-  assert.match(home, /<p class="ja-usa">Já usa o Saqz\? <a href="https:\/\/apps\.apple\.com\/br\/app\/id6812743525">App Store<\/a> · <a href="https:\/\/play\.google\.com\/store\/apps\/details\?id=app\.saqz">Google Play<\/a><\/p>/);
+  assert.ok(!home.includes("Já usa o Saqz?"));
+  assert.ok(!home.includes('class="ja-usa"'));
+  const header = home.slice(home.indexOf("<header>"), home.indexOf("</header>"));
+  const lojas = header.slice(header.indexOf('<div class="nav-lojas">'), header.indexOf('<a class="nav-cta"'));
+  assert.match(lojas, /<a class="nav-loja" href="https:\/\/apps\.apple\.com\/br\/app\/id6812743525" aria-label="Baixar o Saqz na App Store" title="App Store"><svg /);
+  assert.match(lojas, /<a class="nav-loja" href="https:\/\/play\.google\.com\/store\/apps\/details\?id=app\.saqz" aria-label="Baixar o Saqz no Google Play" title="Google Play"><svg /);
+  assert.ok(header.includes('<a class="nav-cta" href="/criar/">Criar meu grupo</a>'));
+  assert.ok(home.includes('<a class="share-link" href="/indicar">Não organiza o grupo? Mande para quem organiza</a>'));
   assert.ok(home.includes("Isabelle, organiza o Vôlei de quinta"));
   assert.ok(home.includes("Alexandre, organiza o MBJR"));
 });
