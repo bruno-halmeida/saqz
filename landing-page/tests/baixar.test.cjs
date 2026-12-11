@@ -16,7 +16,7 @@ test("criar o grupo leva ao onboarding na web (/criar/); baixar continua indo à
   assert.ok(home.includes('<a class="nav-cta" href="/criar/">Criar meu grupo</a>'));
   assert.ok(home.includes('<div class="barra-cta"><a href="/criar/">Criar meu grupo grátis'));
   assert.ok(home.includes('<a class="primary" href="/criar/">Testar com meu grupo</a>'));
-  assert.ok(home.includes('<a class="primary" href="/baixar">Baixar grátis'), "o restante da página ainda oferece o app");
+  assert.ok(home.includes('<a class="hero-how" href="/baixar">Baixar o app</a>'), "a página ainda oferece o app como alternativa");
   assert.ok(home.includes('href="/assinar/"'), "assinar pela web continua na tabela de planos");
 });
 

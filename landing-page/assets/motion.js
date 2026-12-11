@@ -7,6 +7,52 @@
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   var finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
 
+  // Destino acumulado: giros seguidos continuam a mesma animação.
+  var wheelTarget = 0;
+  var wheelFrame = 0;
+  var wheelTime = 0;
+  function stopWheel() {
+    cancelAnimationFrame(wheelFrame);
+    wheelFrame = 0;
+  }
+  function finishWheel(now) {
+    var elapsed = Math.max(1, now - wheelTime);
+    wheelTime = now;
+    var distance = wheelTarget - window.scrollY;
+    var fraction = 1 - Math.exp(-elapsed / 95);
+    var step = Math.sign(distance) * Math.max(1, Math.abs(distance) * fraction);
+    if (Math.abs(distance) <= Math.abs(step)) {
+      window.scrollTo({ top: wheelTarget, behavior: 'instant' });
+      wheelFrame = 0;
+      return;
+    }
+    window.scrollBy({ top: step, behavior: 'instant' });
+    wheelFrame = requestAnimationFrame(finishWheel);
+  }
+  window.addEventListener('wheel', function (event) {
+    if (!finePointer.matches || reduceMotion.matches || !event.cancelable || event.defaultPrevented ||
+        event.ctrlKey || event.shiftKey || event.altKey || event.metaKey || event.deltaX || !event.deltaY) return;
+    for (var el = event.target; el instanceof Element && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+      if (el.matches('input, select, textarea, [contenteditable="true"]') ||
+          (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) return;
+    }
+    var unit = event.deltaMode === 1 ? parseFloat(getComputedStyle(document.body).lineHeight) || 16 :
+      event.deltaMode === 2 ? window.innerHeight : 1;
+    var delta = event.deltaY * unit;
+    var current = window.scrollY;
+    var maximum = Math.max(0, document.scrollingElement.scrollHeight - window.innerHeight);
+    if (!wheelFrame || Math.sign(delta) !== Math.sign(wheelTarget - current)) wheelTarget = current;
+    wheelTarget = Math.min(maximum, Math.max(0, wheelTarget + delta));
+    if (current === wheelTarget) { stopWheel(); return; }
+    event.preventDefault();
+    if (!wheelFrame) {
+      wheelTime = performance.now();
+      wheelFrame = requestAnimationFrame(finishWheel);
+    }
+  }, { passive: false });
+  window.addEventListener('pointerdown', stopWheel, { passive: true });
+  window.addEventListener('keydown', stopWheel);
+
   // Header ganha sombra ao rolar.
   var header = document.querySelector('header');
   function elevateHeader() { header.classList.toggle('is-scrolled', window.scrollY > 12); }

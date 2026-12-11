@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ler = (arquivo) => fs.readFileSync(path.join(__dirname, '..', arquivo), 'utf8');
-const html = ler('criar/index.html');
+const html = ler('criar/index.html').replace(/\r\n/g, '\n');
 const css = ler('criar/criar.css');
 const js = ler('criar/criar.js');
 const lista = ler('criar/lista/index.html');

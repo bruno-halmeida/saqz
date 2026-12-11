@@ -24,7 +24,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@110,800&family=Inter:wght@400;500;600;700;800&display=swap">
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@110,800&family=Inter:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@110,800&family=Inter:wght@400;500;600;700;800&display=swap"></noscript>
   <style>
 /* Hallmark · macrostructure: Split Studio + Workbench · genre: editorial-sport · theme: custom (court-blue + ball-lime) · pre-emit critique: P5 H5 E5 S5 R5 V5 */
 
@@ -81,7 +81,7 @@ body {
 }
 
 html { scroll-padding-top: 96px; }
-@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+html { scroll-behavior: smooth; }
 
 img,
 video,
@@ -346,12 +346,13 @@ nav.shell {
 .photo-img {
   position: absolute;
   inset: 0;
-  background-image: url('assets/img/hero-2000.jpg');
-  background-position: center 44%;
-  background-size: cover;
+  width: 100%;
+  height: 100%;
+  object-position: center 44%;
+  object-fit: cover;
   opacity: 0.18;
 }
-/* O fade de entrada (sq-fade) termina com a foto inteira, não nos 18% acima. --lado-texto escurece só onde o
+/* A foto aparece sem fade para não atrasar a LCP. --lado-texto escurece só onde o
    texto fica (em cima no celular, à esquerda no computador) para o texto passar no WCAG AA no ponto mais claro
    da foto; o resto da foto e o celular à direita ficam como estavam. */
 .hero { --lado-texto: linear-gradient(180deg, rgba(4, 36, 148, 0.5) 0, rgba(4, 36, 148, 0.5) 460px, rgba(4, 36, 148, 0) 700px); }
@@ -458,30 +459,15 @@ nav.shell {
 }
 .hero-video + .primary { margin-top: 18px; }
 
-.video-pausa {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: rgba(7, 16, 37, 0.55);
-  color: #fff;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.video-pausa svg { width: 16px; height: 16px; fill: currentColor; }
-.video-pausa .icone-tocar,
-.video-pausa[aria-pressed="true"] .icone-pausar { display: none; }
-.video-pausa[aria-pressed="true"] .icone-tocar { display: block; }
-.video-pausa:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 /* Topo: o botão vem logo depois do texto (antes do vídeo); as lojas para quem já usa ficam no cabeçalho. */
 .hero .lead + .primary { margin-top: 20px; }
+
+.hero-how { display: inline-block; margin: 12px 0 0 16px; padding: 10px 4px; color: #fff; font-weight: 600; text-underline-offset: 4px; }
+.truth-copy .hero-how { margin: 0; padding: 4px; }
+.hero-how:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.hero-trial { color: #fff; font-size: 13px; margin-top: 8px; line-height: 1.5; }
+@media (max-width: 900px) { .hero .copy { text-align: center; } .hero .lead { margin-inline: auto; } .hero-how { margin-left: 0; } }
 
 /* Top-of-page share */
 
@@ -914,8 +900,8 @@ nav.shell {
 }
 .payment-total { padding-top: 15px; }
 .payment-total + .payment-total { padding-left: 18px; border-left: 1px solid var(--border); }
-.payment-total span { display: block; color: var(--muted); font-size: 12px; }
-.payment-total strong { display: block; margin-top: 5px; color: var(--ink); font-size: 20px; font-weight: 700; letter-spacing: -0.03em; }
+.payment-total > span { display: block; color: var(--muted); font-size: 12px; }
+.payment-total strong { display: block; white-space: nowrap; margin-top: 5px; color: var(--ink); font-size: 20px; font-weight: 700; letter-spacing: -0.03em; }
 .payment-total:last-child strong { color: var(--muted); }
 
 /* Legacy money sub-elements kept functional for reuse */
@@ -1005,56 +991,28 @@ nav.shell {
 .depoimento i { background: var(--blue); color: #fff; }
 
 /* =========================================================================
-   9b. RELATOS MARQUEE — right-to-left testimonial cards
-   (shared by .hero-relatos in the hero bottom strip and #depoimentos)
+   9b. RELATOS — testimonial carousel
+   (three unique cards in #depoimentos, repeated visually for the loop)
    ========================================================================= */
-@keyframes relatos-rtl {
-  0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(-50%, 0, 0); }
-}
-
-/* Bottom strip of the hero — full-bleed under .hero-grid */
+/* Testimonial carousel: continuous horizontal loop. */
 .hero-relatos {
-  position: relative;
-  z-index: 3;
-  padding: 18px 0 34px;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(4, 24, 98, 0.28);
-  backdrop-filter: blur(8px);
+  padding: 72px 0;
+  background: var(--blue-deep);
+  color: #fff;
 }
-.hero-relatos-label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.75);
-  margin-bottom: 12px;
-}
-
-.relatos-marquee {
-  position: relative;
-  width: 100%;
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 5%, #000 95%, transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 5%, #000 95%, transparent 100%);
-}
-.relatos-track {
-  display: flex;
-  align-items: stretch;
-  gap: 18px;
-  width: max-content;
-  padding: 4px 9px;
-  animation: relatos-rtl 52s linear infinite;
-  will-change: transform;
-}
-.relatos-marquee:hover .relatos-track,
-.relatos-marquee:focus-within .relatos-track { animation-play-state: paused; }
-
-/* Shared card geometry inside the marquee track */
-.relatos-track .depoimento,
-.relatos-track .relato-card {
-  width: clamp(310px, 34vw, 410px);
-  flex: 0 0 auto;
+.relatos-head { max-width: 680px; margin: 0 0 28px; }
+.relatos-head .eyebrow { color: var(--lime); }
+.relatos-head h2 { color: #fff; font-size: clamp(28px, 4vw, 44px); line-height: 1.1; margin: 12px 0; }
+.relatos-head p { color: rgba(255,255,255,.84); }
+.relatos-grid { overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; }
+.relatos-grid::-webkit-scrollbar { display: none; }
+.relatos-track { display: flex; width: max-content; }
+.relatos-group { display: flex; gap: 18px; padding-right: 18px; }
+.relatos-group .depoimento { flex: 0 0 auto; width: clamp(280px, 34vw, 410px); }
+.relatos-track { animation: relatos-loop 42s linear infinite; }
+@keyframes relatos-loop { to { transform: translateX(-50%); } }
+.relatos-grid .depoimento {
+  min-width: 0;
   margin: 0;
   padding: 22px 24px;
   border-radius: 18px;
@@ -1063,15 +1021,17 @@ nav.shell {
   justify-content: space-between;
   gap: 16px;
 }
-
-/* Cards on the brand-blue hero strip */
+@media (max-width: 900px) {
+  .relatos-group { gap: 12px; padding-right: 12px; }
+  .relatos-grid .depoimento { padding: 20px; }
+}
+/* Cards on the brand-blue testimonial section */
 .hero-relatos .depoimento,
 .hero-relatos .relato-card {
   background: rgba(255, 255, 255, 0.12);
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: #fff;
   box-shadow: 0 14px 32px rgba(4, 20, 82, 0.2);
-  backdrop-filter: blur(12px);
 }
 .hero-relatos .depoimento blockquote {
   font-size: 15px;
@@ -1261,9 +1221,7 @@ nav.shell {
 
 /* Value anchor sits on the light pricing surface → soft blue, not navy */
 .pricing-anchor-banner {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
+  display: block;
   width: fit-content;
   max-width: 100%;
   margin-top: var(--space-lg);
@@ -1533,10 +1491,9 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
   .js [data-glow]:hover::after { opacity: 1; }
 }
 
-@keyframes sq-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sq-rise { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: translateY(0); } }
 
-.js .photo-img { animation: sq-fade 1.1s ease both; }
+@media (prefers-reduced-motion: no-preference) { .photo-img { opacity: 1; } }
 .js .device { animation: sq-rise 0.9s var(--ease) 0.2s both; }
 
 .js .attendance-demo .progress i { width: 0; transition: width 1.1s var(--ease) 0.3s; }
@@ -1694,7 +1651,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
     margin-inline: auto;
     text-align: center;
   }
-  .hero-relatos { padding: 16px 0 30px; }
+  .hero-relatos { padding: 48px 0; }
 
   .visual { min-height: auto; }
 
@@ -1817,7 +1774,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
   .final-logo { width: 112px; margin-bottom: 20px; }
   .final h2 { font-size: clamp(28px, 8vw, 38px); }
 
-  .hero-relatos { padding: 14px 0 26px; }
+  .hero-relatos { padding: 36px 0; }
 }
 
 /* Celulares estreitos: o logo encolhe antes que os ícones das lojas empurrem o botão do cabeçalho. */
@@ -1861,51 +1818,124 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
   .question-toggle::after { transition: none; }
   [data-glow]::after { transition: none; }
 
-  /* Relatos marquee → accessible manual horizontal scroll */
-  .relatos-track { animation: none; }
-  .relatos-marquee {
-    overflow-x: auto;
-    -webkit-mask-image: none;
-    mask-image: none;
-    padding-inline: 20px;
-  }
+}
+/* Landing refinement: feature navigation and compact mobile-first composition. */
+.hero-message { min-width: 0; }
+.hero-message .primary { margin-top: 24px; }
+.hero-message .hero-how { margin-left: 12px; }
+.hero-message .share-link { display: block; margin-top: 14px; }
+.hero-message .hero-trial { margin-top: 14px; }
+.feature-icon { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 18px; border-radius: 14px; background: var(--blue); color: #fff; }
+.feature-icon svg { width: 26px; height: 26px; }
+.pain-card { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.pain-card p { flex: 1; }
+.feature-link { display: inline-flex; align-items: center; gap: 8px; margin-top: 20px; color: var(--blue); font-weight: 700; font-size: 14px; text-underline-offset: 3px; padding: 8px 0; }
+.below-head .eyebrow, .pain-head .eyebrow { color: var(--blue); }
+.board-panel { scroll-margin-top: 100px; }
+.board-panel:target { outline: 4px solid var(--blue); outline-offset: 4px; }
+@media (min-width: 901px) {
+  .copy { grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); column-gap: clamp(24px, 5vw, 72px); }
+  .copy > .hero-video { grid-row: 1; grid-column: 2; }
+  .hero h1 { font-size: clamp(42px, 4.4vw, 66px); max-width: 13ch; line-height: 1.03; }
+  .hero-grid { padding: 60px 0; }
+  .pain-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pain { padding-bottom: 32px; }
+  .below { padding-top: 56px; }
+  .nav-links { gap: clamp(12px, 2vw, 24px); }
+}
+@media (max-width: 900px) {
+  .hero-message .primary { margin: 18px auto 0; }
+  .hero-message .hero-how { margin: 8px 0 0; }
+  .hero-message .hero-trial { margin-top: 6px; }
+  .hero-message .share-link { margin-top: 10px; font-size: 13px; }
+  .hero-video { width: min(100%, 320px); margin-top: 24px; }
+  .pain, .below, .pricing, .faq, .truth-row { padding-top: 44px; padding-bottom: 48px; }
+  .pain-grid { margin-top: 24px; gap: 12px; }
+  .pain-card { padding: 20px; }
+  .pain-card h3 { margin-top: 12px; }
+  .pain-bridge { margin-top: 24px; font-size: 17px; }
+  .feature-icon { width: 40px; height: 40px; margin-bottom: 12px; }
+  .feature-icon svg { width: 22px; height: 22px; }
+  .feature-link { margin-top: 12px; }
+  .attendance-panel, .money-panel { min-height: 0; padding: 22px; }
+  .attendance-demo { position: relative; inset: auto; padding: 16px; margin-top: 20px; backdrop-filter: none; }
+  .game-panel { min-height: 220px; }
+  .game-ticket { backdrop-filter: none; }
+  .workbench-grid { gap: 24px; }
+  .organizer-board { margin-top: 24px; }
+  .plan-card { padding: 22px; }
+  .plan-card > p { min-height: 0; }
+  .plan-badge { white-space: normal; text-align: center; width: max-content; max-width: calc(100% - 24px); }
+  .pricing-grid { gap: 24px; margin-top: 28px; }
+  .barra-cta { backdrop-filter: none; }
+}
+@media (max-width: 360px) {
+  .hero h1 { font-size: 32px; }
+  .hero-message .primary { padding-inline: 12px; }
+  .attendance-panel, .money-panel { padding: 16px; }
+  .attendance-demo { padding: 12px; }
+  .demo-row { gap: 8px; }
+  .player-stack i { width: 32px; height: 32px; }
+  .game-ticket { grid-template-columns: 58px minmax(0, 1fr); gap: 10px; left: 14px; right: 14px; }
+}
+.step-preview { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.step-preview span { padding: 5px 9px; border: 1px solid var(--border-dark); border-radius: 8px; font-size: 12px; color: #fff; background: rgba(255,255,255,.08); }
+.early-proof { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px 20px; padding-block: 24px; }
+.early-proof-people { display: flex; padding-left: 8px; }
+.early-proof-people img { border-radius: 50%; object-fit: cover; border: 2px solid #fff; margin-left: -8px; }
+.early-proof p { margin: 0; color: var(--ink); font-size: 14px; }
+.early-proof a { color: var(--blue); font-weight: 700; font-size: 14px; text-underline-offset: 3px; }
+#teste, #depoimentos { scroll-margin-top: 90px; }
+@media (max-width: 600px) {
+  .early-proof { flex-direction: column; text-align: center; gap: 8px; padding-block: 20px; }
+}
+footer.shell .nav-lojas { justify-content: center; margin: 0 0 12px; }
+@media (max-width: 900px) { header .nav-cta { margin-left: auto; } }
+.demo-explorer { min-width: 0; }
+.demo-options { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.demo-options a, .demo-response button { padding: 10px 16px; border-radius: 20px; border: 1px solid currentColor; color: var(--blue); background: white; font: inherit; font-weight: 700; cursor: pointer; }
+.demo-explorer .organizer-board { grid-template-columns: 1fr; grid-template-rows: auto; margin: 0; }
+.demo-create { margin-top: 18px; }
+.demo-response:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.demo-response button[aria-pressed="true"] { background: var(--lime); color: var(--ink); }
+.demo-explorer .attendance-demo { position: relative; inset: auto; }
+.demo-explorer .attendance-panel.confirmed .progress i { width: 91.67%; }
+@supports selector(:has(:target)) {
+  .demo-explorer .board-panel:not(#recurso-presenca):not(:target),
+  .demo-explorer:has(.board-panel:target) #recurso-presenca:not(:target) { display: none; }
+  .demo-explorer:not(:has(#recurso-jogos:target, #recurso-financeiro:target)) .demo-options a[href="#recurso-presenca"],
+  .demo-explorer:has(#recurso-jogos:target) .demo-options a[href="#recurso-jogos"],
+  .demo-explorer:has(#recurso-financeiro:target) .demo-options a[href="#recurso-financeiro"] { background: var(--blue); color: white; }
 }
 </style>
-  <link rel="preload" as="image" href="assets/img/hero-2000.jpg" media="(min-width:901px)">
-  <link rel="preload" as="image" href="assets/img/hero-1200.jpg" media="(max-width:900px)">
-  <link rel="stylesheet" href="assets/app-preview.css">
+  <link rel="preload" as="image" href="assets/img/hero-2000.jpg" media="(width > 900px)" fetchpriority="high">
+  <link rel="preload" as="image" href="assets/img/hero-800.jpg" media="(max-width:600px)" fetchpriority="high">
+  <link rel="preload" as="image" href="assets/img/hero-1200.jpg" media="(600px < width <= 900px)" fetchpriority="high">
+  <link rel="preload" as="style" href="assets/app-preview.css?v=performance-2" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="assets/app-preview.css?v=performance-2"></noscript>
 </head>
 <body>
-  <header><nav class="shell"><img class="logo" src="assets/saqz-logo.svg" alt="Saqz"><div class="nav-links"><a href="#painel">Como funciona</a><a href="#precos">Planos</a><a href="#faq">Perguntas</a></div><div class="nav-lojas"><a class="nav-loja" href="https://apps.apple.com/br/app/id6812743525" aria-label="Baixar o Saqz na App Store" title="App Store"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg></a><a class="nav-loja" href="https://play.google.com/store/apps/details?id=app.saqz" aria-label="Baixar o Saqz no Google Play" title="Google Play"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="#4285f4" d="M1.337.924a1.486 1.486 0 0 0-.112.568v21.017c0 .217.045.419.124.6l11.155-11.087z"/><path fill="#34a853" d="M13.544 10.989l3.258-3.238L3.45.195a1.466 1.466 0 0 0-.946-.179z"/><path fill="#fbbc04" d="M22.018 13.298l-3.919 2.218-3.515-3.493 3.543-3.521 3.891 2.202a1.49 1.49 0 0 1 0 2.594z"/><path fill="#ea4335" d="M13.544 13.056l-11 10.933c.298.036.612-.016.906-.183l13.324-7.54z"/></svg></a></div><a class="nav-cta" href="/criar/">Criar meu grupo</a></nav></header>
+  <header><nav class="shell"><img class="logo" src="assets/saqz-logo.svg" alt="Saqz"><div class="nav-links"><a href="#teste">Como funciona</a><a href="#precos">Planos</a></div><a class="nav-cta" href="/criar/">Criar meu grupo</a></nav></header>
   <div class="barra-cta"><a href="/criar/">Criar meu grupo grátis <span aria-hidden="true">→</span></a></div>
   <main>
     <section class="hero hero--azul">
-      <div class="photo"><div class="photo-img"></div></div>
+      <div class="photo" aria-hidden="true"><picture><source media="(max-width:600px)" srcset="assets/img/hero-800.jpg"><source media="(max-width:900px)" srcset="assets/img/hero-1200.jpg"><img class="photo-img" src="assets/img/hero-2000.jpg" alt="" fetchpriority="high" loading="eager"></picture></div>
       <div class="hero-grid shell">
-        <div class="copy">
-          <div class="kicker">Para quem organiza vôlei de quadra</div>
-          <h1>A lista do vôlei fecha sozinha no WhatsApp. E o caixa também.</h1>
-          <p class="lead">A galera toca em Vou ou Não vou direto no grupo. Você vê na hora quem está confirmado, quem entrou na fila de espera e quem já pagou.</p>
+        <div class="copy"><div class="hero-message">
+          <div class="kicker">Feito para quem organiza vôlei.</div>
+          <h1>A lista do seu vôlei fecha sozinha no WhatsApp.</h1>
+          <p class="lead">Veja quem vai jogar, quem está na fila de espera e quem já pagou, sem precisar conferir mensagem por mensagem.</p>
           <a class="primary" href="/criar/">Criar meu grupo grátis <span class="arrow" aria-hidden="true">→</span></a>
+          <a class="hero-how" href="#teste">Como funciona</a>
+          <p class="hero-trial">14 dias de teste grátis · Sem cartão · Comece pelo navegador</p>
+          <a class="share-link" href="/indicar">Não organiza o grupo? Mande para quem organiza</a>
+          </div>
           <figure class="hero-video">
-            <video muted autoplay loop playsinline preload="auto" width="600" height="750" poster="assets/video/lista-whatsapp-capa.jpg" aria-describedby="video-topo-descricao">
-              <source src="assets/video/lista-whatsapp.webm" type="video/webm">
-              <source src="assets/video/lista-whatsapp.mp4" type="video/mp4">
+            <video muted autoplay loop playsinline preload="none" width="600" height="750" poster="assets/video/lista-whatsapp-capa.jpg" aria-describedby="video-topo-descricao">
+              <source data-src="assets/video/lista-whatsapp.webm" type="video/webm">
+              <source data-src="assets/video/lista-whatsapp.mp4" type="video/mp4">
             </video>
-            <button type="button" class="video-pausa" data-video-pausa aria-pressed="true" aria-label="Pausar o vídeo"><svg class="icone-pausar" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h3v12H4zM9 2h3v12H9z"/></svg><svg class="icone-tocar" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z"/></svg></button>
             <figcaption id="video-topo-descricao" class="sr-only">Vídeo sem som: no grupo do WhatsApp a lista vira bagunça, com listas copiadas, mensalista e avulso misturados e ninguém sabendo quem pagou. Com o Saqz, a lista chega pronta no grupo, cada um confirma com um toque em Vou, a lista volta atualizada, quem organiza vê mensalista e avulso cada um no seu lugar e quem já pagou.</figcaption>
           </figure>
-          <a class="share-link" href="/indicar">Não organiza o grupo? Mande para quem organiza</a>
-          <template id="prova-isa">
-            <figure class="depoimento">
-              <span class="pain-tag">Controle financeiro</span>
-              <blockquote>“Amei! Agora consigo ter o controle financeiro completo do grupo sem planilha. Bato o olho no caixa e já sei quem pagou a mensalidade, quem jogou avulso e quem falta acertar.”</blockquote>
-              <figcaption>
-                <img class="relato-foto" src="assets/img/depoimento-isabelle.jpg" alt="Isabelle" width="48" height="48" loading="lazy">
-                <span><strong>Isabelle, organiza o Vôlei de quinta</strong> · 21 pessoas no grupo</span>
-              </figcaption>
-            </figure>
-          </template>
           <script>
             // Topo por anúncio: quem veio da Meta vê a frase do anúncio em que tocou. Sem anúncio conhecido, fica o topo padrão.
             (function () {
@@ -1928,8 +1958,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
                 h1.innerHTML = t.h1;
                 if (t.reserva === false) h1.classList.add('sem-reserva');
                 copy.querySelector('.lead').textContent = t.lead;
-                var pt = document.querySelector('.hero .prova-topo');
-                if (t.prova && pt) pt.replaceWith(document.getElementById(t.prova).content.cloneNode(true));
+                if (t.prova) document.addEventListener('DOMContentLoaded', function () { var card = document.getElementById(t.prova); if (card) card.parentNode.prepend(card); var copyCard = document.querySelector('[data-prova="' + t.prova + '"]'); if (copyCard) copyCard.parentNode.prepend(copyCard); });
               }
               copy.querySelector('.primary').firstChild.textContent = 'Teste grátis ';
               document.querySelector('.nav-cta').textContent = 'Teste grátis';
@@ -1938,130 +1967,84 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
           </script>
         </div>
       </div>
-      <div class="hero-relatos" id="depoimentos" aria-label="Relatos de quem organiza grupos no Saqz">
-        <div class="relatos-marquee">
-          <div class="relatos-track">
-            <!-- Conjunto 1 (Alexandre, Isabelle, Glaucia) -->
-            <figure class="depoimento prova-topo">
-              <span class="pain-tag">Lista e fila no WhatsApp</span>
-              <blockquote>“A melhor coisa é o aviso automático e a facilidade de ordenar a lista de presença direto no WhatsApp. A galera confirma num toque e a fila de espera se ajeita sozinha.”</blockquote>
-              <figcaption>
-                <img class="relato-foto" src="assets/img/depoimento-alexandre.jpg" alt="Alexandre" width="48" height="48" loading="lazy">
-                <span><strong>Alexandre, organiza o MBJR</strong> · 25 pessoas no grupo</span>
-              </figcaption>
-            </figure>
-            <figure class="depoimento">
-              <span class="pain-tag">Controle financeiro</span>
-              <blockquote>“Amei! Agora consigo ter o controle financeiro completo do grupo sem planilha. Bato o olho no caixa e já sei quem pagou a mensalidade, quem jogou avulso e quem falta acertar.”</blockquote>
-              <figcaption>
-                <img class="relato-foto" src="assets/img/depoimento-isabelle.jpg" alt="Isabelle" width="48" height="48" loading="lazy">
-                <span><strong>Isabelle, organiza o Vôlei de quinta</strong> · 21 pessoas no grupo</span>
-              </figcaption>
-            </figure>
-            <figure class="depoimento">
-              <span class="pain-tag">Fim da lista manual</span>
-              <blockquote>“Ficou muito mais tranquilo porque não preciso mais lembrar de lançar a lista manual toda semana. O Saqz solta a chamada sozinho no grupo e eu só me preocupo em jogar.”</blockquote>
-              <figcaption>
-                <img class="relato-foto" src="assets/img/depoimento-glaucia.jpg" alt="Glaucia" width="48" height="48" loading="lazy">
-                <span><strong>Glaucia, organiza o vôlei da turma</strong> · Jogos toda semana</span>
-              </figcaption>
-            </figure>
-            <!-- Conjunto 2 duplicado com aria-hidden="true" para rolagem infinita da direita para a esquerda sem corte -->
-            <figure class="depoimento" aria-hidden="true">
-              <span class="pain-tag">Lista e fila no WhatsApp</span>
-              <blockquote>“A melhor coisa é o aviso automático e a facilidade de ordenar a lista de presença direto no WhatsApp. A galera confirma num toque e a fila de espera se ajeita sozinha.”</blockquote>
-              <figcaption>
-                <img class="relato-foto" src="assets/img/depoimento-alexandre.jpg" alt="" width="48" height="48" loading="lazy">
-                <span><strong>Alexandre, organiza o MBJR</strong> · 25 pessoas no grupo</span>
-              </figcaption>
-            </figure>
-            <figure class="depoimento" aria-hidden="true">
-              <span class="pain-tag">Controle financeiro</span>
-              <blockquote>“Amei! Agora consigo ter o controle financeiro completo do grupo sem planilha. Bato o olho no caixa e já sei quem pagou a mensalidade, quem jogou avulso e quem falta acertar.”</blockquote>
-              <figcaption>
-                <img class="relato-foto" src="assets/img/depoimento-isabelle.jpg" alt="" width="48" height="48" loading="lazy">
-                <span><strong>Isabelle, organiza o Vôlei de quinta</strong> · 21 pessoas no grupo</span>
-              </figcaption>
-            </figure>
-            <figure class="depoimento" aria-hidden="true">
-              <span class="pain-tag">Fim da lista manual</span>
-              <blockquote>“Ficou muito mais tranquilo porque não preciso mais lembrar de lançar a lista manual toda semana. O Saqz solta a chamada sozinho no grupo e eu só me preocupo em jogar.”</blockquote>
-              <figcaption>
-                <img class="relato-foto" src="assets/img/depoimento-glaucia.jpg" alt="" width="48" height="48" loading="lazy">
-                <span><strong>Glaucia, organiza o vôlei da turma</strong> · Jogos toda semana</span>
-              </figcaption>
-            </figure>
-            <!-- Conjunto 3 duplicado (aria-hidden) — garante largura da faixa em telas ultrawide -->
-            <figure class="depoimento" aria-hidden="true">
-              <span class="pain-tag">Lista e fila no WhatsApp</span>
-              <blockquote>“A melhor coisa é o aviso automático e a facilidade de ordenar a lista de presença direto no WhatsApp. A galera confirma num toque e a fila de espera se ajeita sozinha.”</blockquote>
-              <figcaption>
-                <img class="relato-foto" src="assets/img/depoimento-alexandre.jpg" alt="" width="48" height="48" loading="lazy">
-                <span><strong>Alexandre, organiza o MBJR</strong> · 25 pessoas no grupo</span>
-              </figcaption>
-            </figure>
-            <figure class="depoimento" aria-hidden="true">
-              <span class="pain-tag">Controle financeiro</span>
-              <blockquote>“Amei! Agora consigo ter o controle financeiro completo do grupo sem planilha. Bato o olho no caixa e já sei quem pagou a mensalidade, quem jogou avulso e quem falta acertar.”</blockquote>
-              <figcaption>
-                <img class="relato-foto" src="assets/img/depoimento-isabelle.jpg" alt="" width="48" height="48" loading="lazy">
-                <span><strong>Isabelle, organiza o Vôlei de quinta</strong> · 21 pessoas no grupo</span>
-              </figcaption>
-            </figure>
-            <figure class="depoimento" aria-hidden="true">
-              <span class="pain-tag">Fim da lista manual</span>
-              <blockquote>“Ficou muito mais tranquilo porque não preciso mais lembrar de lançar a lista manual toda semana. O Saqz solta a chamada sozinho no grupo e eu só me preocupo em jogar.”</blockquote>
-              <figcaption>
-                <img class="relato-foto" src="assets/img/depoimento-glaucia.jpg" alt="" width="48" height="48" loading="lazy">
-                <span><strong>Glaucia, organiza o vôlei da turma</strong> · Jogos toda semana</span>
-              </figcaption>
-            </figure>
-            <!-- Conjunto 4 duplicado (aria-hidden) — fecha o loop de -50% sem corte -->
-            <figure class="depoimento" aria-hidden="true">
-              <span class="pain-tag">Lista e fila no WhatsApp</span>
-              <blockquote>“A melhor coisa é o aviso automático e a facilidade de ordenar a lista de presença direto no WhatsApp. A galera confirma num toque e a fila de espera se ajeita sozinha.”</blockquote>
-              <figcaption>
-                <img class="relato-foto" src="assets/img/depoimento-alexandre.jpg" alt="" width="48" height="48" loading="lazy">
-                <span><strong>Alexandre, organiza o MBJR</strong> · 25 pessoas no grupo</span>
-              </figcaption>
-            </figure>
-            <figure class="depoimento" aria-hidden="true">
-              <span class="pain-tag">Controle financeiro</span>
-              <blockquote>“Amei! Agora consigo ter o controle financeiro completo do grupo sem planilha. Bato o olho no caixa e já sei quem pagou a mensalidade, quem jogou avulso e quem falta acertar.”</blockquote>
-              <figcaption>
-                <img class="relato-foto" src="assets/img/depoimento-isabelle.jpg" alt="" width="48" height="48" loading="lazy">
-                <span><strong>Isabelle, organiza o Vôlei de quinta</strong> · 21 pessoas no grupo</span>
-              </figcaption>
-            </figure>
-            <figure class="depoimento" aria-hidden="true">
-              <span class="pain-tag">Fim da lista manual</span>
-              <blockquote>“Ficou muito mais tranquilo porque não preciso mais lembrar de lançar a lista manual toda semana. O Saqz solta a chamada sozinho no grupo e eu só me preocupo em jogar.”</blockquote>
-              <figcaption>
-                <img class="relato-foto" src="assets/img/depoimento-glaucia.jpg" alt="" width="48" height="48" loading="lazy">
-                <span><strong>Glaucia, organiza o vôlei da turma</strong> · Jogos toda semana</span>
-              </figcaption>
-            </figure>
+    </section>
+    <aside class="early-proof shell" aria-label="Organizadores que usam o Saqz">
+      <div class="early-proof-people">
+        <img src="assets/img/depoimento-alexandre-small.jpg" alt="" width="40" height="40" loading="lazy">
+        <img src="assets/img/depoimento-isabelle-small.jpg" alt="" width="40" height="40" loading="lazy">
+        <img src="assets/img/depoimento-glaucia-small.jpg" alt="" width="40" height="40" loading="lazy">
+      </div>
+      <p>“A galera confirma num toque e a fila de espera se ajeita sozinha.” <strong>Alexandre, organizador do MBJR</strong></p>
+      <a href="#depoimentos">Conheça suas histórias <span aria-hidden="true">→</span></a>
+    </aside>
+    <section class="truth" id="teste">
+      <div class="truth-row shell">
+        <div class="truth-copy" data-reveal>
+          <span class="eyebrow">Como funciona</span>
+          <h2>Seu próximo jogo em três passos.</h2>
+          <p>Comece pelo navegador e veja como a lista vai funcionar antes de criar sua conta.</p>
+          <a class="primary" href="/criar/">Criar meu grupo grátis <span class="arrow" aria-hidden="true">→</span></a>
+          <span class="click-trigger">Prefere o app? <a class="hero-how" href="/baixar">Baixar o app</a></span>
+        </div>
+        <div class="access-card" data-glow>
+          <div class="access-top" data-reveal data-reveal-delay="120">
+            <span>Comece em 3 passos</span>
+            <b>Direto pelo site</b>
+          </div>
+          <div class="access-step" data-reveal data-reveal-delay="200">
+            <i>1</i>
+            <div>
+              <strong>Configure seu jogo</strong>
+              <p>Escolha dia, horário e local. Veja a prévia da lista.</p><div class="step-preview" aria-hidden="true"><span>Quinta-feira</span><span>20h30</span><span>Quadra 2</span></div>
+            </div>
+          </div>
+          <div class="access-step" data-reveal data-reveal-delay="280">
+            <i>2</i>
+            <div>
+              <strong>Crie sua conta</strong>
+              <p>Entre com Google, Apple ou e-mail para salvar. O teste começa ao criar o primeiro grupo.</p><div class="step-preview" aria-hidden="true"><span>Google</span><span>Apple</span><span>E-mail</span></div>
+            </div>
+          </div>
+          <div class="access-step" data-reveal data-reveal-delay="360">
+            <i>3</i>
+            <div>
+              <strong>Coloque o Saqz no WhatsApp</strong>
+              <p>Vincule seu grupo para receber a lista automática ou compartilhe o convite você mesmo.</p><div class="step-preview" aria-hidden="true"><span>Vou</span><span>Não vou</span><span>Lista de espera</span></div>
+            </div>
           </div>
         </div>
       </div>
     </section>
     <section class="pain shell" id="rotina">
-      <div class="pain-head" data-reveal><h2>Você montou o grupo para jogar. Não para virar cobrador.</h2><p class="section-lead">Toda semana é o mesmo ritual: caçar quem vai no meio da conversa, refazer a contagem quando alguém desiste às 18h e cobrar o Pix da quadra um por um.</p></div>
+      <div class="pain-head" data-reveal><span class="eyebrow">Seu vôlei, sob controle</span><h2>Organize. Confirme. Jogue.</h2><p class="section-lead">Antes de entrar em quadra, deixe a organização do grupo em dia.</p></div>
       <div class="pain-grid">
-        <article class="pain-card" data-reveal><span class="pain-tag">Antes · segunda, 20h47</span><h3>“Quem vai?” no grupo e três respostas perdidas no meio da conversa.</h3><p>Depois: a lista chega pronta no WhatsApp e cada um toca em Vou ou Não vou. A contagem se atualiza sozinha.</p></article>
-        <article class="pain-card" data-reveal data-reveal-delay="90"><span class="pain-tag">Antes · quarta, 18h02</span><h3>Alguém desiste em cima da hora e a lista já não fecha.</h3><p>Depois: quem entra na lista de espera assume a vaga na hora e o time continua completo, sem você remarcar tudo.</p></article>
-        <article class="pain-card" data-reveal data-reveal-delay="180"><span class="pain-tag">Antes · quinta, 23h15</span><h3>O Pix da quadra entrou, mas ninguém sabe quem já pagou.</h3><p>Depois: o caixa marca quem está em dia e quem ainda deve, sem planilha e sem cobrar um por um.</p></article>
+        <article class="pain-card" data-reveal><span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8 12 3 3 5-6"/></svg></span><span class="pain-tag">01 · Presença</span><h3>Saiba quem vai jogar.</h3><p>A lista chega pronta no WhatsApp. Cada jogador confirma com um toque, sem você precisar recontar as mensagens.</p><a class="feature-link" href="#recurso-presenca">Veja as confirmações <span aria-hidden="true">→</span></a></article>
+        <article class="pain-card" data-reveal data-reveal-delay="90"><span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5.5" width="17" height="15" rx="3"/><path d="M7 3v5m10-5v5M4 11h16m-8 3v4m-2-2h4"/></svg></span><span class="pain-tag">02 · Organização</span><h3>Preencha as vagas que sobrarem.</h3><p>Defina os jogos e acompanhe as vagas disponíveis. A lista de espera ajuda a preencher as vagas quando alguém desiste.</p><a class="feature-link" href="#recurso-jogos">Veja os jogos <span aria-hidden="true">→</span></a></article>
+        <article class="pain-card" data-reveal data-reveal-delay="180"><span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18m-14 5h3m5 0h2"/></svg></span><span class="pain-tag">03 · Financeiro</span><h3>Acompanhe quem já pagou.</h3><p>Veja quem acertou a mensalidade, quem jogou avulso e quanto falta receber.</p><a class="feature-link" href="#recurso-financeiro">Veja o caixa <span aria-hidden="true">→</span></a></article>
       </div>
-      <p class="pain-bridge" data-reveal>O Saqz tira essas três perguntas da sua mão. Sobra o que você queria desde o início: jogar.</p>
+      <p class="pain-bridge" data-reveal>Menos tempo conferindo listas e pagamentos. Mais tempo para jogar.</p>
       <div class="pain-cta" data-reveal><a class="primary" href="/criar/">Testar com meu grupo <span class="arrow" aria-hidden="true">→</span></a></div>
     </section>
     <section class="below shell" id="painel">
-      <div class="below-head" data-reveal><div><h2>Confirmações, fila de espera e caixa em uma tela só.</h2></div><p class="section-lead">Enquanto a lista roda sozinha no WhatsApp às 9h, 12h30 e 18h, o seu painel separa mensalistas, avulsos e pagamentos em tempo real.</p></div>
+      <div class="below-head" data-reveal><div><span class="eyebrow">Conheça o produto</span><h2>O seu grupo na palma da mão.</h2></div><p class="section-lead">Explore exemplos de como a lista de presença, os jogos e o caixa aparecem no Saqz. As telas abaixo usam dados ilustrativos.</p></div>
       <div class="workbench-grid">
-        <div class="organizer-board">
-          <article class="board-panel attendance-panel" data-reveal data-glow><div class="attendance-copy"><div><span class="panel-label">Quem vai?</span><h3>Veja as confirmações sem recontar a conversa.</h3></div><p>Cada atleta confirma presença pelo link do convite. Vagas e lista de espera ficam visíveis para o grupo.</p></div><div class="attendance-demo" data-reveal data-reveal-delay="150"><div class="demo-row"><span>Confirmados para quinta</span><strong><span data-count="10">10</span> / 12</strong></div><div class="progress"><i></i></div><div class="player-row"><div class="player-stack"><i></i><i></i><i></i><i>+7</i></div><span class="waiting">Lista de espera<b>2 atletas</b></span></div></div></article>
-          <article class="board-panel game-panel" data-reveal data-reveal-delay="90" data-glow><span class="panel-label">Onde e quando?</span><div class="game-ticket" data-reveal data-reveal-delay="220"><div class="date-block"><strong>18</strong><span>JUL · QUI</span></div><div><h3>Quinta na Arena</h3><p>20h30 · Quadra 2<br>Confirmações até quarta, 18h</p></div></div></article>
-          <article class="board-panel money-panel" data-reveal data-reveal-delay="160"><span class="panel-label">Quem pagou?</span><div class="payment-story"><h3><strong><span data-count="8">8</span> de 10</strong> atletas já pagaram.</h3><p>Veja rapidamente quem está em dia e quem ainda precisa acertar.</p><div class="payment-people" aria-label="Status dos pagamentos"><i class="payment-face"></i><i class="payment-face"></i><i class="payment-face"></i><i class="payment-face is-pending"></i><i class="payment-face is-pending"></i><i class="payment-more">+5</i></div><div class="payment-totals"><div class="payment-total"><span>Recebido em julho</span><strong>R$ <span data-count="840">840</span></strong></div><div class="payment-total"><span>A receber</span><strong>R$ <span data-count="120">120</span></strong></div></div></div></article>
+        <div class="demo-explorer">
+          <nav class="demo-options" aria-label="Escolher demonstração">
+            <a href="#recurso-presenca">Presença</a>
+            <a href="#recurso-jogos">Jogos</a>
+            <a href="#recurso-financeiro">Caixa</a>
+          </nav>
+          <div class="organizer-board">
+          <article id="recurso-presenca" class="board-panel attendance-panel" data-reveal data-glow><div class="attendance-copy"><div><span class="panel-label">Quem vai?</span><h3>Veja as confirmações sem recontar a conversa.</h3></div><p>Cada atleta confirma presença pelo link do convite. Vagas e lista de espera ficam visíveis para o grupo.</p></div><div class="attendance-demo" data-reveal data-reveal-delay="150"><div class="demo-row"><span>Confirmados para quinta</span><strong><span id="demo-total">10</span> / 12</strong></div><div class="progress"><i></i></div><div class="player-row"><div class="player-stack"><i></i><i></i><i></i><i>+7</i></div><span class="waiting">Lista de espera<b>2 atletas</b></span></div>
+            <div class="demo-response" hidden>
+              <button type="button" aria-pressed="false">Vou</button>
+              <span role="status"></span>
+            </div>
+          </div></article>
+          <article id="recurso-jogos" class="board-panel game-panel" data-reveal data-reveal-delay="90" data-glow><span class="panel-label">Onde e quando?</span><div class="game-ticket" data-reveal data-reveal-delay="220"><div class="date-block"><strong>18</strong><span>JUL · QUI</span></div><div><h3>Quinta na Arena</h3><p>20h30 · Quadra 2<br>Confirmações até quarta, 18h</p></div></div></article>
+          <article id="recurso-financeiro" class="board-panel money-panel" data-reveal data-reveal-delay="160"><span class="panel-label">Quem pagou?</span><div class="payment-story"><h3><strong><span data-count="8">8</span> de 10</strong> atletas já pagaram.</h3><p>Veja rapidamente quem está em dia e quem ainda precisa acertar.</p><div class="payment-people" aria-label="Status dos pagamentos"><i class="payment-face"></i><i class="payment-face"></i><i class="payment-face"></i><i class="payment-face is-pending"></i><i class="payment-face is-pending"></i><i class="payment-more">+5</i></div><div class="payment-totals"><div class="payment-total"><span>Recebido em julho</span><strong>R$ <span data-count="840">840</span></strong></div><div class="payment-total"><span>A receber</span><strong>R$ <span data-count="120">120</span></strong></div></div></div></article>
+        </div>
+          <a class="primary demo-create" href="/criar/">Criar meu grupo grátis <span aria-hidden="true">→</span></a>
         </div>
         <div class="visual">
           <div class="halo"></div>
@@ -2147,49 +2130,69 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
             </div>
            </div>
           </div>
-          <p class="caption">As telas se alternam sozinhas · toque uma aba para explorar · dados ilustrativos</p>
+          <p class="caption">Escolha uma aba para explorar · dados ilustrativos</p>
         </div>
       </div>
     </section>
-    <section class="truth" id="teste">
-      <div class="truth-row shell">
-        <div class="truth-copy" data-reveal>
-          <span class="eyebrow">Teste grátis de 14 dias</span>
-          <h2>Marque o próximo jogo e veja a lista fechar sozinha.</h2>
-          <p>São 14 dias no plano Organizador, com até 3 grupos e atletas ilimitados, contados a partir do seu primeiro grupo. Dá para convidar a galera, marcar jogos, receber as confirmações e acompanhar quem pagou. Sem cartão e sem cobrança automática: no fim, você decide se assina.</p>
-          <a class="primary" href="/baixar">Baixar grátis <span class="arrow" aria-hidden="true">→</span></a>
-          <span class="click-trigger">Sem cartão e sem cobrança automática.</span>
+    <section class="hero-relatos" id="depoimentos" aria-labelledby="depoimentos-titulo">
+      <div class="shell">
+        <div class="relatos-head">
+          <span class="eyebrow">Quem já usa</span>
+          <h2 id="depoimentos-titulo">Mais tempo em quadra, menos trabalho fora dela.</h2>
+          <p>Veja o que dizem organizadores de grupos que usam o Saqz.</p>
         </div>
-        <div class="access-card" data-glow>
-          <div class="access-top" data-reveal data-reveal-delay="120">
-            <span>Como começar</span>
-            <b>14 dias para testar</b>
-          </div>
-          <div class="access-step" data-reveal data-reveal-delay="200">
-            <i>1</i>
-            <div>
-              <strong>Baixe o app no seu celular</strong>
-              <p>Grátis no Google Play e na App Store. Você cria sua conta em 1 minuto.</p>
-              <div class="selos">
-                <a href="/baixar"><img src="/comecar/badges/google-play-pt-br.png" alt="Disponível no Google Play" width="121" height="36"></a>
-                <a href="/baixar"><img src="/comecar/badges/app-store-pt-br.svg" alt="Baixar na App Store" width="108" height="36"></a>
-              </div>
-            </div>
-          </div>
-          <div class="access-step" data-reveal data-reveal-delay="280">
-            <i>2</i>
-            <div>
-              <strong>Crie seu grupo (os 14 dias começam aqui)</strong>
-              <p>Sem cartão de crédito. O teste só começa a contar quando o grupo é criado.</p>
-            </div>
-          </div>
-          <div class="access-step" data-reveal data-reveal-delay="360">
-            <i>3</i>
-            <div>
-              <strong>Mande o link no WhatsApp da galera</strong>
-              <p>Cada atleta instala uma única vez pelo link (100% grátis para eles). Depois disso, a lista com botões Vou e Não vou aparece direto no grupo.</p>
-            </div>
-          </div>
+        <div class="relatos-grid" tabindex="0" aria-label="Depoimentos, rolagem horizontal">
+          <div class="relatos-track"><div class="relatos-group">
+          <figure class="depoimento prova-topo">
+              <span class="pain-tag">Lista e fila no WhatsApp</span>
+              <blockquote>“A melhor coisa é o aviso automático e a facilidade de ordenar a lista de presença direto no WhatsApp. A galera confirma num toque e a fila de espera se ajeita sozinha.”</blockquote>
+              <figcaption>
+                <img class="relato-foto" src="assets/img/depoimento-alexandre-small.jpg" alt="Alexandre" width="48" height="48" loading="lazy">
+                <span><strong>Alexandre, organiza o MBJR</strong> · 25 pessoas no grupo</span>
+              </figcaption>
+            </figure>
+          <figure class="depoimento" id="prova-isa">
+              <span class="pain-tag">Controle financeiro</span>
+              <blockquote>“Amei! Agora consigo ter o controle financeiro completo do grupo sem planilha. Bato o olho no caixa e já sei quem pagou a mensalidade, quem jogou avulso e quem falta acertar.”</blockquote>
+              <figcaption>
+                <img class="relato-foto" src="assets/img/depoimento-isabelle-small.jpg" alt="Isabelle" width="48" height="48" loading="lazy">
+                <span><strong>Isabelle, organiza o Vôlei de quinta</strong> · 21 pessoas no grupo</span>
+              </figcaption>
+            </figure>
+          <figure class="depoimento">
+              <span class="pain-tag">Fim da lista manual</span>
+              <blockquote>“Ficou muito mais tranquilo porque não preciso mais lembrar de lançar a lista manual toda semana. O Saqz solta a chamada sozinho no grupo e eu só me preocupo em jogar.”</blockquote>
+              <figcaption>
+                <img class="relato-foto" src="assets/img/depoimento-glaucia-small.jpg" alt="Glaucia" width="48" height="48" loading="lazy">
+                <span><strong>Glaucia, organiza o vôlei da turma</strong> · Jogos toda semana</span>
+              </figcaption>
+            </figure>
+          </div><div class="relatos-group" aria-hidden="true">
+          <figure class="depoimento prova-topo">
+              <span class="pain-tag">Lista e fila no WhatsApp</span>
+              <blockquote>“A melhor coisa é o aviso automático e a facilidade de ordenar a lista de presença direto no WhatsApp. A galera confirma num toque e a fila de espera se ajeita sozinha.”</blockquote>
+              <figcaption>
+                <img class="relato-foto" src="assets/img/depoimento-alexandre-small.jpg" alt="Alexandre" width="48" height="48" loading="lazy">
+                <span><strong>Alexandre, organiza o MBJR</strong> · 25 pessoas no grupo</span>
+              </figcaption>
+            </figure>
+          <figure class="depoimento" data-prova="prova-isa">
+              <span class="pain-tag">Controle financeiro</span>
+              <blockquote>“Amei! Agora consigo ter o controle financeiro completo do grupo sem planilha. Bato o olho no caixa e já sei quem pagou a mensalidade, quem jogou avulso e quem falta acertar.”</blockquote>
+              <figcaption>
+                <img class="relato-foto" src="assets/img/depoimento-isabelle-small.jpg" alt="Isabelle" width="48" height="48" loading="lazy">
+                <span><strong>Isabelle, organiza o Vôlei de quinta</strong> · 21 pessoas no grupo</span>
+              </figcaption>
+            </figure>
+          <figure class="depoimento">
+              <span class="pain-tag">Fim da lista manual</span>
+              <blockquote>“Ficou muito mais tranquilo porque não preciso mais lembrar de lançar a lista manual toda semana. O Saqz solta a chamada sozinho no grupo e eu só me preocupo em jogar.”</blockquote>
+              <figcaption>
+                <img class="relato-foto" src="assets/img/depoimento-glaucia-small.jpg" alt="Glaucia" width="48" height="48" loading="lazy">
+                <span><strong>Glaucia, organiza o vôlei da turma</strong> · Jogos toda semana</span>
+              </figcaption>
+            </figure>
+          </div></div>
         </div>
       </div>
     </section>
@@ -2198,7 +2201,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
         <div class="pricing-head">
           <h2>Depois do teste, escolha o plano do seu grupo.</h2>
           <p>Assinatura mensal ou anual, só quando você decidir. O teste não vira cobrança sozinho.</p>
-          <p class="pricing-anchor-banner"><strong>Faça a conta:</strong> num grupo de 20 pessoas, o Saqz custa <strong>menos de R$ 2 por atleta no mês</strong> — menos que uma única diária de avulso que você esqueceu de cobrar.</p>
+          <p class="pricing-anchor-banner">No plano Titular, um grupo de 20 pessoas representa <strong>cerca de R$ 2 por atleta por mês</strong>, considerando a mensalidade do plano dividida entre os atletas.</p>
         </div>
         <ul class="pricing-includes" aria-label="Em todos os planos">
           <li>Confirmações com vagas e lista de espera</li>
@@ -2233,7 +2236,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
             <a class="primary" href="/criar/">Testar com meu grupo</a>
           </article>
         </div>
-        <p class="pricing-note">Durante os 14 dias você usa o Organizador. Depois, continue com ele ou escolha o plano que cabe no seu uso: se o grupo passar do limite de um plano, o checkout pede o plano maior. Nada é cobrado sem você assinar.</p>
+        <p class="pricing-note">O teste padrão dura 14 dias no plano Organizador, com até 3 grupos e atletas ilimitados. Depois, continue com ele ou escolha o plano que cabe no seu uso: se o grupo passar do limite de um plano, o checkout pede o plano maior. Nada é cobrado sem você assinar.</p>
         <p class="pricing-note pricing-conta">Já tem conta? <a href="/assinar/">Assine pelo site</a>.</p>
       </div>
     </section>
@@ -2245,7 +2248,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
         <div class="questions">
           <details class="question" open data-reveal>
             <summary><span class="question-index">01</span><h3>Os atletas precisam baixar o app?</h3><i class="question-toggle" aria-hidden="true"></i></summary>
-            <p>O atleta toca no link do convite no WhatsApp e o Saqz abre no celular. Se ainda não tiver o app, o link leva à loja e o convite continua depois de instalar. Eles não pagam nada ao Saqz: quem assina é só o organizador.</p>
+            <p>Pelo link de presença, o atleta pode responder pelo navegador do celular. Já o convite para entrar no grupo pelo app pode levar à loja e continuar após a instalação. Eles não pagam nada ao Saqz: quem assina é só o organizador.</p>
           </details>
           <details class="question" data-reveal data-reveal-delay="80">
             <summary><span class="question-index">02</span><h3>Substitui o grupo do WhatsApp?</h3><i class="question-toggle" aria-hidden="true"></i></summary>
@@ -2257,7 +2260,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
           </details>
           <details class="question" data-reveal data-reveal-delay="220">
             <summary><span class="question-index">04</span><h3>Quanto tempo leva para começar?</h3><i class="question-toggle" aria-hidden="true"></i></summary>
-            <p>Baixe o app, crie a conta e o grupo, mande o convite no WhatsApp e marque o primeiro jogo. Dá para fazer tudo em poucos minutos, pelo celular.</p>
+            <p>Comece pelo site, configure o jogo, crie sua conta e finalize o grupo. Depois, compartilhe a lista no WhatsApp.</p>
           </details>
           <details class="question" data-reveal data-reveal-delay="290">
             <summary><span class="question-index">05</span><h3>Preciso cadastrar cartão para testar?</h3><i class="question-toggle" aria-hidden="true"></i></summary>
@@ -2276,23 +2279,22 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
     </section>
     <section class="final shell" id="comecar">
       <img class="final-logo" src="assets/saqz-logo-negativo.svg" alt="Saqz" data-reveal>
-      <h2 data-reveal data-reveal-delay="150">Marque o próximo jogo. Dessa vez, só para jogar.</h2>
-      <p data-reveal data-reveal-delay="220">Baixe o app, crie seu grupo e mande o convite no WhatsApp. Você decide se assina depois do teste.</p>
+      <h2 data-reveal data-reveal-delay="150">Pronto para fechar a lista do próximo jogo?</h2>
+      <p data-reveal data-reveal-delay="220">Configure o jogo pelo navegador e convide a turma pelo WhatsApp. São 14 dias grátis, sem cartão.</p>
       <div data-reveal data-reveal-delay="300">
-        <a class="primary" href="/baixar">Baixar grátis <span class="arrow" aria-hidden="true">→</span></a>
-        <span class="click-trigger">Sem cartão · até 3 grupos e atletas ilimitados · 14 dias contados do primeiro grupo.</span>
+        <a class="primary" href="/criar/">Criar meu grupo grátis <span class="arrow" aria-hidden="true">→</span></a>
       </div>
     </section>
   </main>
-  <footer class="shell"><a href="/termos/">Termos de uso</a> · <a href="/privacidade/">Política de privacidade</a> · <a href="/termos/recebimentos/">Termos de recebimentos</a> · <a href="/excluir-conta/">Excluir conta</a> · <a href="#cookies" data-saqz-cookies>Cookies</a> · <a href="https://www.instagram.com/saqz.app/" target="_blank" rel="noopener">Instagram</a>
-  </footer>
-  <script src="assets/analytics-config.js"></script>
-  <script src="assets/analytics.js" defer></script>
-  <script src="assets/motion.js"></script>
-  <script src="assets/phone-carousel.js?v=autoplay-2400"></script>
-  <script src="assets/conversao.js"></script>
+  <footer class="shell"><div class="nav-lojas"><a class="nav-loja" href="https://apps.apple.com/br/app/id6812743525" aria-label="Baixar o Saqz na App Store" title="App Store"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg></a><a class="nav-loja" href="https://play.google.com/store/apps/details?id=app.saqz" aria-label="Baixar o Saqz no Google Play" title="Google Play"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="#4285f4" d="M1.337.924a1.486 1.486 0 0 0-.112.568v21.017c0 .217.045.419.124.6l11.155-11.087z"/><path fill="#34a853" d="M13.544 10.989l3.258-3.238L3.45.195a1.466 1.466 0 0 0-.946-.179z"/><path fill="#fbbc04" d="M22.018 13.298l-3.919 2.218-3.515-3.493 3.543-3.521 3.891 2.202a1.49 1.49 0 0 1 0 2.594z"/><path fill="#ea4335" d="M13.544 13.056l-11 10.933c.298.036.612-.016.906-.183l13.324-7.54z"/></svg></a></div><div><a href="/termos/">Termos de uso</a> · <a href="/privacidade/">Política de privacidade</a> · <a href="/termos/recebimentos/">Termos de recebimentos</a> · <a href="/excluir-conta/">Excluir conta</a> · <a href="#cookies" data-saqz-cookies>Cookies</a> · <a href="https://www.instagram.com/saqz.app/" target="_blank" rel="noopener">Instagram</a>
+  </div></footer>
+  <script src="assets/analytics-config.js" defer></script>
+  <script src="assets/analytics.js?v=performance-2" defer></script>
+  <script src="assets/motion.js?v=scroll-2" defer></script>
+  <script src="assets/phone-carousel.js?v=autoplay-2400" defer></script>
+  <script src="assets/conversao.js?v=demo-7" defer></script>
   <script>
-    (function () {
+    document.addEventListener('DOMContentLoaded', function () {
       const root = document.querySelector('[data-phone-carousel]');
       const device = root.closest('.device');
       const track = root.querySelector('[data-phone-track]');
@@ -2300,6 +2302,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
       const tabs = Array.from(device.querySelectorAll('[data-phone-tab]'));
       const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
       const canHover = window.matchMedia('(hover: hover) and (pointer: fine)');
+      const mobilePreview = window.matchMedia('(max-width: 900px)');
       let isPointerInside = false;
       let isInView = true;
       const carousel = PhoneCarousel.createPhoneCarousel({
@@ -2318,7 +2321,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
         },
       });
       function canAutoplay() {
-        return !reduceMotion.matches && !document.hidden && !isPointerInside && isInView;
+        return !mobilePreview.matches && !reduceMotion.matches && !document.hidden && !isPointerInside && isInView;
       }
       const autoplay = PhoneCarousel.createPhoneAutoplay({
         carousel,
@@ -2358,6 +2361,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
       }
       document.addEventListener('visibilitychange', syncAutoplay);
       if (reduceMotion.addEventListener) reduceMotion.addEventListener('change', syncAutoplay);
+      if (mobilePreview.addEventListener) mobilePreview.addEventListener('change', syncAutoplay);
       if ('IntersectionObserver' in window) {
         new IntersectionObserver(function (entries) {
           isInView = entries.some(function (entry) { return entry.isIntersecting; });
@@ -2366,7 +2370,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
       }
       carousel.select(0);
       syncAutoplay();
-    })();
+    });
   </script>
 </body>
 </html>
