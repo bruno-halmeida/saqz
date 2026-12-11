@@ -351,6 +351,9 @@ nav.shell {
   background-size: cover;
   opacity: 0.18;
 }
+@media (max-width: 900px) {
+  .photo-img { background-image: url('assets/img/hero-1200.jpg'); }
+}
 /* O fade de entrada (sq-fade) termina com a foto inteira, não nos 18% acima. --lado-texto escurece só onde o
    texto fica (em cima no celular, à esquerda no computador) para o texto passar no WCAG AA no ponto mais claro
    da foto; o resto da foto e o celular à direita ficam como estavam. */
@@ -2157,7 +2160,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
           <span class="eyebrow">Teste grátis de 14 dias</span>
           <h2>Marque o próximo jogo e veja a lista fechar sozinha.</h2>
           <p>São 14 dias no plano Organizador, com até 3 grupos e atletas ilimitados, contados a partir do seu primeiro grupo. Dá para convidar a galera, marcar jogos, receber as confirmações e acompanhar quem pagou. Sem cartão e sem cobrança automática: no fim, você decide se assina.</p>
-          <a class="primary" href="/baixar">Baixar grátis <span class="arrow" aria-hidden="true">→</span></a>
+          <a class="primary" href="/criar/">Criar meu grupo grátis <span class="arrow" aria-hidden="true">→</span></a>
           <span class="click-trigger">Sem cartão e sem cobrança automática.</span>
         </div>
         <div class="access-card" data-glow>
@@ -2168,26 +2171,26 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
           <div class="access-step" data-reveal data-reveal-delay="200">
             <i>1</i>
             <div>
-              <strong>Baixe o app no seu celular</strong>
-              <p>Grátis no Google Play e na App Store. Você cria sua conta em 1 minuto.</p>
-              <div class="selos">
-                <a href="/baixar"><img src="/comecar/badges/google-play-pt-br.png" alt="Disponível no Google Play" width="121" height="36"></a>
-                <a href="/baixar"><img src="/comecar/badges/app-store-pt-br.svg" alt="Baixar na App Store" width="108" height="36"></a>
-              </div>
+              <strong>Configure seu jogo pelo site</strong>
+              <p>Escolha o dia, o horário e a quadra. Veja como a lista vai aparecer para o grupo.</p>
             </div>
           </div>
           <div class="access-step" data-reveal data-reveal-delay="280">
             <i>2</i>
             <div>
-              <strong>Crie seu grupo (os 14 dias começam aqui)</strong>
-              <p>Sem cartão de crédito. O teste só começa a contar quando o grupo é criado.</p>
+              <strong>Entre para salvar seu jogo</strong>
+              <p>Confira a prévia e entre com Google, Apple ou e-mail. Os 14 dias começam quando você cria o grupo.</p>
             </div>
           </div>
           <div class="access-step" data-reveal data-reveal-delay="360">
             <i>3</i>
             <div>
-              <strong>Mande o link no WhatsApp da galera</strong>
-              <p>Cada atleta instala uma única vez pelo link (100% grátis para eles). Depois disso, a lista com botões Vou e Não vou aparece direto no grupo.</p>
+              <strong>Continue no app</strong>
+              <p>Acompanhe quem confirmou presença, quem está na fila e quem já pagou.</p>
+              <div class="selos">
+                <a href="/baixar"><img loading="lazy" src="/comecar/badges/google-play-pt-br.png" alt="Disponível no Google Play" width="121" height="36"></a>
+                <a href="/baixar"><img loading="lazy" src="/comecar/badges/app-store-pt-br.svg" alt="Baixar na App Store" width="108" height="36"></a>
+              </div>
             </div>
           </div>
         </div>
@@ -2257,7 +2260,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
           </details>
           <details class="question" data-reveal data-reveal-delay="220">
             <summary><span class="question-index">04</span><h3>Quanto tempo leva para começar?</h3><i class="question-toggle" aria-hidden="true"></i></summary>
-            <p>Baixe o app, crie a conta e o grupo, mande o convite no WhatsApp e marque o primeiro jogo. Dá para fazer tudo em poucos minutos, pelo celular.</p>
+            <p>Comece pelo navegador. Informe dia, horário e local para ver a prévia do jogo. Depois, entre na sua conta para salvar.</p>
           </details>
           <details class="question" data-reveal data-reveal-delay="290">
             <summary><span class="question-index">05</span><h3>Preciso cadastrar cartão para testar?</h3><i class="question-toggle" aria-hidden="true"></i></summary>
@@ -2277,9 +2280,9 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
     <section class="final shell" id="comecar">
       <img class="final-logo" src="assets/saqz-logo-negativo.svg" alt="Saqz" data-reveal>
       <h2 data-reveal data-reveal-delay="150">Marque o próximo jogo. Dessa vez, só para jogar.</h2>
-      <p data-reveal data-reveal-delay="220">Baixe o app, crie seu grupo e mande o convite no WhatsApp. Você decide se assina depois do teste.</p>
+      <p data-reveal data-reveal-delay="220">Configure o primeiro jogo pelo site e veja a prévia da lista. Você decide se assina depois do teste.</p>
       <div data-reveal data-reveal-delay="300">
-        <a class="primary" href="/baixar">Baixar grátis <span class="arrow" aria-hidden="true">→</span></a>
+        <a class="primary" href="/criar/">Criar meu grupo grátis <span class="arrow" aria-hidden="true">→</span></a>
         <span class="click-trigger">Sem cartão · até 3 grupos e atletas ilimitados · 14 dias contados do primeiro grupo.</span>
       </div>
     </section>
