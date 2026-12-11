@@ -16,7 +16,14 @@ test("criar o grupo leva ao onboarding na web (/criar/); baixar continua indo à
   assert.ok(home.includes('<a class="nav-cta" href="/criar/">Criar meu grupo</a>'));
   assert.ok(home.includes('<div class="barra-cta"><a href="/criar/">Criar meu grupo grátis'));
   assert.ok(home.includes('<a class="primary" href="/criar/">Testar com meu grupo</a>'));
-  assert.ok(home.includes('<a class="primary" href="/baixar">Baixar grátis'), "o restante da página ainda oferece o app");
+  const primaryLinks = [...home.matchAll(/<a\b[^>]*\bclass="primary"[^>]*>/g)];
+  for (const [link] of primaryLinks) {
+    assert.match(link, /\shref="\/criar\/"/, "cada chamada principal inicia o onboarding web");
+  }
+  const appStep = home.split("<strong>Continue no app</strong>")[1]?.split("</section>")[0] ?? "";
+  for (const store of ["Google Play", "App Store"]) {
+    assert.match(appStep, new RegExp('<a href="/baixar">\\s*<img[^>]+alt="[^"]*' + store + '[^"]*"'), "selo de " + store + " oferece o download");
+  }
   assert.ok(home.includes('href="/assinar/"'), "assinar pela web continua na tabela de planos");
 });
 
