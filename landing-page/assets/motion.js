@@ -26,7 +26,6 @@
       wheelFrame = 0;
       return;
     }
-    var previous = window.scrollY;
     window.scrollBy({ top: step, behavior: 'instant' });
     wheelFrame = requestAnimationFrame(finishWheel);
   }

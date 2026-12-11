@@ -1221,9 +1221,7 @@ nav.shell {
 
 /* Value anchor sits on the light pricing surface → soft blue, not navy */
 .pricing-anchor-banner {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
+  display: block;
   width: fit-content;
   max-width: 100%;
   margin-top: var(--space-lg);
@@ -1802,7 +1800,7 @@ footer.shell a:hover { color: var(--ink); text-decoration: underline; }
    20. REDUCED MOTION RESET
    ========================================================================= */
 @media (prefers-reduced-motion: reduce) {
-
+  html { scroll-behavior: auto; }
   .js [data-reveal] { opacity: 1; transform: none; transition: none; }
   .js .photo-img,
   .js .device { animation: none; }
