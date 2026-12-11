@@ -4,9 +4,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const root = path.join(__dirname, "..");
-const sitemap = fs.readFileSync(path.join(root, "sitemap.xml"), "utf8");
-const sitemapTxt = fs.readFileSync(path.join(root, "sitemap.txt"), "utf8");
-const robots = fs.readFileSync(path.join(root, "robots.txt"), "utf8");
+const sitemap = fs.readFileSync(path.join(root, "sitemap.xml"), "utf8").replace(/\r\n/g, "\n");
+const sitemapTxt = fs.readFileSync(path.join(root, "sitemap.txt"), "utf8").replace(/\r\n/g, "\n");
+const robots = fs.readFileSync(path.join(root, "robots.txt"), "utf8").replace(/\r\n/g, "\n");
 const nginx = fs.readFileSync(path.join(root, "../nginx-landing.conf"), "utf8");
 const compose = fs.readFileSync(path.join(root, "../compose.server.yaml"), "utf8");
 const home = fs.readFileSync(path.join(root, "index.html"), "utf8");
