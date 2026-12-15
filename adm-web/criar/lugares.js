@@ -17,6 +17,31 @@
     return String(texto || "").replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, max);
   }
 
+  var QUADRA = /\bquadras?\b/;
+  var ESPACO_ESPORTIVO = /\b(arenas?|ginasios?|poli[ -]?esportiv[ao]s?|volei(?:bol)?|futevolei|volleyball|beach (?:tennis|tenis|sports?|volley)|(?:centro|complexo) (?:esportivo|de esportes))\b/;
+  var USO_ESPORTIVO = /\b(esportes?|esportivas?|cobertas?|areia|futsal|futebol|society|basquete|handebol|tenis|tennis|padel)\b/;
+  var ENDERECO = /^(rua|r|avenida|av|estrada|rodovia|travessa|tv|alameda|bairro|loteamento|setor|residencial|praca)\b/;
+  var OUTRO_USO = /\b(academia|fitness|crossfit|festas?|eventos?|shows?|samba|gres|shopping|loja|hotel|restaurante|bar|igreja|estacionamento)\b/;
+
+  function normalizarNome(nome) {
+    return nome.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  }
+  function sugerirQuadra(item) {
+    if (!item || typeof item.placeId !== "string" || !item.placeId.trim() || typeof item.name !== "string") return false;
+    // Só o nome pode indicar a quadra. Qualquer endereço pode citar a arena do bairro.
+    var nome = normalizarNome(item.name);
+    if (!nome || ENDERECO.test(nome) || OUTRO_USO.test(nome)) return false;
+    if (Array.isArray(item.types)) {
+      if (item.types.includes("tennis_court") || item.types.includes("sports_complex")) return true;
+      if (!item.types.some(function (tipo) {
+        return tipo === "sports_activity_location" || tipo === "sports_club" || tipo === "arena";
+      })) return false;
+      return QUADRA.test(nome) || ESPACO_ESPORTIVO.test(nome);
+    }
+    // Sem a categoria do Maps, "quadra" também pode ser um endereço ou uma escola de samba.
+    return ESPACO_ESPORTIVO.test(nome) || (QUADRA.test(nome) && USO_ESPORTIVO.test(nome));
+  }
+
   function lerJson(resposta) {
     return Promise.resolve().then(function () { return resposta.json(); }).catch(function () { return {}; });
   }
@@ -28,26 +53,25 @@
    *  novoToken()           UUID v4 para a sessão do Google Places
    *  agendar(fn, ms)       setTimeout
    *  cancelar(id)          clearTimeout
-   *  aoMudar(estado)       { disponivel, sugestoes }
+   *  aoMudar(estado)       { disponivel, situacao, sugestoes }
    */
   function criarBusca(deps) {
     var base = String((deps && deps.apiBaseUrl) || "").replace(/\/$/, "");
     var agendar = (deps && deps.agendar) || function (fn, ms) { return setTimeout(fn, ms); };
     var cancelar = (deps && deps.cancelar) || function (id) { clearTimeout(id); };
     var disponivel = false;
+    var situacao = "fechada";
     var sugestoes = [];
     var sessao = null;
     var temporizador = null;
     var sequencia = 0;
 
     function avisar() {
-      try {
-        if (deps && deps.aoMudar) deps.aoMudar({ disponivel: disponivel, sugestoes: sugestoes.slice() });
-      } catch (ignorado) {}
+      if (deps && deps.aoMudar) deps.aoMudar(estado());
     }
 
-    function limparSugestoes() {
-      if (!sugestoes.length) return;
+    function limparSugestoes(novaSituacao) {
+      situacao = novaSituacao || "fechada";
       sugestoes = [];
       avisar();
     }
@@ -69,6 +93,14 @@
       });
     }
 
+    async function consultar(termo, token) {
+      var url = base + "/api/places/autocomplete?q=" + encodeURIComponent(termo) + "&session=" + encodeURIComponent(token) + "&sportsOnly=true";
+      var resposta = await deps.fetch(url, { method: "GET" });
+      if (!resposta || !resposta.ok) return null;
+      var corpo = await lerJson(resposta);
+      return Array.isArray(corpo && corpo.suggestions) ? corpo.suggestions : null;
+    }
+
     function buscar(texto) {
       if (temporizador != null) { cancelar(temporizador); temporizador = null; }
       var minha = ++sequencia;
@@ -77,35 +109,43 @@
         limparSugestoes();
         return;
       }
-      temporizador = agendar(function () {
+      limparSugestoes("buscando");
+      temporizador = agendar(async function () {
         temporizador = null;
         if (minha !== sequencia) return;
         if (!sessao) sessao = deps.novoToken();
-        var url = base + "/api/places/autocomplete?q=" + encodeURIComponent(consulta) + "&session=" + encodeURIComponent(sessao);
-        Promise.resolve().then(function () {
-          return deps.fetch(url, { method: "GET" });
-        }).then(function (resposta) {
+        var textoBusca = normalizarNome(consulta);
+        var detalhar = !QUADRA.test(textoBusca) && !ESPACO_ESPORTIVO.test(textoBusca);
+        try {
+          var locais = await consultar(detalhar ? consulta + " quadra" : consulta, sessao);
           if (minha !== sequencia) return;
-          if (!resposta || !resposta.ok) { limparSugestoes(); return; }
-          return lerJson(resposta).then(function (corpo) {
+          if (!locais) { limparSugestoes("falha"); return; }
+          var quadras = locais.filter(sugerirQuadra);
+          // Em cidades como Brasília, "quadra" pode trazer apenas endereços. Se a API
+          // não classificou esses locais, refine uma vez, na mesma sessão e na região pedida.
+          if (detalhar && !quadras.length && locais.some(function (item) {
+            return item && !item.types && typeof item.name === "string" && QUADRA.test(normalizarNome(item.name));
+          })) {
+            locais = await consultar(consulta + " quadra de esportes", sessao);
             if (minha !== sequencia) return;
-            var lista = Array.isArray(corpo && corpo.suggestions) ? corpo.suggestions : [];
-            sugestoes = lista.filter(function (item) {
-              return item && typeof item.placeId === "string" && typeof item.name === "string" && item.name.trim();
-            }).map(function (item) {
-              return {
-                placeId: item.placeId,
-                name: limpar(item.name, LOCAL_MAX),
-                address: limpar(item.address, ENDERECO_MAX),
-                description: limpar(item.description, ENDERECO_MAX),
-              };
+            if (!locais) { limparSugestoes("falha"); return; }
+            quadras = locais.filter(sugerirQuadra).filter(function (item) {
+              return normalizarNome(item.name + " " + (item.address || "")).includes(textoBusca);
             });
-            avisar();
+          }
+          sugestoes = quadras.map(function (item) {
+            return {
+              placeId: item.placeId,
+              name: limpar(item.name, LOCAL_MAX),
+              address: limpar(item.address, ENDERECO_MAX),
+              description: limpar(item.description, ENDERECO_MAX),
+            };
           });
-        }).catch(function () {
-          if (minha !== sequencia) return;
-          limparSugestoes();
-        });
+          situacao = "pronta";
+          avisar();
+        } catch (erro) {
+          if (minha === sequencia) limparSugestoes("falha");
+        }
       }, deps && typeof deps.atrasoMs === "number" ? deps.atrasoMs : ATRASO_MS);
     }
 
@@ -145,7 +185,7 @@
     }
 
     function estado() {
-      return { disponivel: disponivel, sugestoes: sugestoes.slice() };
+      return { disponivel: disponivel, situacao: situacao, sugestoes: sugestoes.slice() };
     }
 
     return {

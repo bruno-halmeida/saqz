@@ -25,6 +25,7 @@ function elemento() {
     setAttribute(k, v) { this['@' + k] = String(v); },
     getAttribute(k) { return '@' + k in this ? this['@' + k] : null; },
     removeAttribute(k) { delete this['@' + k]; },
+    append(texto) { this.textContent += texto; },
     appendChild(c) { this.filhos.push(c); return c; },
     removeChild(c) { this.filhos.splice(this.filhos.indexOf(c), 1); },
     get firstChild() { return this.filhos[0] || null; },
@@ -81,15 +82,15 @@ function backend({ vinculo = null, papel = { dono: 'OWNER', atleta: 'ATHLETE' },
   return { api, pedidos };
 }
 
-function abrir({ local = memoria(), sessao = memoria(), hash = '', srv = backend(), contas = { 'ana@exemplo.test': { senha: 'certa-123', uid: 'dono' } }, logado = null, userAgent, janela }) {
+function abrir({ guia = '', clipboard, local = memoria(), sessao = memoria(), hash = '', srv = backend(), contas = { 'ana@exemplo.test': { senha: 'certa-123', uid: 'dono' } }, logado = null, userAgent, janela }) {
   const els = new Map();
   const $ = (id) => { if (!els.has(id)) els.set(id, elemento()); return els.get(id); };
-  const location = { pathname: '/criar/lista/', search: `?grupo=${GRUPO}&jogo=${JOGO}`, hash, href: '' };
+  const location = { pathname: '/criar/lista/', search: `?grupo=${GRUPO}&jogo=${JOGO}&guia=${guia}`, hash, href: '' };
   const fb = firebaseFalso(contas, logado, janela);
   const ctx = vm.createContext({
     URLSearchParams, JSON, Promise, Date, Math, Array, Object, String, Number, Boolean, RegExp, Error, Uint8Array, setTimeout, setImmediate,
     crypto: { randomUUID: () => '5d2f4c1a-9b8e-4c7d-a6f5-3e2d1c0b9a87' },
-    navigator: { userAgent: userAgent || 'Mozilla/5.0 (Linux; Android 14)' },
+    navigator: { clipboard, userAgent: userAgent || 'Mozilla/5.0 (Linux; Android 14)' },
     history: { replaceState(_a, _b, url) { const i = url.indexOf('#'); location.hash = i >= 0 ? url.slice(i) : ''; } },
     document: {
       readyState: 'complete', title: '', visibilityState: 'visible',
@@ -246,7 +247,7 @@ test('a página da Lista: a tela de entrar no HTML, o conta.js antes da lista e 
   }
   assert.match(lista, /id="entrar-senha" type="password" autocomplete="current-password"/);
   assert.match(lista, /<a class="btn btn-contorno" href="\.\.\/#jogo">Criar um grupo<\/a>/);
-  assert.match(lista, /<script src="\.\.\/conta\.js\?v=4" defer><\/script>[\s\S]*<script src="lista\.js\?v=6" defer><\/script>/);
+  assert.match(lista, /<script src="\.\.\/conta\.js\?v=4" defer><\/script>[\s\S]*<script src="lista\.js\?v=7" defer><\/script>/);
   // O logo leva à raiz do site: no saqz.app é a landing, que não carrega o login do Firebase (a sessão fica).
   for (const pagina of [lista, criar]) assert.match(pagina, /<a href="\/" aria-label="Saqz, página inicial">/);
   const landing = ler('../landing-page/index.html');
@@ -297,4 +298,29 @@ test('no iPhone a Apple vem primeiro e o Google fica em contorno; no Instagram o
   const android = abrir({ local: guardado() });
   await esperar();
   assert.ok(!android.$('entrar-acoes').classList.contains('apple-primeiro'));
+});
+
+test('guia visual só lê no toque, preserva a confirmação e permite colagem manual', async () => {
+  let leituras = 0;
+  const clipboard = { async readText() {
+    leituras++;
+    if (leituras === 1) throw new Error('negado');
+    return leituras === 2 ? 'texto particular' : 'Convite do grupo ' + LINK;
+  } };
+  const p = abrir({ logado: 'dono', guia: 'visual', clipboard });
+  await esperar();
+  assert.ok(p.$('tela-lista').classList.contains('guia-visual'));
+  assert.equal(leituras, 0);
+  await p.tocar('colar');
+  assert.ok(p.visivel('colar-apoio'));
+  await p.tocar('colar');
+  assert.equal(p.$('link-grupo').value, '');
+  assert.ok(p.visivel('erro-link'));
+  await p.tocar('colar');
+  assert.equal(p.$('link-grupo').value, LINK);
+  const enviou = () => p.srv.pedidos.some(([m, url]) => m === 'PUT' && url.endsWith('/whatsapp-binding'));
+  assert.equal(enviou(), false);
+  assert.deepEqual(p.telaAberta(), ['lista']);
+  await p.tocar('colocar');
+  assert.equal(enviou(), true);
 });

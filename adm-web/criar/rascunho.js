@@ -31,6 +31,9 @@
   // Os mesmos limites do backend (GroupProfileDefaultsValidator e GameCapacity).
   var LIMITES = { nomeMin: 2, nomeMax: 80, localMin: 2, localMax: 120, enderecoMin: 5, enderecoMax: 300, vagasMin: 4, vagasMax: 100, diariaMax: 99999999 };
   var VAGAS_PADRAO = 12;
+  var VENCIMENTO_PADRAO = 10; // Mesmo padrão de GroupSetupDefaults no app.
+  // A cobrança (mensalidade e diária) não é perguntada aqui: fica para depois da lista, no app. O grupo nasce sem cobrança.
+  var PERGUNTAS = ["jogo", "vagas", "modalidade", "quando"];
 
   function dia(id) {
     for (var i = 0; i < DIAS.length; i++) if (DIAS[i].id === id) return DIAS[i];
@@ -55,12 +58,14 @@
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   var HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-  /** Rascunho novo: só dia, horário e local ficam para a pessoa; o resto já vem pronto e muda na prévia. */
+  /** Sugestões iniciais; a pessoa confirma cada escolha antes da prévia. */
   function novo(cryptoObj) {
     return {
       v: VERSAO,
       draftId: uuid(cryptoObj),
+      etapa: "jogo",
       weekday: null,
+      repeatWeekly: false,
       startTime: "20:00",
       venue: "",
       venueAddress: "",
@@ -70,6 +75,8 @@
       modality: "COURT_VOLLEYBALL",
       feeMode: "NONE",
       gameFeeCents: null,
+      monthlyFeeCents: null,
+      monthlyDueDay: VENCIMENTO_PADRAO,
       coupon: "",
     };
   }
@@ -86,11 +93,14 @@
     if (!bruto || typeof bruto !== "object" || bruto.v !== VERSAO) return null;
     var base = novo(cryptoObj);
     var capacidade = Math.round(Number(bruto.capacity));
-    var diaria = Math.round(Number(bruto.gameFeeCents));
-    return {
+    // Rascunho de quando havia a pergunta da cobrança (#valor): quem já tinha chegado nela segue para a prévia.
+    var etapa = bruto.etapa === "valor" ? "previa" : bruto.etapa;
+    var r = {
       v: VERSAO,
       draftId: typeof bruto.draftId === "string" && UUID.test(bruto.draftId) ? bruto.draftId.toLowerCase() : base.draftId,
+      etapa: PERGUNTAS.indexOf(etapa) >= 0 || etapa === "previa" ? etapa : "jogo",
       weekday: dia(bruto.weekday) ? bruto.weekday : null,
+      repeatWeekly: bruto.repeatWeekly === true,
       startTime: typeof bruto.startTime === "string" && HORA.test(bruto.startTime) ? bruto.startTime : base.startTime,
       venue: texto(bruto.venue, LIMITES.localMax),
       venueAddress: texto(bruto.venueAddress, LIMITES.enderecoMax),
@@ -98,10 +108,16 @@
       nameEdited: bruto.nameEdited === true,
       capacity: capacidade >= LIMITES.vagasMin && capacidade <= LIMITES.vagasMax ? capacidade : base.capacity,
       modality: modalidade(bruto.modality) ? bruto.modality : base.modality,
-      feeMode: bruto.feeMode === "CHARGE" ? "CHARGE" : "NONE",
-      gameFeeCents: diaria >= 1 && diaria <= LIMITES.diariaMax ? diaria : null,
+      // Cobrança de um rascunho antigo não vai: a pessoa não a vê mais no onboarding, e ela é ajustada depois no app.
+      feeMode: "NONE",
+      gameFeeCents: null,
+      monthlyFeeCents: null,
+      monthlyDueDay: VENCIMENTO_PADRAO,
       coupon: cupom(bruto.coupon),
     };
+    // Antes das cinco perguntas, dia, horário e local já liberavam a prévia.
+    if (bruto.etapa == null && jogoCompleto(r)) r.etapa = "previa";
+    return r;
   }
 
   function carregar(storage, cryptoObj) {
@@ -153,6 +169,8 @@
     if (local.length < LIMITES.localMin) erros.venue = "Diga onde é o jogo (pelo menos 2 letras).";
     return erros;
   }
+  function temDiaria(r) { return r.feeMode === "CHARGE" || r.feeMode === "BOTH"; }
+  function temMensalidade(r) { return r.feeMode === "MONTHLY" || r.feeMode === "BOTH"; }
   function errosDoAjuste(r) {
     var erros = {};
     if (r.nameEdited) {
@@ -160,13 +178,28 @@
       if (nome.length < LIMITES.nomeMin || nome.length > LIMITES.nomeMax) erros.name = "Use um nome de 2 a 80 letras.";
     }
     if (!(r.capacity >= LIMITES.vagasMin && r.capacity <= LIMITES.vagasMax)) erros.capacity = "As vagas vão de 4 a 100.";
-    if (r.feeMode === "CHARGE" && !(r.gameFeeCents >= 1 && r.gameFeeCents <= LIMITES.diariaMax)) {
+    if (temMensalidade(r)) {
+      if (!(r.monthlyFeeCents >= 1 && r.monthlyFeeCents <= LIMITES.diariaMax)) erros.monthlyFeeCents = "Diga o valor da mensalidade.";
+      if (!(Number.isInteger(r.monthlyDueDay) && r.monthlyDueDay >= 1 && r.monthlyDueDay <= 28)) erros.monthlyDueDay = "Escolha um dia de 1 a 28.";
+    }
+    if (temDiaria(r) && !(r.gameFeeCents >= 1 && r.gameFeeCents <= LIMITES.diariaMax)) {
       erros.gameFeeCents = "Diga o valor da diária.";
     }
     return erros;
   }
   function jogoCompleto(r) {
-    return Boolean(r) && Object.keys(errosDoJogo(r)).length === 0 && Object.keys(errosDoAjuste(r)).length === 0;
+    return Boolean(r) && Object.keys(errosDoJogo(r)).length === 0;
+  }
+
+  // A etapa marca até onde a pessoa confirmou as sugestões, mesmo ao voltar pelo histórico.
+  // Revalida respostas que ela possa ter apagado antes de usar Avançar no navegador.
+  function etapaLiberada(r) {
+    var erros = errosDoAjuste(r);
+    if (r.etapa === "jogo" || erros.name || (!r.nameEdited && !r.weekday)) return "jogo";
+    if (r.etapa === "vagas" || erros.capacity) return "vagas";
+    if (r.etapa === "modalidade" || !modalidade(r.modality)) return "modalidade";
+    if (r.etapa === "quando" || !jogoCompleto(r)) return "quando";
+    return "previa";
   }
 
   /** "15", "15,5", "R$ 15,50" ou "1.250,00" em centavos; null se não der para ler. */
@@ -184,41 +217,48 @@
     var milhar = String(inteiro).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
     return "R$ " + milhar + "," + (resto.length < 2 ? "0" + resto : resto);
   }
-  function valorDaDiaria(r) {
-    return r.feeMode === "CHARGE" && r.gameFeeCents ? "Diária " + reais(r.gameFeeCents) : "Sem diária";
+  function valores(r) {
+    var partes = [];
+    if (temMensalidade(r)) partes.push(r.monthlyFeeCents ? reais(r.monthlyFeeCents) + "/mês" : "Mensalidade a definir");
+    if (temDiaria(r)) partes.push(r.gameFeeCents ? reais(r.gameFeeCents) + "/jogo" : "Diária a definir");
+    return partes.join(" · ").replace(/R\$ /g, "R$\u00a0") || "Sem cobrança";
   }
 
-  /** O cartão do jogo: título, "Quintas, 20:00 · Arena Central" e "12 vagas · Quadra · Sem diária". */
-  function resumo(r) {
-    var d = dia(r.weekday);
-    var quando = (d ? d.plural + ", " : "") + (r.startTime || "");
+  /** O ingresso e o resumo ao lado da conta usam os mesmos dados do jogo. */
+  function resumo(r, agora) {
+    var inicio = proximoJogo(r, agora);
+    var diaHora = inicio ? maiuscula(dia(r.weekday).nome) + ", " + diaMes(inicio) + " às " + r.startTime : r.startTime || "";
+    var quando = diaHora + (inicio && r.repeatWeekly ? " · Toda semana" : "");
+    var esporte = (modalidade(r.modality) || MODALIDADES[0]).nome;
     var local = (r.venue || "").trim();
     return {
       titulo: nomeDoGrupo(r),
+      modalidade: esporte,
+      vagas: r.capacity,
+      diaHora: diaHora,
       quando: quando,
       onde: local,
       quandoEOnde: local ? quando + " · " + local : quando,
-      detalhes: r.capacity + " vagas · " + (modalidade(r.modality) || MODALIDADES[0]).nome + " · " + valorDaDiaria(r),
+      detalhes: r.capacity + " vagas · " + esporte,
     };
   }
 
-  /**
-   * Próximo dia/hora do jogo a partir de `agora`, no relógio do navegador (a mesma conta do backend, que usa o fuso
-   * do grupo; para a prévia basta o do aparelho). Só para o exemplo: a data de verdade vem da resposta da gravação.
-   */
+  function diaMes(data) {
+    return String(data.getDate()).padStart(2, "0") + "/" + String(data.getMonth() + 1).padStart(2, "0");
+  }
+  // O servidor faz a mesma conta na gravação. A data nunca fica congelada no rascunho.
   function proximoJogo(r, agora) {
     var d = dia(r.weekday);
     if (!d || !HORA.test(r.startTime || "")) return null;
+    agora = agora || new Date();
     var partes = r.startTime.split(":");
-    var base = new Date(agora.getTime());
-    base.setHours(Number(partes[0]), Number(partes[1]), 0, 0);
-    var dias = (d.js - base.getDay() + 7) % 7;
-    base.setDate(base.getDate() + dias);
-    if (base.getTime() <= agora.getTime()) base.setDate(base.getDate() + 7);
+    var dias = (d.js - agora.getDay() + 7) % 7;
+    var base = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() + dias, Number(partes[0]), Number(partes[1]));
+    if (base <= agora) base.setDate(base.getDate() + 7);
     return base;
   }
   function dataCurta(data) {
-    return DIAS.filter(function (d) { return d.js === data.getDay(); })[0].nome + ", " + data.getDate() + "/" + (data.getMonth() + 1);
+    return DIAS[(data.getDay() + 6) % 7].nome + ", " + data.getDate() + "/" + (data.getMonth() + 1);
   }
   function maiuscula(texto) {
     return texto ? texto.charAt(0).toUpperCase() + texto.slice(1) : texto;
@@ -254,40 +294,47 @@
     }
   }
 
-  /** Corpo de POST /api/onboarding/group-and-game (contrato da fatia 1). */
+  /**
+   * Corpo de POST /api/onboarding/group-and-game (contrato da fatia 1). O onboarding não pergunta a cobrança, então sai
+   * sempre `game.noGameFee: true` e sem `group.monthlyFeeCents`; os campos de cobrança seguem aceitos pelo contrato.
+   */
   function pedido(r, fuso) {
-    var cobra = r.feeMode === "CHARGE" && r.gameFeeCents;
-    var local = { name: (r.venue || "").trim() };
-    var endereco = (r.venueAddress || "").trim();
-    if (endereco.length >= LIMITES.enderecoMin) local.address = endereco.slice(0, LIMITES.enderecoMax);
+    var grupo = { name: nomeDoGrupo(r), modality: r.modality };
+    if (temMensalidade(r)) {
+      grupo.monthlyFeeCents = r.monthlyFeeCents;
+      grupo.monthlyDueDay = r.monthlyDueDay;
+    }
     var jogo = {
       weekday: r.weekday,
+      repeatWeekly: r.repeatWeekly === true,
       startTime: r.startTime,
-      venue: local,
+      venue: { name: (r.venue || "").trim() },
       capacity: r.capacity,
     };
-    if (cobra) jogo.gameFeeCents = r.gameFeeCents;
+    var endereco = texto(r.venueAddress, LIMITES.enderecoMax).trim();
+    if (endereco.length >= LIMITES.enderecoMin) jogo.venue.address = endereco;
+    if (temDiaria(r) && r.gameFeeCents) jogo.gameFeeCents = r.gameFeeCents;
     else jogo.noGameFee = true;
     return {
       draftId: r.draftId,
       timeZone: fuso || FUSO_PADRAO,
-      group: { name: nomeDoGrupo(r), modality: r.modality },
+      group: grupo,
       game: jogo,
     };
   }
 
   /**
    * Para onde levar a pessoa quando o backend recusa um campo (fieldErrors com os nomes da web).
-   * Todos os campos ficam no passo 1 ("jogo"); `campo`: a chave do controle na página.
+   * `tela`: "jogo" (passo 1) ou "ajuste" (o Editar da prévia); `campo`: o id do controle na página.
    */
   function destinoDoErro(campo) {
-    if (campo === "group.name") return { tela: "jogo", campo: "name" };
-    if (campo === "group.modality") return { tela: "jogo", campo: "modality" };
-    if (campo === "game.weekday") return { tela: "jogo", campo: "weekday" };
+    if (campo === "game.weekday" || campo === "game.localDate") return { tela: "jogo", campo: "weekday" };
     if (campo === "game.startTime" || campo === "game.durationMinutes") return { tela: "jogo", campo: "startTime" };
     if (campo.indexOf("game.venue") === 0) return { tela: "jogo", campo: "venue" };
-    if (campo === "game.capacity") return { tela: "jogo", campo: "capacity" };
-    if (campo === "game.gameFeeCents" || campo === "game.noGameFee") return { tela: "jogo", campo: "gameFeeCents" };
+    if (campo === "group.name") return { tela: "ajuste", campo: "name" };
+    if (campo === "game.capacity") return { tela: "ajuste", campo: "capacity" };
+    if (campo === "group.modality") return { tela: "ajuste", campo: "modality" };
+    // A cobrança não aparece no onboarding: um erro nela vira o aviso genérico ("Não deu para salvar agora").
     return null;
   }
   var MENSAGENS = {
@@ -296,7 +343,6 @@
     venue: "Confira o local: de 2 a 120 letras.",
     name: "Use um nome de 2 a 80 letras.",
     capacity: "As vagas vão de 4 a 100.",
-    gameFeeCents: "Confira o valor da diária.",
     modality: "Escolha a modalidade.",
   };
   /** Erros 400 do backend agrupados pela tela onde a pessoa corrige; o primeiro decide para onde ela vai. */
@@ -308,6 +354,7 @@
       if (!destino) return;
       var mensagens = fieldErrors[campo] || [];
       var mensagem = mensagens.indexOf("objectionable") >= 0 ? "Escolha outro nome para o grupo." : MENSAGENS[destino.campo];
+      if (campo === "game.localDate") mensagem = "Confira a data e o horário do primeiro jogo.";
       if (!porCampo[destino.campo]) porCampo[destino.campo] = mensagem;
       if (!primeiro || (primeiro.tela === "ajuste" && destino.tela === "jogo")) primeiro = destino;
     });
@@ -319,7 +366,10 @@
     DIAS: DIAS,
     MODALIDADES: MODALIDADES,
     LIMITES: LIMITES,
+    PERGUNTAS: PERGUNTAS,
+    etapaLiberada: etapaLiberada,
     dia: dia,
+    diaMes: diaMes,
     modalidade: modalidade,
     uuid: uuid,
     novo: novo,
@@ -336,7 +386,9 @@
     jogoCompleto: jogoCompleto,
     centavos: centavos,
     reais: reais,
-    valorDaDiaria: valorDaDiaria,
+    temDiaria: temDiaria,
+    temMensalidade: temMensalidade,
+    valores: valores,
     resumo: resumo,
     proximoJogo: proximoJogo,
     exemplo: exemplo,

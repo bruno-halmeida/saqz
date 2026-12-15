@@ -65,7 +65,7 @@ test('busca só consulta o backend quando disponível e com pelo menos 3 caracte
   relogio.disparar();
   await new Promise((r) => setImmediate(r));
 
-  assert.equal(chamadas[1], 'https://api.saqz.app/api/places/autocomplete?q=columbia&session=tok-1');
+  assert.equal(chamadas[1], 'https://api.saqz.app/api/places/autocomplete?q=columbia%20quadra&session=tok-1&sportsOnly=true');
   assert.equal(ultimoEstado.sugestoes.length, 1);
   assert.equal(ultimoEstado.sugestoes[0].name, 'Arena Columbia');
 
@@ -74,11 +74,94 @@ test('busca só consulta o backend quando disponível e com pelo menos 3 caracte
   assert.deepEqual(escolhido, { name: 'Arena Columbia', address: 'Rua A, 100 - São Paulo, SP' });
   assert.deepEqual(ultimoEstado.sugestoes, []);
 
-  // Próxima busca abre uma sessão nova.
-  busca.buscar('ceret');
+  // A nova sessão mantém o filtro sem repetir o termo esportivo da consulta.
+  busca.buscar('Arena Sul');
   relogio.disparar();
   await new Promise((r) => setImmediate(r));
-  assert.equal(chamadas[3], 'https://api.saqz.app/api/places/autocomplete?q=ceret&session=tok-2');
+  assert.equal(chamadas[3], 'https://api.saqz.app/api/places/autocomplete?q=Arena%20Sul&session=tok-2&sportsOnly=true');
+});
+
+test('sugestões de quadra ignoram cidades, ruas e estabelecimentos sem relação com o jogo', async () => {
+  const relogio = relogioFalso();
+  let suggestions = [];
+  const busca = L.criarBusca({
+    apiBaseUrl: 'https://api.saqz.app',
+    novoToken: () => 'tok-1',
+    agendar: relogio.agendar,
+    cancelar: relogio.cancelar,
+    fetch: async (url) => resposta(200, url.endsWith('/availability') ? { enabled: true } : { suggestions }),
+  });
+  await busca.conferir();
+  async function sugerir(itens) {
+    suggestions = itens.map((item, i) => ({ placeId: 'p' + i, ...item }));
+    busca.buscar('Columbia');
+    relogio.disparar();
+    await new Promise((r) => setImmediate(r));
+    assert.equal(busca.estado().situacao, 'pronta');
+    return busca.estado().sugestoes.map((s) => s.name);
+  }
+  assert.deepEqual(await sugerir([
+    { name: 'Arena Sul', types: ['locality', 'political'] },
+    { name: 'Quadra Central', types: ['route'] },
+    { name: 'Arena Fitness', types: ['sports_complex'] },
+    { name: 'Ginásio Poliesportivo', types: ['sports_activity_location'] },
+    { name: 'Columbia', types: ['sports_complex', 'establishment'] },
+  ]), ['Ginásio Poliesportivo', 'Columbia']);
+  // Respostas sem a categoria do Google precisam de evidência no nome do local.
+  assert.deepEqual(await sugerir([
+    { name: 'Igreja do Evangelho Quadrangular' },
+    { name: 'Espaço para Festas ARENA AQUARIUS BEACH' },
+    { name: 'Arena Columbia' },
+    { name: 'Quadras cobertas' },
+    { name: 'Vôlei da Vila' },
+  ]), ['Arena Columbia', 'Quadras cobertas', 'Vôlei da Vila']);
+  assert.deepEqual(await sugerir([
+    { name: 'Columbia', address: 'Rua da Quadra', description: 'Columbia, Arena Sul' },
+    { name: 'Quadra', address: 'São Paulo' },
+    { name: 'Rua das Quadras' },
+    { name: 'Quadra 102 Sul' },
+    { name: 'Bairro Arena' },
+  ]), []);
+  assert.deepEqual(await sugerir([
+    { name: 'Quadra da Mangueira' },
+    { name: 'Quadra da Escola de Samba Cidade Jardim' },
+    { name: 'Quadra de Esportes da Tavares Bastos' },
+    { name: 'Quadra de Areia' },
+    { name: 'Quadra da Vila', types: ['sports_club'] },
+  ]), ['Quadra de Esportes da Tavares Bastos', 'Quadra de Areia', 'Quadra da Vila']);
+});
+
+test('quando quadra só traz endereços sem categoria, refina a busca uma vez na mesma sessão e na cidade pedida', async () => {
+  const relogio = relogioFalso();
+  const chamadas = [];
+  const busca = L.criarBusca({
+    apiBaseUrl: 'https://api.saqz.app',
+    novoToken: () => 'tok-1',
+    agendar: relogio.agendar,
+    cancelar: relogio.cancelar,
+    fetch: async (url) => {
+      if (url.endsWith('/availability')) return resposta(200, { enabled: true });
+      const parametros = new URL(url).searchParams;
+      chamadas.push(Object.fromEntries(parametros));
+      return resposta(200, { suggestions: chamadas.length === 1
+        ? [{ placeId: 'p1', name: 'Quadra 102 Sul', address: 'Brasília, DF' }]
+        : [
+          { placeId: 'p2', name: 'Quadra de Esportes 316 Norte', address: 'Asa Norte, Brasília, DF' },
+          { placeId: 'p3', name: 'Quadra de Esportes', address: 'Foz do Iguaçu, PR' },
+          { placeId: 'p4', name: 'Quadra 508 Conjunto 06', address: 'Brasília, DF' },
+        ],
+      });
+    },
+  });
+  await busca.conferir();
+  busca.buscar('brasilia');
+  relogio.disparar();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(chamadas, [
+    { q: 'brasilia quadra', session: 'tok-1', sportsOnly: 'true' },
+    { q: 'brasilia quadra de esportes', session: 'tok-1', sportsOnly: 'true' },
+  ]);
+  assert.deepEqual(busca.estado().sugestoes.map(s => s.placeId), ['p2']);
 });
 
 test('sem disponibilidade ou em falha do backend, o campo continua livre e escolher usa a sugestão', async () => {
@@ -131,11 +214,40 @@ test('resposta atrasada de uma busca antiga não sobrescreve a busca nova', asyn
   await new Promise((r) => setImmediate(r));
   assert.equal(pendentes.length, 2);
 
-  pendentes[1].resolve(resposta(200, { suggestions: [{ placeId: 'p2', name: 'CERET', address: 'Tatuapé' }] }));
+  pendentes[1].resolve(resposta(200, { suggestions: [{ placeId: 'p2', name: 'CERET', address: 'Tatuapé', types: ['sports_complex'] }] }));
   await new Promise((r) => setImmediate(r));
   assert.equal(ultimo.sugestoes[0].name, 'CERET');
 
-  pendentes[0].resolve(resposta(200, { suggestions: [{ placeId: 'p1', name: 'Columbia', address: 'Centro' }] }));
+  pendentes[0].resolve(resposta(200, { suggestions: [{ placeId: 'p1', name: 'Arena Columbia', address: 'Centro' }] }));
   await new Promise((r) => setImmediate(r));
   assert.equal(ultimo.sugestoes[0].name, 'CERET', 'resposta velha ignorada');
+});
+
+test('diferencia lista vazia, falha e cancelamento sem deixar uma sugestão antiga selecionável', async () => {
+  const relogio = relogioFalso();
+  const busca = L.criarBusca({
+    apiBaseUrl: 'https://api.saqz.app',
+    novoToken: () => 'sessao',
+    agendar: relogio.agendar,
+    cancelar: relogio.cancelar,
+    fetch: async (url) => {
+      if (url.endsWith('/availability')) return resposta(200, { enabled: true });
+      if (url.includes('q=falha')) return resposta(429, {});
+      return resposta(200, { suggestions: url.includes('q=vazia') ? [] : [{ name: 'Arena', placeId: '1' }] });
+    },
+  });
+  await busca.conferir();
+  for (const [texto, situacao, total] of [['arena', 'pronta', 1], ['vazia', 'pronta', 0], ['falha', 'falha', 0]]) {
+    busca.buscar(texto);
+    assert.equal(busca.estado().situacao, 'buscando');
+    assert.deepEqual(busca.estado().sugestoes, []);
+    relogio.disparar();
+    await new Promise((r) => setImmediate(r));
+    assert.equal(busca.estado().situacao, situacao);
+    assert.equal(busca.estado().sugestoes.length, total);
+  }
+  busca.buscar('arena');
+  busca.fechar();
+  assert.equal(relogio.pendentes(), 0);
+  assert.equal(busca.estado().situacao, 'fechada');
 });

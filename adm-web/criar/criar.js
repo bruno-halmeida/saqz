@@ -1,17 +1,22 @@
-// Onboarding do organizador na web (saqz.app/criar/): passo 1 (dia, horário e local), prévia com o Editar e conta.
-// As telas são âncoras (#jogo, #previa, #conta): o voltar do navegador funciona e a volta do Google cai na mesma tela.
+// Onboarding do organizador: quatro perguntas, prévia e conta. Cada pergunta tem sua própria âncora.
+// A cobrança não é perguntada: o grupo nasce sem cobrança e o Pronto (lista/) sugere completá-la no app.
 // O rascunho fica no localStorage (rascunho.js) até a conta existir; a gravação é do conta.js.
 (function () {
   "use strict";
 
   var R = window.SaqzRascunho;
-  var L = window.SaqzLugares;
   var C = window.SaqzConta;
   var M = window.SaqzMedicao;
   var TELAS = ["jogo", "previa", "conta"];
+  var PERGUNTAS = R.PERGUNTAS;
+  var ROTAS = PERGUNTAS.concat(["previa", "conta"]);
+  var pergunta = null;
   var TITULOS = {
-    jogo: "Monte seu grupo · Saqz",
-    previa: "Seu jogo está pronto · Saqz",
+    jogo: "Nome do grupo · Saqz",
+    vagas: "Vagas por jogo · Saqz",
+    modalidade: "Modalidade · Saqz",
+    quando: "Dia, horário e local · Saqz",
+    previa:"Seu jogo está pronto · Saqz",
     conta: "Falta só a sua conta · Saqz",
   };
   // A tela Lista no grupo (lista/) mostra o grupo e o jogo na hora com o que a gravação devolveu.
@@ -41,10 +46,8 @@
   var medidor = M ? M.criarMedidor({ track: medir, armazenamento: local }) : null;
   function medirTela(destino) { try { if (medidor) medidor.passo(M.telaDoCriar(destino), rascunho.draftId); } catch (ignorado) {} }
   var tela = null;
+  var edicao = null;
   var errosPendentesDoJogo = null;
-  var buscaDeLocais = null;
-  var sugestoesLocais = [];
-  var sugestaoAtiva = -1;
   // Conta: parado | entrando | salvando | erro.
   var estadoConta = "parado";
   var erroConta = null;
@@ -59,20 +62,20 @@
   function radioMarcado(nome) { return document.querySelector('input[name="' + nome + '"]:checked'); }
   function primeiroRadio(nome) { return radioMarcado(nome) || document.querySelector('input[name="' + nome + '"]'); }
   var CAMPOS_JOGO = {
-    name: { erro: "erro-name", caixa: "entrada-name", foco: function () { return $("nome-grupo"); } },
-    modality: { erro: "erro-modality", caixa: "seg-modalidade", segmentado: true, foco: function () { return primeiroRadio("modalidade"); } },
     weekday: { erro: "erro-weekday", caixa: "seg-dia", segmentado: true, foco: function () { return primeiroRadio("dia"); } },
-    startTime: { erro: "erro-startTime", caixa: "entrada-startTime", foco: function () { return $("horario"); } },
+    startTime: { erro: "erro-startTime", caixa: "horario", foco: function () { return $("horario"); } },
     venue: { erro: "erro-venue", caixa: "entrada-venue", foco: function () { return $("local"); } },
-    capacity: { erro: "erro-capacity", foco: function () { return $("vagas"); } },
-    gameFeeCents: { erro: "erro-gameFeeCents", caixa: "entrada-gameFeeCents", foco: function () { return $("valor-diaria"); } },
+  };
+  var CAMPOS_AJUSTE = {
+    name: { erro: "erro-name", caixa: "entrada-name", foco: function () { return $("ajuste-nome"); } },
+    capacity: { erro: "erro-capacity", foco: function () { return $("ajuste-vagas"); } },
+    modality: { erro: "erro-modality", caixa: "seg-modalidade", segmentado: true, foco: function () { return primeiroRadio("modalidade"); } },
   };
   function mostrarErro(campo, mensagem) {
     var erro = $(campo.erro);
-    if (!erro) return;
     erro.textContent = mensagem || "";
     erro.hidden = !mensagem;
-    if (campo.caixa && $(campo.caixa)) $(campo.caixa).classList.toggle(campo.segmentado ? "invalido" : "invalida", Boolean(mensagem));
+    if (campo.caixa) $(campo.caixa).classList.toggle(campo.segmentado ? "invalido" : "invalida", Boolean(mensagem));
     var foco = campo.foco();
     if (foco && !campo.segmentado) {
       if (mensagem) foco.setAttribute("aria-invalid", "true"); else foco.removeAttribute("aria-invalid");
@@ -93,336 +96,298 @@
     if (elemento.scrollIntoView) elemento.scrollIntoView({ block: "center" });
   }
 
-  // ---------- Resumo (cartão do jogo na prévia e na conta) ----------
+  // ---------- Resumo ----------
   function pintarResumo() {
     var resumo = R.resumo(rascunho);
+    todos("[data-semanal]").forEach(function (el) { el.hidden = !rascunho.repeatWeekly; });
     todos("[data-resumo]").forEach(function (el) { el.textContent = resumo[el.getAttribute("data-resumo")] || ""; });
   }
 
   // ---------- Passo 1 ----------
-  function centavosNoCampo(valor) { return valor ? R.reais(valor).replace("R$ ", "") : ""; }
-  function vagasValidas(valor) { return Math.min(R.LIMITES.vagasMax, Math.max(R.LIMITES.vagasMin, valor)); }
-  function pintarVagas() {
-    if ($("vagas")) $("vagas").value = String(rascunho.capacity);
-    if ($("vagas-menos")) $("vagas-menos").disabled = rascunho.capacity <= R.LIMITES.vagasMin;
-    if ($("vagas-mais")) $("vagas-mais").disabled = rascunho.capacity >= R.LIMITES.vagasMax;
-  }
-  function errosDoFormulario() {
-    return Object.assign({}, R.errosDoJogo(rascunho), R.errosDoAjuste(rascunho));
-  }
-  // Computador: a lista do WhatsApp ao lado do formulário acompanha o que a pessoa escolhe.
+  // O ingresso e os atalhos de horário refletem o mesmo rascunho.
   function pintarAoVivo() {
     var exemplo = R.exemplo(rascunho, new Date());
-    var local = (rascunho.venue || "").trim();
+    var etapa = ROTAS.indexOf(rascunho.etapa);
+    var descricao = etapa >= ROTAS.indexOf("modalidade") ? R.modalidade(rascunho.modality).nome : "Seu jogo";
     var valores = {
+      descricao: descricao,
       nome: R.nomeDoGrupo(rascunho),
-      quando: exemplo ? exemplo.dataCurta + " às " + exemplo.hora : "escolha o dia e o horário",
-      local: local || "onde é o jogo?",
-      vagas: String(rascunho.capacity),
+      quando: exemplo ? exemplo.dataCurta + " às " + exemplo.hora + (rascunho.repeatWeekly ? " · Semanal" : "") : (rascunho.weekday ? "Horário a definir" : "Dia a definir"),
+      local: rascunho.venue.trim() || "Local a definir",
+      vagas: R.errosDoAjuste(rascunho).capacity ? "–" : String(rascunho.capacity),
     };
     todos("[data-vivo]").forEach(function (el) { el.textContent = valores[el.getAttribute("data-vivo")]; });
-  }
-  function pintarEnderecoLocal() {
-    var el = $("local-endereco");
-    if (!el) return;
-    var endereco = (rascunho.venueAddress || "").trim();
-    el.textContent = endereco;
-    el.hidden = !endereco;
-  }
-  function pintarSugestoesLocais(lista) {
-    sugestoesLocais = Array.isArray(lista) ? lista : [];
-    sugestaoAtiva = -1;
-    var caixa = $("local-sugestoes");
-    var campo = $("local");
-    if (!caixa || !campo) return;
-    caixa.textContent = "";
-    campo.removeAttribute("aria-activedescendant");
-    if (!sugestoesLocais.length) {
-      caixa.hidden = true;
-      campo.setAttribute("aria-expanded", "false");
-      return;
-    }
-    sugestoesLocais.forEach(function (item, indice) {
-      var botao = document.createElement("button");
-      botao.type = "button";
-      botao.className = "sugestao";
-      botao.id = "local-sugestao-" + indice;
-      botao.setAttribute("role", "option");
-      botao.setAttribute("aria-selected", "false");
-      var pino = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      pino.setAttribute("width", "18");
-      pino.setAttribute("height", "18");
-      pino.setAttribute("viewBox", "0 0 24 24");
-      pino.setAttribute("fill", "none");
-      pino.setAttribute("stroke", "currentColor");
-      pino.setAttribute("stroke-width", "2");
-      pino.setAttribute("stroke-linecap", "round");
-      pino.setAttribute("stroke-linejoin", "round");
-      pino.setAttribute("aria-hidden", "true");
-      var caminho = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      caminho.setAttribute("d", "M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0");
-      var circulo = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      circulo.setAttribute("cx", "12");
-      circulo.setAttribute("cy", "10");
-      circulo.setAttribute("r", "3");
-      pino.appendChild(caminho);
-      pino.appendChild(circulo);
-      botao.appendChild(pino);
-
-      var texto = document.createElement("span");
-      texto.className = "sugestao-texto";
-      var nome = document.createElement("span");
-      nome.className = "sugestao-nome";
-      nome.textContent = item.name;
-      texto.appendChild(nome);
-      if (item.address) {
-        var endereco = document.createElement("span");
-        endereco.className = "sugestao-endereco";
-        endereco.textContent = item.address;
-        texto.appendChild(endereco);
-      }
-      botao.appendChild(texto);
-      // mousedown evita perder o foco do campo antes de o clique escolher a quadra.
-      botao.addEventListener("mousedown", function (evento) { evento.preventDefault(); });
-      botao.addEventListener("click", function () { escolherLocal(item); });
-      caixa.appendChild(botao);
+    todos("[data-hora]").forEach(function (el) {
+      el.setAttribute("aria-pressed", String(el.getAttribute("data-hora") === rascunho.startTime));
     });
-    // Termos do Google Places: a lista de sugestões leva a atribuição à Google.
-    var google = document.createElement("span");
-    google.className = "sugestoes-google";
-    google.textContent = "Powered by Google";
-    caixa.appendChild(google);
-    caixa.hidden = false;
-    campo.setAttribute("aria-expanded", "true");
   }
-  function destacarSugestao(indice) {
-    var caixa = $("local-sugestoes");
-    var campo = $("local");
-    if (!caixa || !campo || !sugestoesLocais.length) return;
-    var botoes = todos(".sugestao", caixa);
-    sugestaoAtiva = indice;
-    botoes.forEach(function (botao, i) {
-      var ativo = i === sugestaoAtiva;
-      botao.classList.toggle("ativa", ativo);
-      botao.setAttribute("aria-selected", String(ativo));
+  function pintarJogo(destino) {
+    pergunta = destino;
+    var indice = PERGUNTAS.indexOf(pergunta);
+    PERGUNTAS.forEach(function (nome) { $("passo-" + nome).hidden = nome !== pergunta; });
+    $("form-jogo").setAttribute("data-passo", pergunta);
+    $("tela-jogo").setAttribute("aria-labelledby", pergunta + "-titulo");
+    $("anterior").hidden = indice === 0;
+    if (indice) $("anterior").href = "#" + PERGUNTAS[indice - 1];
+    $("avanco").value = indice + 1;
+    $("numero-pergunta").textContent = (indice + 1) + " de " + PERGUNTAS.length;
+    $("continuar").textContent = indice === PERGUNTAS.length - 1 ? "Ver como fica" : "Continuar";
+    $("grupo-nome").value = rascunho.nameEdited ? rascunho.name : (rascunho.weekday ? R.nomePadrao(rascunho) : "");
+    $("grupo-vagas").value = rascunho.capacity == null ? "" : String(rascunho.capacity);
+    pintarControlesVagas();
+    todos('input[name="esporte"]').forEach(function (radio) { radio.checked = radio.value === rascunho.modality; });
+    ["nome", "vagas"].forEach(function (campo) { erroGrupo(campo, null); });
+    pintarAoVivo();
+    pintarAgenda();
+    pintarLocal();
+    mostrarErros(CAMPOS_JOGO, {});
+  }
+  function erroGrupo(campo, texto) {
+    var erro = $("erro-grupo-" + campo);
+    erro.hidden = !texto;
+    erro.textContent = texto || "";
+    $("grupo-" + campo).setAttribute("aria-invalid", String(Boolean(texto)));
+    if (texto) focar($("grupo-" + campo));
+  }
+  function pintarControlesVagas() {
+    $("diminuir-vagas").disabled = rascunho.capacity <= R.LIMITES.vagasMin;
+    $("aumentar-vagas").disabled = rascunho.capacity >= R.LIMITES.vagasMax;
+    todos(".atalhos-vagas button").forEach(function (botao) {
+      botao.setAttribute("aria-pressed", String(Number(botao.value) === rascunho.capacity));
     });
-    if (sugestaoAtiva >= 0 && botoes[sugestaoAtiva]) campo.setAttribute("aria-activedescendant", botoes[sugestaoAtiva].id);
-    else campo.removeAttribute("aria-activedescendant");
   }
-  function escolherLocal(sugestao) {
-    if (!sugestao) return;
-    rascunho.venue = (sugestao.name || "").slice(0, R.LIMITES.localMax);
-    rascunho.venueAddress = (sugestao.address || "").slice(0, R.LIMITES.enderecoMax);
-    $("local").value = rascunho.venue;
+  function atualizarGrupo() {
     guardar();
     pintarAoVivo();
-    pintarEnderecoLocal();
-    if (rascunho.venue.trim().length >= R.LIMITES.localMin) mostrarErro(CAMPOS_JOGO.venue, null);
-    if (!buscaDeLocais) return;
-    var pedidoAtual = rascunho.venue;
-    buscaDeLocais.escolher(sugestao).then(function (detalhe) {
-      if (!detalhe || rascunho.venue !== pedidoAtual) return;
-      rascunho.venue = (detalhe.name || rascunho.venue).slice(0, R.LIMITES.localMax);
-      rascunho.venueAddress = (detalhe.address || rascunho.venueAddress).slice(0, R.LIMITES.enderecoMax);
-      if ($("local").value !== rascunho.venue) $("local").value = rascunho.venue;
-      guardar();
-      pintarAoVivo();
-      pintarEnderecoLocal();
-      if (rascunho.venue.trim().length >= R.LIMITES.localMin) mostrarErro(CAMPOS_JOGO.venue, null);
-    });
   }
-  function abrirSeletorDeHorario() {
-    var campo = $("horario");
-    if (!campo) return;
-    if (typeof campo.showPicker === "function") {
-      try { campo.showPicker(); } catch (ignorado) {}
-    }
-  }
-  function pintarJogo() {
-    pintarAoVivo();
-    if ($("nome-grupo") && $("nome-grupo").value !== R.nomeDoGrupo(rascunho)) $("nome-grupo").value = R.nomeDoGrupo(rascunho);
-    todos('input[name="modalidade"]').forEach(function (radio) { radio.checked = radio.value === rascunho.modality; });
-    todos('input[name="dia"]').forEach(function (radio) { radio.checked = radio.value === rascunho.weekday; });
-    if ($("horario").value !== rascunho.startTime) $("horario").value = rascunho.startTime || "";
+  var buscaLocal = null;
+  function pintarLocal() {
     if ($("local").value !== rascunho.venue) $("local").value = rascunho.venue;
-    pintarEnderecoLocal();
-    pintarVagas();
-    todos('input[name="diaria"]').forEach(function (radio) { radio.checked = radio.value === rascunho.feeMode; });
-    if ($("entrada-gameFeeCents")) $("entrada-gameFeeCents").hidden = rascunho.feeMode !== "CHARGE";
-    if ($("valor-diaria") && document.activeElement !== $("valor-diaria")) $("valor-diaria").value = centavosNoCampo(rascunho.gameFeeCents);
-    if (errosPendentesDoJogo) {
-      var primeiro = mostrarErros(CAMPOS_JOGO, errosPendentesDoJogo);
-      errosPendentesDoJogo = null;
-      if (primeiro) focar(CAMPOS_JOGO[primeiro].foco());
-    }
+    $("limpar-local").hidden = !rascunho.venue;
+    $("local-endereco").textContent = rascunho.venueAddress;
+    $("local-endereco").hidden = !rascunho.venueAddress;
   }
-  function ligarJogo() {
-    if ($("nome-grupo")) {
-      $("nome-grupo").addEventListener("input", function () {
-        rascunho = R.comNome(rascunho, $("nome-grupo").value);
-        guardar();
-        mostrarErro(CAMPOS_JOGO.name, null);
-        pintarResumo();
-        pintarAoVivo();
-      });
-      $("nome-grupo").addEventListener("blur", function () {
-        if (!$("nome-grupo").value.trim()) $("nome-grupo").value = R.nomeDoGrupo(rascunho);
-      });
-    }
-    todos('input[name="modalidade"]').forEach(function (radio) {
-      radio.addEventListener("change", function () {
-        rascunho.modality = radio.value;
-        if (!rascunho.nameEdited && $("nome-grupo")) $("nome-grupo").value = R.nomePadrao(rascunho);
-        guardar();
-        mostrarErro(CAMPOS_JOGO.modality, null);
-        pintarResumo();
-        pintarAoVivo();
-      });
-    });
-    todos('input[name="dia"]').forEach(function (radio) {
-      radio.addEventListener("change", function () {
-        rascunho.weekday = radio.value;
-        if (!rascunho.nameEdited && $("nome-grupo")) $("nome-grupo").value = R.nomePadrao(rascunho);
-        guardar();
-        mostrarErro(CAMPOS_JOGO.weekday, null);
-        pintarResumo();
-        pintarAoVivo();
-      });
-    });
-    function lerHorario() {
-      var valor = String($("horario").value || "").slice(0, 5);
-      rascunho.startTime = /^\d\d:\d\d$/.test(valor) ? valor : "";
-      guardar();
-      pintarAoVivo();
-      if (rascunho.startTime) mostrarErro(CAMPOS_JOGO.startTime, null);
-    }
-    $("horario").addEventListener("input", lerHorario);
-    $("horario").addEventListener("change", lerHorario);
-    if ($("entrada-startTime")) {
-      $("entrada-startTime").addEventListener("click", function (evento) {
-        if (evento.target !== $("horario")) $("horario").focus();
-        abrirSeletorDeHorario();
-      });
-    }
-    if (L) {
-      var config = window.SAQZ_FIREBASE_CONFIG || {};
-      buscaDeLocais = L.criarBusca({
-        apiBaseUrl: config.apiBaseUrl,
-        fetch: function (url, opcoes) { return window.fetch(url, opcoes); },
-        novoToken: function () { return R.uuid(); },
-        aoMudar: function (estado) { pintarSugestoesLocais(estado.sugestoes); },
-      });
-      buscaDeLocais.conferir();
-    }
-    $("local").addEventListener("input", function () {
-      rascunho.venue = $("local").value.slice(0, R.LIMITES.localMax);
-      rascunho.venueAddress = "";
-      guardar();
-      pintarAoVivo();
-      pintarEnderecoLocal();
+  function ligarLocal() {
+    var campo = $("local");
+    var caixa = $("campo-local");
+    var painel = $("resultados-local");
+    var lista = $("sugestoes-local");
+    var config = window.SAQZ_FIREBASE_CONFIG || {};
+    var indice = -1;
+    var edicao = 0;
+    var sugestoes = [];
+
+    function definir(nome, endereco) {
+      rascunho.venue = nome.slice(0, R.LIMITES.localMax);
+      rascunho.venueAddress = endereco;
       if (rascunho.venue.trim().length >= R.LIMITES.localMin) mostrarErro(CAMPOS_JOGO.venue, null);
-      if (buscaDeLocais) buscaDeLocais.buscar(rascunho.venue);
+      pintarLocal();
+      atualizarGrupo();
+    }
+    function escolher(item) {
+      var versao = ++edicao;
+      definir(item.name, item.address);
+      campo.blur();
+      buscaLocal.escolher(item).then(function (detalhes) {
+        if (versao === edicao && tela === "jogo" && pergunta === "quando") definir(detalhes.name, detalhes.address);
+      });
+    }
+    function pintarSugestoes(estado) {
+      indice = -1;
+      sugestoes = estado.sugestoes;
+      campo.removeAttribute("aria-activedescendant");
+      painel.hidden = estado.situacao === "fechada";
+      campo.setAttribute("aria-expanded", String(!painel.hidden));
+      lista.replaceChildren();
+      if (painel.hidden) return;
+      var status = $("situacao-local");
+      status.hidden = Boolean(sugestoes.length);
+      if (!status.hidden) {
+        status.textContent = estado.situacao === "buscando" ? "Buscando quadras…" :
+          estado.situacao === "falha" ? "Busca indisponível. Você pode digitar o nome da quadra." :
+          "Nenhuma quadra encontrada. Inclua a cidade ou continue com o nome digitado.";
+      }
+      sugestoes.forEach(function (item, i) {
+        var opcao = document.createElement("div");
+        opcao.id = "local-" + i;
+        opcao.setAttribute("role", "option");
+        opcao.setAttribute("aria-selected", "false");
+        var nome = document.createElement("strong");
+        nome.textContent = item.name;
+        var endereco = document.createElement("span");
+        endereco.textContent = item.address;
+        opcao.append(nome, endereco);
+        opcao.addEventListener("click", function () { escolher(item); });
+        lista.appendChild(opcao);
+      });
+      if (estado.situacao === "pronta" && document.activeElement === campo) {
+        // Com o teclado aberto, manter o texto digitado e as primeiras opções juntos na tela.
+        var janela = window.visualViewport;
+        var altura = janela ? janela.height : window.innerHeight;
+        var topo = janela ? janela.offsetTop : 0;
+        var area = caixa.getBoundingClientRect();
+        var deslocamento = Math.min(area.top - topo - 8, area.bottom - topo - altura + 8);
+        if (deslocamento > 0) window.scrollBy(0, deslocamento);
+      }
+    }
+    campo.addEventListener("input", function () {
+      edicao++;
+      definir(campo.value, "");
+      if (buscaLocal) buscaLocal.buscar(campo.value);
     });
-    $("local").addEventListener("keydown", function (evento) {
-      if (!sugestoesLocais.length) return;
-      if (evento.key === "ArrowDown") {
-        evento.preventDefault();
-        destacarSugestao((sugestaoAtiva + 1) % sugestoesLocais.length);
-      } else if (evento.key === "ArrowUp") {
-        evento.preventDefault();
-        destacarSugestao(sugestaoAtiva <= 0 ? sugestoesLocais.length - 1 : sugestaoAtiva - 1);
-      } else if (evento.key === "Enter" && sugestaoAtiva >= 0) {
-        evento.preventDefault();
-        escolherLocal(sugestoesLocais[sugestaoAtiva]);
-      } else if (evento.key === "Escape") {
-        evento.preventDefault();
-        if (buscaDeLocais) buscaDeLocais.fechar();
+    $("limpar-local").addEventListener("click", function () {
+      edicao++;
+      definir("", "");
+      if (buscaLocal) buscaLocal.fechar();
+      campo.focus();
+    });
+    if (!window.SaqzLugares || !window.fetch) return;
+    buscaLocal = window.SaqzLugares.criarBusca({
+      apiBaseUrl: config.placesBaseUrl || config.apiBaseUrl,
+      fetch: window.fetch.bind(window),
+      novoToken: R.uuid,
+      aoMudar: pintarSugestoes,
+    });
+    var consulta;
+    function buscarAoFocar() {
+      if (!rascunho.venueAddress && document.activeElement === campo) buscaLocal.buscar(campo.value);
+    }
+    campo.addEventListener("focus", function () {
+      if (buscaLocal.estado().disponivel) buscarAoFocar();
+      else if (!consulta) {
+        consulta = buscaLocal.conferir().then(function (ativo) {
+          consulta = null;
+          if (ativo) buscarAoFocar();
+        });
       }
     });
-    $("local").addEventListener("blur", function (evento) {
-      var campo = $("campo-venue");
-      if (campo && evento && evento.relatedTarget && typeof campo.contains === "function" && campo.contains(evento.relatedTarget)) return;
-      if (buscaDeLocais) buscaDeLocais.fechar();
+    // Mantém o foco do campo durante o clique para não fechar antes da escolha.
+    painel.addEventListener("mousedown", function (evento) { evento.preventDefault(); });
+    // Fechar no blur moveria o botão Continuar antes de o clique terminar.
+    document.addEventListener("click", function (evento) {
+      if (!painel.hidden && !caixa.contains(evento.target)) buscaLocal.fechar();
     });
-    if ($("campo-venue")) {
-      document.addEventListener("click", function (evento) {
-        var campo = $("campo-venue");
-        if (buscaDeLocais && campo && evento.target && typeof campo.contains === "function" && !campo.contains(evento.target)) {
-          buscaDeLocais.fechar();
-        }
-      });
-    }
-    if ($("vagas-menos")) {
-      $("vagas-menos").addEventListener("click", function () {
-        rascunho.capacity = vagasValidas(rascunho.capacity - 1);
-        guardar();
-        pintarVagas();
-        pintarResumo();
-        pintarAoVivo();
-        mostrarErro(CAMPOS_JOGO.capacity, null);
-      });
-    }
-    if ($("vagas-mais")) {
-      $("vagas-mais").addEventListener("click", function () {
-        rascunho.capacity = vagasValidas(rascunho.capacity + 1);
-        guardar();
-        pintarVagas();
-        pintarResumo();
-        pintarAoVivo();
-        mostrarErro(CAMPOS_JOGO.capacity, null);
-      });
-    }
-    if ($("vagas")) {
-      $("vagas").addEventListener("input", function () {
-        var numero = parseInt($("vagas").value.replace(/\D/g, ""), 10);
-        if (!isNaN(numero)) {
-          rascunho.capacity = numero;
-          guardar();
-          pintarResumo();
-          pintarAoVivo();
-        }
-        mostrarErro(CAMPOS_JOGO.capacity, null);
-      });
-      $("vagas").addEventListener("blur", function () {
-        rascunho.capacity = vagasValidas(rascunho.capacity || R.LIMITES.vagasMin);
-        guardar();
-        pintarVagas();
-        pintarResumo();
-        pintarAoVivo();
-      });
-    }
-    todos('input[name="diaria"]').forEach(function (radio) {
-      radio.addEventListener("change", function () {
-        rascunho.feeMode = radio.value;
-        guardar();
-        if ($("entrada-gameFeeCents")) $("entrada-gameFeeCents").hidden = rascunho.feeMode !== "CHARGE";
-        mostrarErro(CAMPOS_JOGO.gameFeeCents, null);
-        pintarResumo();
-        if (rascunho.feeMode === "CHARGE" && $("valor-diaria") && !$("valor-diaria").value) $("valor-diaria").focus();
-      });
+    caixa.addEventListener("focusout", function (evento) {
+      var proximo = evento.relatedTarget;
+      if (proximo && !caixa.contains(proximo) && proximo.matches(":focus-visible")) buscaLocal.fechar();
     });
-    if ($("valor-diaria")) {
-      $("valor-diaria").addEventListener("input", function () {
-        rascunho.gameFeeCents = R.centavos($("valor-diaria").value);
-        guardar();
-        mostrarErro(CAMPOS_JOGO.gameFeeCents, null);
-        pintarResumo();
-      });
-      $("valor-diaria").addEventListener("blur", function () {
-        if (rascunho.gameFeeCents) $("valor-diaria").value = centavosNoCampo(rascunho.gameFeeCents);
+    caixa.addEventListener("keydown", function (evento) {
+      if (painel.hidden) return;
+      if (evento.key === "Escape") {
+        evento.preventDefault();
+        buscaLocal.fechar();
+        return;
+      }
+      if (evento.target !== campo || !sugestoes.length) return;
+      if (evento.key === "Enter" && indice >= 0) {
+        evento.preventDefault();
+        escolher(sugestoes[indice]);
+        return;
+      }
+      if (evento.key !== "ArrowUp" && evento.key !== "ArrowDown") return;
+      evento.preventDefault();
+      if (indice >= 0) lista.children[indice].setAttribute("aria-selected", "false");
+      if (evento.key === "ArrowDown") indice = (indice + 1) % sugestoes.length;
+      else indice = indice <= 0 ? sugestoes.length - 1 : indice - 1;
+      var opcao = lista.children[indice];
+      campo.setAttribute("aria-activedescendant", opcao.id);
+      opcao.setAttribute("aria-selected", "true");
+      opcao.scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  var viradaDaData;
+  function pintarAgenda() {
+    todos('input[name="dia"]').forEach(function (radio) { radio.checked = radio.value === rascunho.weekday; });
+    todos('input[name="semanal"]').forEach(function (radio) { radio.checked = radio.value === (rascunho.repeatWeekly ? "sim" : "nao"); });
+    var agora = new Date();
+    var data = R.proximoJogo(rascunho, agora);
+    var hoje = data && data.toDateString() === agora.toDateString();
+    $("data-jogo").textContent = data ? (hoje ? "Hoje, " : "") + R.diaMes(data) + "/" + data.getFullYear() : "";
+    $("hora-jogo").textContent = rascunho.startTime;
+    $("horario").setAttribute("aria-label", "Escolher horário, " + rascunho.startTime);
+    // Se a página ficar aberta, atualizar quando o jogo começar ou mudar o dia.
+    window.clearTimeout(viradaDaData);
+    if (data) {
+      var meiaNoite = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() + 1);
+      viradaDaData = window.setTimeout(function () {
+        pintarAgenda();
+        if (tela === "jogo") pintarAoVivo();
+        else pintarResumo();
+        if (tela === "previa") pintarDemo();
+        if ($("ajuste").open) $("ajuste-quando").textContent = R.resumo(edicao).quandoEOnde;
+      }, Math.min(data, meiaNoite) - agora);
+    }
+  }
+  function aplicarAgenda(jogo) {
+    Object.assign(rascunho, jogo);
+    pintarAgenda();
+    var erros = R.errosDoJogo(rascunho);
+    if (rascunho.weekday) mostrarErro(CAMPOS_JOGO.weekday, erros.weekday);
+    mostrarErro(CAMPOS_JOGO.startTime, erros.startTime);
+    atualizarGrupo();
+  }
+  function ligarJogo() {
+    $("grupo-nome").addEventListener("input", function () {
+      rascunho.name = this.value.trim();
+      rascunho.nameEdited = true;
+      erroGrupo("nome", null);
+      atualizarGrupo();
+    });
+    var campoVagas = $("grupo-vagas");
+    function lerVagas() {
+      erroGrupo("vagas", null);
+      rascunho.capacity = /^\d{1,3}$/.test(campoVagas.value) ? Number(campoVagas.value) : null;
+      pintarControlesVagas();
+      if (!R.errosDoAjuste(rascunho).capacity) guardar();
+      pintarAoVivo();
+    }
+    function definirVagas(valor) {
+      campoVagas.value = String(vagasValidas(valor));
+      lerVagas();
+    }
+    campoVagas.addEventListener("input", lerVagas);
+    $("diminuir-vagas").addEventListener("click", function () { definirVagas(rascunho.capacity - 1); });
+    $("aumentar-vagas").addEventListener("click", function () { definirVagas(rascunho.capacity + 1); });
+    todos(".atalhos-vagas button").forEach(function (botao) {
+      botao.addEventListener("click", function () { definirVagas(Number(botao.value)); });
+    });
+    todos('input[name="esporte"]').forEach(function (radio) {
+      radio.addEventListener("change", function () { rascunho.modality = radio.value; atualizarGrupo(); });
+    });
+    if (window.SaqzAgenda) {
+      window.SaqzAgenda(function () { return rascunho.startTime; }, function (hora) {
+        aplicarAgenda({ startTime: hora });
       });
     }
-    todos("[data-editar]").forEach(function (botao) {
-      botao.addEventListener("click", function () {
-        if (!ocupado()) irPara("jogo");
-      });
+    todos('input[name="dia"]').forEach(function (radio) {
+      radio.addEventListener("change", function () { aplicarAgenda({ weekday: radio.value }); });
     });
+    todos('input[name="semanal"]').forEach(function (radio) {
+      radio.addEventListener("change", function () { aplicarAgenda({ repeatWeekly: radio.value === "sim" }); });
+    });
+    todos("[data-hora]").forEach(function (botao) {
+      botao.addEventListener("click", function () { aplicarAgenda({ startTime: botao.getAttribute("data-hora") }); });
+    });
+    ligarLocal();
     $("form-jogo").addEventListener("submit", function (evento) {
       evento.preventDefault();
-      if (buscaDeLocais) buscaDeLocais.fechar();
-      var primeiro = mostrarErros(CAMPOS_JOGO, errosDoFormulario());
-      if (primeiro) { focar(CAMPOS_JOGO[primeiro].foco()); return; }
-      irPara("previa");
+      if (pergunta === "jogo") {
+        rascunho.name = $("grupo-nome").value.trim().replace(/\s+/g, " ");
+        rascunho.nameEdited = true;
+        var erroNome = R.errosDoAjuste(rascunho).name;
+        if (erroNome) return erroGrupo("nome", erroNome);
+      } else if (pergunta === "vagas") {
+        var erroVagas = R.errosDoAjuste(rascunho).capacity;
+        if (erroVagas) return erroGrupo("vagas", erroVagas);
+      } else if (pergunta === "quando") {
+        var primeiro = mostrarErros(CAMPOS_JOGO, R.errosDoJogo(rascunho));
+        if (primeiro) { focar(CAMPOS_JOGO[primeiro].foco()); return; }
+      }
+      var proxima = ROTAS[ROTAS.indexOf(pergunta) + 1];
+      if (ROTAS.indexOf(proxima) > ROTAS.indexOf(rascunho.etapa)) rascunho.etapa = proxima;
+      guardar();
+      irPara(proxima);
     });
   }
 
@@ -453,6 +418,81 @@
     }
     var fechada = $("demo-fechada");
     if (fechada) fechada.hidden = exemplo.vagas > 12;
+  }
+
+  // ---------- Editar (folha "Ajuste seu jogo") ----------
+  function vagasValidas(valor) { return Math.min(R.LIMITES.vagasMax, Math.max(R.LIMITES.vagasMin, valor)); }
+  function pintarVagas() {
+    $("ajuste-vagas").value = String(edicao.capacity);
+    $("vagas-menos").disabled = edicao.capacity <= R.LIMITES.vagasMin;
+    $("vagas-mais").disabled = edicao.capacity >= R.LIMITES.vagasMax;
+  }
+  function abrirAjuste(erros) {
+    if (estadoConta === "entrando" || estadoConta === "salvando") return;
+    edicao = Object.assign({}, rascunho);
+    $("ajuste-nome").value = R.nomeDoGrupo(edicao);
+    pintarVagas();
+    todos('input[name="modalidade"]').forEach(function (radio) { radio.checked = radio.value === edicao.modality; });
+    $("ajuste-quando").textContent = R.resumo(edicao).quandoEOnde;
+    var primeiro = mostrarErros(CAMPOS_AJUSTE, erros || {});
+    var folha = $("ajuste");
+    if (typeof folha.showModal === "function") { if (!folha.open) folha.showModal(); } else folha.setAttribute("open", "");
+    if (primeiro) focar(CAMPOS_AJUSTE[primeiro].foco());
+  }
+  function fecharAjuste(aplicar) {
+    var folha = $("ajuste");
+    if (!folha.open && !folha.hasAttribute("open")) return true;
+    if (aplicar) {
+      var primeiro = mostrarErros(CAMPOS_AJUSTE, R.errosDoAjuste(edicao));
+      if (primeiro) { focar(CAMPOS_AJUSTE[primeiro].foco()); return false; }
+      rascunho = edicao;
+      guardar();
+      pintarResumo();
+      if (tela === "previa") pintarDemo();
+    }
+    if (typeof folha.close === "function") folha.close(); else folha.removeAttribute("open");
+    return true;
+  }
+  function ligarAjuste() {
+    todos("[data-editar]").forEach(function (botao) { botao.addEventListener("click", function () { abrirAjuste(); }); });
+    $("ajuste-fechar").addEventListener("click", function () { fecharAjuste(false); });
+    $("ajuste").addEventListener("cancel", function (evento) { evento.preventDefault(); fecharAjuste(false); });
+    // Toque fora da folha fecha sem salvar.
+    $("ajuste").addEventListener("click", function (evento) {
+      if (evento.target !== $("ajuste")) return;
+      var caixa = $("ajuste").getBoundingClientRect();
+      var fora = evento.clientY < caixa.top || evento.clientY > caixa.bottom || evento.clientX < caixa.left || evento.clientX > caixa.right;
+      if (fora) fecharAjuste(false);
+    });
+    $("ajuste-nome").addEventListener("input", function () {
+      edicao = R.comNome(edicao, $("ajuste-nome").value);
+      mostrarErro(CAMPOS_AJUSTE.name, null);
+    });
+    $("vagas-menos").addEventListener("click", function () { edicao.capacity = vagasValidas(edicao.capacity - 1); pintarVagas(); mostrarErro(CAMPOS_AJUSTE.capacity, null); });
+    $("vagas-mais").addEventListener("click", function () { edicao.capacity = vagasValidas(edicao.capacity + 1); pintarVagas(); mostrarErro(CAMPOS_AJUSTE.capacity, null); });
+    $("ajuste-vagas").addEventListener("input", function () {
+      var numero = parseInt($("ajuste-vagas").value.replace(/\D/g, ""), 10);
+      if (!isNaN(numero)) edicao.capacity = numero;
+      mostrarErro(CAMPOS_AJUSTE.capacity, null);
+    });
+    $("ajuste-vagas").addEventListener("blur", function () { edicao.capacity = vagasValidas(edicao.capacity || R.LIMITES.vagasMin); pintarVagas(); });
+    todos('input[name="modalidade"]').forEach(function (radio) {
+      radio.addEventListener("change", function () {
+        edicao.modality = radio.value;
+        if (!edicao.nameEdited) $("ajuste-nome").value = R.nomePadrao(edicao);
+        mostrarErro(CAMPOS_AJUSTE.modality, null);
+      });
+    });
+    $("ajuste-mudar").addEventListener("click", function () {
+      // O dia, o horário e o local mudam no passo 1; o que já estava certo aqui não se perde.
+      if (Object.keys(R.errosDoAjuste(edicao)).length === 0) { rascunho = edicao; guardar(); }
+      fecharAjuste(false);
+      irPara("quando");
+    });
+    $("form-ajuste").addEventListener("submit", function (evento) {
+      evento.preventDefault();
+      fecharAjuste(true);
+    });
   }
 
   // ---------- Conta ----------
@@ -569,9 +609,11 @@
         erroConta = null;
         pintarConta();
         var recusa = R.errosDoBackend(evento.campos);
-        if (recusa.primeiro) {
+        if (recusa.primeiro && recusa.primeiro.tela === "jogo") {
           errosPendentesDoJogo = recusa.erros;
-          irPara("jogo");
+          irPara("quando");
+        } else if (recusa.primeiro) {
+          abrirAjuste(recusa.erros);
         } else {
           estadoConta = "erro";
           erroConta = { codigo: "FALHA" };
@@ -757,36 +799,54 @@
       usuario = user;
       pintarConta();
     });
-    fluxo.retomarLogin();
+    if (R.etapaLiberada(rascunho) === "previa") fluxo.retomarLogin();
   }
 
   // ---------- Telas ----------
   function telaDaUrl() {
     var ancora = String(window.location.hash || "").replace(/^#/, "");
-    return TELAS.indexOf(ancora) >= 0 ? ancora : null;
+    return ROTAS.indexOf(ancora) >= 0 ? ancora : null;
   }
-  // Quem fechou antes de entrar volta pela prévia; rascunho incompleto (ou nenhum) começa no passo 1.
-  function telaInicial() { return R.jogoCompleto(rascunho) ? "previa" : "jogo"; }
   function trocarAncora(destino) {
     try { history.replaceState(null, "", window.location.pathname + window.location.search + "#" + destino); } catch (ignorado) {}
   }
   function irPara(destino) {
     if (telaDaUrl() === destino) mostrar(destino, true); else window.location.hash = destino;
   }
+  function animarMudanca(atualizar) {
+    if (document.startViewTransition && window.matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+      document.startViewTransition(atualizar);
+    } else {
+      atualizar();
+    }
+  }
   function mostrar(destino, focarTitulo) {
-    if (destino !== "jogo" && !R.jogoCompleto(rascunho)) { destino = "jogo"; trocarAncora("jogo"); }
-    var mudou = tela !== destino;
-    tela = destino;
-    TELAS.forEach(function (nome) { $("tela-" + nome).hidden = nome !== destino; });
+    var liberada = R.etapaLiberada(rascunho);
+    if (!destino || (liberada !== "previa" && ROTAS.indexOf(destino) > ROTAS.indexOf(liberada))) {
+      destino = liberada;
+    }
+    if (telaDaUrl() !== destino) trocarAncora(destino);
+    var novaTela = PERGUNTAS.indexOf(destino) >= 0 ? "jogo" : destino;
+    var mudou = tela !== novaTela || (novaTela === "jogo" && pergunta !== destino);
+    tela = novaTela;
+    TELAS.forEach(function (nome) { $("tela-" + nome).hidden = nome !== tela; });
+    todos(".etapas li").forEach(function (item, i) {
+      if (i === (tela === "conta" ? 1 : 0)) item.setAttribute("aria-current", "step");
+      else item.removeAttribute("aria-current");
+    });
     document.title = TITULOS[destino];
-    pintarResumo();
-    if (destino === "jogo") pintarJogo();
-    if (destino === "previa") pintarDemo();
-    if (destino === "conta") pintarConta();
+    if (tela === "jogo") pintarJogo(destino);
+    else { pintarAgenda(); pintarResumo(); }
+    if (tela === "previa") pintarDemo();
+    if (tela === "conta") pintarConta();
     if (mudou) {
-      medirTela(destino);
+      medirTela(tela);
       window.scrollTo(0, 0);
-      if (focarTitulo && destino !== "jogo") {
+      if (destino === "quando" && errosPendentesDoJogo) {
+        var primeiro = mostrarErros(CAMPOS_JOGO, errosPendentesDoJogo);
+        errosPendentesDoJogo = null;
+        if (primeiro) focar(CAMPOS_JOGO[primeiro].foco());
+      } else if (focarTitulo) {
         var titulo = $(destino + "-titulo");
         try { titulo.focus({ preventScroll: true }); } catch (ignorado) { titulo.focus(); }
       }
@@ -798,7 +858,7 @@
    * Lista no grupo, que abre o Pronto quando a lista já está no grupo. "Criar outro grupo" entra com #jogo e fica aqui.
    */
   function grupoJaCriado(params) {
-    if (window.location.hash || params.get("cupom") || rascunho.weekday || rascunho.venue) return false;
+    if (window.location.hash || params.get("cupom") || rascunho.name || rascunho.weekday || rascunho.venue) return false;
     try { if (sessao && sessao.getItem(C.MARCA_REDIRECT)) return false; } catch (ignorado) {}
     try {
       var guardado = JSON.parse((local && local.getItem(GRUPO_CRIADO)) || "null");
@@ -819,17 +879,22 @@
       guardar();
       try { history.replaceState(null, "", window.location.pathname + window.location.hash); } catch (ignorado) {}
     }
+    todos(".cartao-jogo").forEach(function (cartao) {
+      cartao.appendChild($("modelo-cartao-jogo").content.cloneNode(true));
+    });
     ligarJogo();
+    ligarAjuste();
     $("colocar-lista").addEventListener("click", function () { irPara("conta"); });
     iniciarConta();
     window.addEventListener("hashchange", function () {
-      mostrar(telaDaUrl() || telaInicial(), true);
+      fecharAjuste(false);
+      if ($("agenda").open) $("agenda").close();
+      if (buscaLocal) buscaLocal.fechar();
+      animarMudanca(function () { mostrar(telaDaUrl(), true); });
     });
     var inicial = telaDaUrl();
     // Volta do Google pelo redirecionamento: a mesma tela da conta, com o rascunho.
     try { if (sessao && sessao.getItem(C.MARCA_REDIRECT)) inicial = "conta"; } catch (ignorado) {}
-    if (!inicial) inicial = telaInicial();
-    trocarAncora(inicial);
     mostrar(inicial, false);
   }
 

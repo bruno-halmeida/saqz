@@ -130,7 +130,7 @@ function elemento() {
 const esperar = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
 
 /** Roda os scripts da página num vm com DOM de mentira; `api(metodo, caminho, corpo)` responde o fetch. */
-function pagina({ scripts, pathname, search = '', hash = '', local, sessao = memoria(), api, firebase, navegador, toque = false }) {
+function pagina({ scripts, pathname, search = '', hash = '', local, sessao = memoria(), api, firebase, navegador, toque = false, seletores = {} }) {
   const els = new Map();
   const $ = (id) => { if (!els.has(id)) els.set(id, elemento()); return els.get(id); };
   const ouvintes = {};
@@ -138,13 +138,14 @@ function pagina({ scripts, pathname, search = '', hash = '', local, sessao = mem
   const eventos = [];
   const location = { pathname, search, hash, href: '', replace(url) { location.substituida = url; } };
   const ctx = vm.createContext({
-    URLSearchParams, JSON, Promise, Date, Math, Array, Object, String, Number, Boolean, RegExp, Error, Uint8Array, setTimeout, clearTimeout,
+    URLSearchParams, JSON, Promise, Date, Math, Array, Object, String, Number, Boolean, RegExp, Error, Uint8Array,
+    setTimeout: (...args) => setTimeout(...args).unref(), clearTimeout,
     crypto: { randomUUID: () => OUTRO },
     navigator: navegador || { userAgent: 'Mozilla/5.0 (Linux; Android 14)' },
     history: { replaceState(_a, _b, url) { const i = url.indexOf('#'); location.hash = i >= 0 ? url.slice(i) : ''; } },
     document: {
       readyState: 'complete', title: '', visibilityState: 'visible',
-      getElementById: $, querySelector: () => null, querySelectorAll: () => [],
+      getElementById: $, querySelector: () => null, querySelectorAll: (seletor) => seletores[seletor] || [],
       createElement: () => elemento(), createTextNode: (t) => ({ t }),
       addEventListener(nome, f) { (docOuvintes[nome] = docOuvintes[nome] || []).push(f); },
     },
@@ -164,6 +165,7 @@ function pagina({ scripts, pathname, search = '', hash = '', local, sessao = mem
   return {
     eventos, $, location,
     passos: () => eventos.map((e) => e[0]).filter((n) => n.startsWith('onboarding_')),
+    disparar(id, tipo) { for (const f of $(id).ouvintes[tipo] || []) f.call($(id), { preventDefault() {} }); },
     tocar: async (id) => { for (const f of $(id).ouvintes.click || []) f({ preventDefault() {} }); await esperar(); },
     navegar: async (ancora) => { location.hash = '#' + ancora; for (const f of ouvintes.hashchange || []) f(); await esperar(); },
     voltarParaAba: async () => { for (const f of docOuvintes.visibilitychange || []) f(); await esperar(); },
@@ -174,9 +176,116 @@ const PAGINA_CRIAR = ['criar/rascunho.js', 'criar/medicao.js', 'criar/conta.js',
 const PAGINA_LISTA = ['criar/rascunho.js', 'criar/medicao.js', 'criar/lista/logica.js', 'criar/lista/lista.js'];
 
 function rascunhoCompleto(local) {
-  const r = Object.assign(R.novo({ randomUUID: () => RASCUNHO }), { weekday: 'THURSDAY', startTime: '20:00', venue: 'Arena Praia' });
+  const r = Object.assign(R.novo({ randomUUID: () => RASCUNHO }), { etapa: 'previa', weekday: 'THURSDAY', startTime: '20:00', venue: 'Arena Praia' });
   R.guardar(local, r);
 }
+
+test('/criar/: uma pergunta por vez, com validação, volta e retomada do mesmo rascunho', async () => {
+  const local = memoria();
+  const abrir = (hash = '') => pagina({ scripts: PAGINA_CRIAR, pathname: '/criar/', hash, local });
+  const p = abrir('#conta');
+  function campo(id, valor) {
+    p.$(id).value = valor;
+    p.disparar(id, 'input');
+  }
+  function conferir(destino) {
+    assert.equal(p.location.hash, '#' + destino);
+    assert.deepEqual(R.PERGUNTAS.filter(pergunta => !p.$('passo-' + pergunta).hidden), [destino]);
+    assert.equal(p.$('avanco').value, R.PERGUNTAS.indexOf(destino) + 1);
+  }
+  async function avancar(destino) {
+    p.disparar('form-jogo', 'submit');
+    assert.equal(p.location.hash, destino);
+    await p.navegar(destino);
+    conferir(destino);
+  }
+  conferir('jogo');
+  p.disparar('form-jogo', 'submit');
+  assert.equal(p.$('erro-grupo-nome').hidden, false);
+  campo('grupo-nome', '  Vôlei   do bairro ');
+  await avancar('vagas');
+  campo('grupo-vagas', '101');
+  p.disparar('form-jogo', 'submit');
+  assert.equal(p.$('erro-grupo-vagas').hidden, false);
+  campo('grupo-vagas', '18');
+  await avancar('modalidade');
+  assert.equal(abrir().location.hash, '#modalidade');
+  assert.equal(p.$('anterior').href, '#vagas');
+  await p.navegar('vagas');
+  assert.equal(p.$('grupo-vagas').value, '18');
+  await avancar('modalidade');
+  await avancar('quando');
+  p.disparar('form-jogo', 'submit');
+  assert.equal(p.$('erro-weekday').hidden, false);
+  assert.equal(p.$('erro-venue').hidden, false);
+  await p.navegar('previa');
+  conferir('quando');
+  const r = R.carregar(local);
+  assert.equal(r.name, 'Vôlei do bairro');
+  assert.equal(r.draftId, OUTRO);
+  assert.deepEqual(p.passos(), ['onboarding_jogo']);
+});
+
+test('/criar/: o atalho de 18 vagas sincroniza o contador e o rascunho sem avançar', async () => {
+  const local = memoria();
+  R.guardar(local, { ...R.novo(), name: 'Turma da praia', nameEdited: true, etapa: 'vagas' });
+  const atalhos = ['12', '18', '24'].map(value => Object.assign(elemento(), { value }));
+  const p = pagina({ scripts: PAGINA_CRIAR, pathname: '/criar/', local, seletores: { '.atalhos-vagas button': atalhos } });
+  const marcados = () => atalhos.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.value);
+  assert.deepEqual(marcados(), ['12']);
+  atalhos[1].ouvintes.click[0]();
+  assert.deepEqual(marcados(), ['18']);
+  assert.equal(p.$('grupo-vagas').value, '18');
+  assert.equal(R.carregar(local).capacity, 18);
+  assert.equal(p.location.hash, '#vagas');
+  await p.tocar('aumentar-vagas');
+  assert.equal(p.$('grupo-vagas').value, '19');
+  assert.deepEqual(marcados(), []);
+  p.$('grupo-vagas').value = '24';
+  p.disparar('grupo-vagas', 'input');
+  assert.deepEqual(marcados(), ['24']);
+});
+
+test('/criar/: um grupo anterior só redireciona se não houver um novo rascunho iniciado', () => {
+  const local = memoria();
+  local.setItem('saqz-criar-grupo', JSON.stringify({ groupId: GRUPO, gameId: JOGO }));
+  const abrir = () => pagina({ scripts: PAGINA_CRIAR, pathname: '/criar/', local });
+  assert.equal(abrir().location.substituida, 'lista/');
+  R.guardar(local, { ...R.novo(), name: 'Turma da praia', nameEdited: true, etapa: 'vagas' });
+  const p = abrir();
+  assert.equal(p.location.substituida, undefined);
+  assert.equal(p.location.hash, '#vagas');
+});
+
+test('/criar/: a última pergunta é o "quando" e leva direto à prévia, sem pergunta de cobrança', async () => {
+  const local = memoria();
+  rascunhoCompleto(local);
+  R.guardar(local, { ...R.carregar(local), etapa: 'quando' });
+  const p = pagina({ scripts: PAGINA_CRIAR, pathname: '/criar/', hash: '#conta', local });
+  assert.equal(p.location.hash, '#quando');
+  assert.equal(p.$('continuar').textContent, 'Ver como fica');
+  assert.equal(p.$('numero-pergunta').textContent, '4 de 4');
+  p.disparar('form-jogo', 'submit');
+  assert.equal(p.location.hash, 'previa');
+  await p.navegar('previa');
+  assert.equal(p.$('tela-previa').hidden, false);
+  const pedido = R.pedido(R.carregar(local));
+  assert.equal(pedido.game.noGameFee, true, 'o grupo nasce sem cobrança');
+  assert.equal('monthlyFeeCents' in pedido.group, false);
+  assert.deepEqual(p.passos(), ['onboarding_jogo', 'onboarding_previa']);
+});
+
+test('/criar/: rascunho antigo parado na pergunta de cobrança (#valor) vai à prévia e salva sem cobrança', () => {
+  const local = memoria();
+  rascunhoCompleto(local);
+  const antigo = JSON.parse(local.getItem(R.CHAVE));
+  local.setItem(R.CHAVE, JSON.stringify({ ...antigo, etapa: 'valor', feeMode: 'CHARGE', gameFeeCents: 1500 }));
+  for (const hash of ['#valor', '#conta', '']) {
+    const p = pagina({ scripts: PAGINA_CRIAR, pathname: '/criar/', hash, local, api: async () => [500] });
+    assert.equal(p.location.hash, hash === '#conta' ? '#conta' : '#previa', hash);
+  }
+  assert.equal(R.pedido(R.carregar(local)).game.noGameFee, true);
+});
 
 test('/criar/: passo 1, prévia e conta, uma vez cada por rascunho, e quem volta não conta de novo', async () => {
   const local = memoria();
@@ -187,7 +296,7 @@ test('/criar/: passo 1, prévia e conta, uma vez cada por rascunho, e quem volta
   assert.deepEqual(p.passos(), ['onboarding_jogo']);
   await p.navegar('previa');
   await p.tocar('colocar-lista');
-  assert.equal(p.location.hash, 'conta', '"Colocar a lista no meu grupo" leva à conta');
+  assert.equal(p.location.hash, 'conta', '"Salvar meu grupo e continuar" leva à conta');
   await p.navegar('conta');
   await p.navegar('previa');
   await p.navegar('jogo');
@@ -302,13 +411,13 @@ test('Eu mando a lista: fechar a lista de apps do celular não conta como enviad
 test('as duas páginas carregam o medicao.js antes do próprio script, com a versão nova', () => {
   const criar = fs.readFileSync(path.join(__dirname, '..', 'criar/index.html'), 'utf8');
   const lista = fs.readFileSync(path.join(__dirname, '..', 'criar/lista/index.html'), 'utf8');
-  assert.match(criar, /analytics\.js" defer><\/script>[\s\S]*medicao\.js\?v=1" defer><\/script>[\s\S]*criar\.js\?v=7"/);
-  assert.match(lista, /analytics\.js" defer><\/script>[\s\S]*\.\.\/medicao\.js\?v=1" defer><\/script>[\s\S]*lista\.js\?v=6"/);
+  assert.match(criar, /analytics\.js" defer><\/script>[\s\S]*medicao\.js\?v=1" defer><\/script>[\s\S]*criar\.js\?v=15"/);
+  assert.match(lista, /analytics\.js" defer><\/script>[\s\S]*\.\.\/medicao\.js\?v=1" defer><\/script>[\s\S]*lista\.js\?v=7"/);
 });
 
 test('/criar/: título da conta personalizado com o nome do grupo e botão Mostrar/Ocultar senha', async () => {
   const local = memoria();
-  const r = R.comNome(Object.assign(R.novo({ randomUUID: () => RASCUNHO }), { weekday: 'WEDNESDAY', startTime: '20:00', venue: 'Arena Praia' }), 'Galera da Areia');
+  const r = R.comNome(Object.assign(R.novo({ randomUUID: () => RASCUNHO }), { etapa: 'previa', weekday: 'WEDNESDAY', startTime: '20:00', venue: 'Arena Praia' }), 'Galera da Areia');
   R.guardar(local, r);
   const p = pagina({ scripts: PAGINA_CRIAR, pathname: '/criar/', hash: '#conta', local, api: async () => [500] });
   assert.equal(p.$('conta-titulo').textContent, 'Falta só salvar o grupo Galera da Areia');

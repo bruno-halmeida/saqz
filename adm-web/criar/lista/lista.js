@@ -11,6 +11,12 @@
 (function () {
   "use strict";
 
+  // Prévia explícita para QA até a ativação do experimento no Remote Config.
+  if (new URLSearchParams(window.location.search).get("guia") === "visual") {
+    document.getElementById("tela-lista").classList.add("guia-visual");
+    document.getElementById("colar").append(" link do grupo");
+  }
+
   var L = window.SaqzLista;
   var M = window.SaqzMedicao;
   var C = window.SaqzConta;
@@ -24,7 +30,6 @@
     pendente: "Quase lá · Saqz",
     entrar: "Entre para continuar · Saqz",
     "eu-mando": "Mande a lista você mesmo · Saqz",
-    pronto: "Sua lista está no grupo · Saqz",
   };
   var TELAS = ["carregando", "entrar", "lista", "eu-mando", "pronto"];
 
@@ -302,8 +307,14 @@
       limparAvisosDaLista();
       if (!String(texto || "").trim()) { semColar(); return; }
       var link = L.linkDoGrupo(texto);
-      $("link-grupo").value = link || String(texto).trim();
-      if (!link) erroDoLink(L.ERROS.formato);
+      // Nunca exponha texto alheio ao convite que esteja na área de transferência.
+      if (!link || !link.startsWith("https://chat.whatsapp.com/")) {
+        erroDoLink("Copie o link de convite do grupo no WhatsApp ou cole manualmente no campo.");
+        focar($("link-grupo"));
+        return;
+      }
+      $("link-grupo").value = link;
+      // Colar apenas preenche. O botão de confirmação autoriza entrar e publicar a lista.
     }, semColar);
   }
 
@@ -494,6 +505,9 @@
   // ---------- Pronto ----------
   function pintarPronto() {
     var emMaos = vinculo !== "ativo";
+    // No envio manual sabemos que o WhatsApp abriu, mas não se a pessoa enviou a mensagem.
+    $("pronto-titulo").textContent = emMaos ? "Sua lista está pronta" : "Sua lista está no grupo";
+    document.title = $("pronto-titulo").textContent + " · Saqz";
     $("pronto-grupo").textContent = (grupo && grupo.name) || "Seu grupo";
     $("pronto-quando").textContent = L.quandoNoPronto(jogo.localDate, jogo.localTime);
     $("pronto-local").textContent = jogo.venue && jogo.venue.name ? " · " + jogo.venue.name : "";
