@@ -68,13 +68,13 @@ test("a campanha vai ao /baixar sem levar o fbclid", () => {
   assert.ok(!/campaign\.get\('fbclid'\)/.test(analytics));
 });
 
-test("Criar meu grupo vem antes de Entrar e permanece fora do menu recolhido", () => {
+test("Entrar fica sempre no cabeçalho e a criação de grupo continua no destaque no celular", () => {
   const menu = home.match(/<div class="nav-links" id="menu">([\s\S]*?)<\/div>/)[1];
   const acoes = home.match(/<div class="nav-actions">([\s\S]*?)<\/div>/)[1];
-  assert.doesNotMatch(menu, /href="\/criar\/"/);
-  assert.match(menu, /^\s*<a class="menu-login" href="\/gestao\/">Entrar<\/a>/);
+  assert.doesNotMatch(menu, /href="\/(?:criar|gestao)\/"/);
   assert.match(acoes, /^\s*<a class="nav-cta" href="\/criar\/">Criar meu grupo<\/a>\s*<a class="nav-login" href="\/gestao\/">/);
   assert.match(acoes, /<svg [^>]*aria-hidden="true"[\s\S]*?<\/svg>\s*Entrar\s*<\/a>/);
   const css = readFileSync(join(root, "landing-page", "assets", "landing.css"), "utf8");
-  assert.doesNotMatch(css, /\.nav-cta\s*\{[^}]*display:\s*none/);
+  assert.doesNotMatch(css, /\.nav-login\s*\{[^}]*display:\s*none/);
+  assert.match(css, /@media \(max-width: 540px\)\s*\{[^}]*\.nav-cta\s*\{\s*display:\s*none/);
 });

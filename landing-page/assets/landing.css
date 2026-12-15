@@ -129,7 +129,7 @@ nav { min-height: 94px; justify-content: space-between; gap: 20px; border-bottom
 .nav-cta { font-size: 15px; min-height: 46px; padding-inline: 22px; gap: 12px; color: white; border: 1.5px solid white; }
 .nav-cta::after { width: 17px; height: 17px; transform: rotate(-45deg); }
 .nav-cta:hover { background: white; color: var(--blue); }
-.menu-toggle, .menu-login { display: none; }
+.menu-toggle { display: none; }
 .hero { overflow: hidden; }
 .hero .shell { position: relative; }
 .copy { position: relative; z-index: 1; padding-block: clamp(54px, 5vw, 80px) clamp(62px, 5vw, 84px); width: 55%; }
@@ -719,21 +719,8 @@ dialog .primary { font-size: 16px; min-height: 52px; margin-block: 16px; }
   .court picture img { mask-image: linear-gradient(90deg, transparent, black 12% 89%, transparent), linear-gradient(transparent, black 5%); }
 }
 @media (max-width: 540px) {
-  nav { gap: 7px; }
-  .nav-login { display: none; }
-  .nav-links .menu-login {
-    display: block;
-    font-weight: 700;
-    border-bottom: 1px solid rgb(255 255 255 / 20%);
-    margin-bottom: 4px;
-  }
-}
-@media (max-width: 415px) {
-  .nav-cta { padding-inline: 12px; font-size: 13px; }
-}
-@media (max-width: 395px) {
-  .logo { flex-shrink: 1; }
-  .nav-cta::after { display: none; }
+  /* O destaque já oferece a criação de grupo. O acesso à gestão fica sempre no topo. */
+  .nav-cta { display: none; }
 }
 @media (max-width: 430px) {
   .watch span span { display: none; }
