@@ -68,8 +68,13 @@ test("a campanha vai ao /baixar sem levar o fbclid", () => {
   assert.ok(!/campaign\.get\('fbclid'\)/.test(analytics));
 });
 
-test("Entrar fica fora do menu recolhido e abre a gestão sem exigir um jogo salvo", () => {
+test("Criar meu grupo vem antes de Entrar e permanece fora do menu recolhido", () => {
+  const menu = home.match(/<div class="nav-links" id="menu">([\s\S]*?)<\/div>/)[1];
   const acoes = home.match(/<div class="nav-actions">([\s\S]*?)<\/div>/)[1];
-  assert.match(home, /<\/div>\s*<div class="nav-actions">/);
-  assert.match(acoes, /<a class="nav-login" href="\/gestao\/">\s*<svg [^>]*aria-hidden="true"[\s\S]*?<\/svg>\s*Entrar\s*<\/a>\s*<a class="nav-cta" href="\/criar\/">/);
+  assert.doesNotMatch(menu, /href="\/criar\/"/);
+  assert.match(menu, /^\s*<a class="menu-login" href="\/gestao\/">Entrar<\/a>/);
+  assert.match(acoes, /^\s*<a class="nav-cta" href="\/criar\/">Criar meu grupo<\/a>\s*<a class="nav-login" href="\/gestao\/">/);
+  assert.match(acoes, /<svg [^>]*aria-hidden="true"[\s\S]*?<\/svg>\s*Entrar\s*<\/a>/);
+  const css = readFileSync(join(root, "landing-page", "assets", "landing.css"), "utf8");
+  assert.doesNotMatch(css, /\.nav-cta\s*\{[^}]*display:\s*none/);
 });
