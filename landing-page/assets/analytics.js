@@ -185,6 +185,7 @@
 
   function position(el) {
     if (el.closest('header')) return 'nav';
+    if (el.closest('dialog#video')) return 'video';
     if (el.closest('.barra-cta')) return 'barra';
     var section = el.closest('section');
     if (!section) return 'outro';

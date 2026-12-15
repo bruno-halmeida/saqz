@@ -14,7 +14,7 @@ function setup(search, resposta) {
   const ctx = vm.createContext({
     window: { location: { search } }, URLSearchParams, $, track() {}, limparFormCartao() {}, selecionarMetodo() {},
     atualizarTotal() {}, mostrar() {}, mostrarErro: (id, t) => { if (t) erros.push(t); }, reais: v => String(v),
-    planoEscolhido: null, cupomAplicado: null,
+    primeiroVencimento: null, document: {querySelector: () => ({})}, planoEscolhido: null, cupomAplicado: null,
     apiJson: (path, body) => { pedidos.push({ path, body }); return Promise.resolve({ ok: true, json: async () => resposta }); },
   });
   vm.runInContext(`var cupomDaUrl; ${link.replace('var cupomDaUrl =', 'cupomDaUrl =')}\n${abrir}\n${validarFn}\n` +

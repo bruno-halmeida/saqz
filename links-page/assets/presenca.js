@@ -170,8 +170,9 @@
   }
   function prepareAuth() {
     $("auth-title").textContent = link.decline ? "Entre para avisar que não vai" : "Entre para garantir sua vaga";
-    $("auth-lead").textContent = "Leva 1 minuto e não precisa baixar nada. Você não toca em " +
-      (link.decline ? "Não vou" : "Vou") + " de novo.";
+    // Uma frase só: o cadastro é obrigatório só agora, e o que ele traz (resposta em um toque e o histórico).
+    $("auth-lead").textContent = "Só na primeira vez e sem baixar nada. Depois, um toque no WhatsApp responde cada lista, " +
+      "e seus jogos ficam no seu histórico.";
     if (IN_APP.test((navigator && navigator.userAgent) || "")) {
       // Aqui o Google recusa o login: o e-mail vira o botão principal e o Google fica de reserva.
       $("auth-actions").className = "actions in-app";
@@ -246,6 +247,8 @@
     $("result-action").className = kind === "pending" || kind === "out" ? "btn btn-primary" : "btn btn-outline";
     $("result-action").disabled = changing;
     $("result-note").hidden = kind === "pending";
+    // Criar o próprio grupo: só depois da vaga confirmada e para quem ainda não organiza; link no pé, sem botão.
+    $("own-group").hidden = kind !== "ok" || organizer();
 
     var view = gameView();
     $("game-card").hidden = !view;
@@ -262,6 +265,11 @@
     }
     renderRoster();
     screen("screen-result");
+  }
+  function organizer() {
+    if (!session) return false;
+    if (session.planOwner) return true;
+    return (session.memberships || []).some(function (membership) { return membership.role && membership.role !== "ATHLETE"; });
   }
   // Espera nem sempre é jogo cheio: com a prioridade de mensalista, o avulso espera mesmo com vaga sobrando (como no app).
   function waitText(where) {

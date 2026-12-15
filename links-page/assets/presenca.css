@@ -140,9 +140,6 @@ body.web-flow {
 .notice.error { background:var(--error-bg); color:var(--error); }
 
 /* Telefone */
-.steps { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
-.steps span { height:4px; border-radius:2px; background:var(--blue); }
-.step-label { margin:-8px 0 0; font-size:12px; line-height:16px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
 .note-ok {
   display:flex; align-items:flex-start; gap:10px; margin:0; padding:12px 14px; border-radius:12px; background:var(--ok-bg);
   font-size:14px; line-height:20px; font-weight:500;
@@ -181,7 +178,10 @@ body.web-flow {
   background:none; color:var(--blue); font:inherit; font-size:15px; font-weight:600; cursor:pointer;
 }
 .small-note { display:flex; align-items:center; gap:8px; margin:0; font-size:14px; line-height:20px; color:var(--muted); }
-.small-note svg { color:var(--ok); }
+.small-note svg { color:var(--ok); flex:none; }
+/* Criar o próprio grupo: no pé da resposta, texto pequeno com link, sem botão (não disputa com a presença). */
+.own-group { margin:0; padding-top:16px; border-top:1px solid var(--line); font-size:13px; line-height:18px; color:var(--muted); text-align:center; }
+.own-group a { color:var(--blue); font-weight:600; }
 
 /* ---- Tablet e computador: as mesmas telas, sem a coluna de celular ----
    De 600 px: cartão de uma coluna, largo, com o hero do convite em cima também no telefone e nos avisos.

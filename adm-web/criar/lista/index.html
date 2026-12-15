@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@110,800&family=Anton&family=Inter:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="../criar.css?v=16">
-  <link rel="stylesheet" href="guia.css?v=1">
+  <link rel="stylesheet" href="guia.css?v=2">
 </head>
 <body class="lista-final">
   <svg class="sprite" aria-hidden="true" focusable="false">
@@ -281,6 +281,11 @@
             <span id="avisos-ok-texto"></span>
           </div>
         </div>
+        <aside id="resultado-teste" hidden aria-live="polite">
+          <strong id="resultado-titulo"></strong>
+          <p id="resultado-texto"></p>
+          <a href="/assinar/" id="resultado-planos" hidden>Ver planos</a>
+        </aside>
         <div class="confirmados">
           <div class="confirmados-topo">
             <h2>Quem confirmou</h2>
@@ -305,6 +310,22 @@
       </div>
     </section>
   </div>
+  <dialog id="oferta-teste" aria-labelledby="oferta-titulo">
+    <div class="oferta-corpo">
+      <p id="oferta-grupo"></p>
+      <h2 id="oferta-titulo">Seu vôlei no automático</h2>
+      <div class="oferta-numeros">
+        <div><b id="oferta-jogos"></b>jogos</div>
+        <div><b id="oferta-presencas"></b>presenças</div>
+        <div><b id="oferta-listas"></b>listas</div>
+      </div>
+      <p id="oferta-valor"></p>
+      <p class="apoio" id="oferta-rateio" hidden></p>
+      <p class="apoio" id="oferta-prazo"></p>
+      <a class="btn" id="oferta-continuar" href="/assinar/">Continuar com o Saqz</a>
+      <button type="button" class="link" id="oferta-depois">Agora não</button>
+    </div>
+  </dialog>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" defer></script>
   <script src="../../assets/firebase-config.js?v=criar" defer></script>
@@ -314,6 +335,6 @@
   <script src="../medicao.js?v=1" defer></script>
   <script src="../conta.js?v=4" defer></script>
   <script src="logica.js?v=3" defer></script>
-  <script src="lista.js?v=7" defer></script>
+  <script src="lista.js?v=8" defer></script>
 </body>
 </html>

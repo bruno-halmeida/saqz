@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
+const vm = require("node:vm");
 const root = path.join(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 const home = read("index.html");
@@ -27,60 +28,6 @@ test("the consent notice waits for the first scroll and never records a choice b
   assert.doesNotMatch(waiting, /writeConsent|saqzConsent/);
 });
 
-test("every ad keeps its own top and the top plays the silent video automatically", () => {
-  for (const ad of ["f-lista-espera", "v1-editor", "v1-designer", "a-cobrar", "c-antes-depois", "b-quem-vai"]) {
-    assert.ok(home.includes(`'${ad}':`), ad);
-  }
-  const start = home.indexOf('<figure class="hero-video">');
-  assert.ok(start > 0);
-  const figure = home.slice(start, home.indexOf("</figure>", start));
-  for (const attr of [" muted", " autoplay", " loop", " playsinline", 'poster="assets/video/lista-whatsapp-capa.jpg"']) {
-    assert.ok(figure.includes(attr), attr);
-  }
-  for (const file of ["assets/video/lista-whatsapp.mp4", "assets/video/lista-whatsapp.webm", "assets/video/lista-whatsapp-capa.jpg"]) {
-    assert.ok(figure.includes(file), file);
-    assert.ok(fs.existsSync(path.join(root, file)), file);
-  }
-  assert.doesNotMatch(home, /data-resposta|data-recebi|card-espera|card-caixa/);
-  assert.match(counter, /conta\('video'\)/);
-  assert.match(counter, /conta\('video-fim'\)/);
-  assert.match(counter, /prefers-reduced-motion: reduce/);
-});
-
-test("the trial summary is concise, store links live as icons in the footer and real groups are named", () => {
-  assert.ok(home.includes('<p class="hero-trial">14 dias de teste grátis · Sem cartão · Comece pelo navegador</p>'));
-  assert.ok(home.includes('<h1>A lista do seu vôlei fecha sozinha no WhatsApp.</h1>'));
-  assert.ok(home.includes('<a class="hero-how" href="#teste">Como funciona</a>'));
-  assert.ok(!home.includes("Cada um instala uma vez."));
-  assert.ok(!home.includes("Já usa o Saqz?"));
-  assert.ok(!home.includes('class="ja-usa"'));
-  const header = home.slice(home.indexOf("<header>"), home.indexOf("</header>"));
-  assert.ok(!header.includes('class="nav-lojas"'));
-  const lojas = home.slice(home.indexOf('<footer'), home.indexOf('</footer>'));
-  assert.match(lojas, /<a class="nav-loja" href="https:\/\/apps\.apple\.com\/br\/app\/id6812743525" aria-label="Baixar o Saqz na App Store" title="App Store"><svg /);
-  assert.match(lojas, /<a class="nav-loja" href="https:\/\/play\.google\.com\/store\/apps\/details\?id=app\.saqz" aria-label="Baixar o Saqz no Google Play" title="Google Play"><svg /);
-  assert.ok(header.includes('<a class="nav-cta" href="/criar/">Criar meu grupo</a>'));
-  assert.ok(home.includes('<a class="share-link" href="/indicar">Não organiza o grupo? Mande para quem organiza</a>'));
-  assert.ok(home.includes("Isabelle, organiza o Vôlei de quinta"));
-  assert.ok(home.includes("Alexandre, organiza o MBJR"));
-});
-
-test("mobile background matches its preload and video sources load on visibility", () => {
-  assert.match(home, /<source media="\(max-width:900px\)" srcset="assets\/img\/hero-1200\.jpg"/);
-  assert.match(home, /<img class="photo-img" src="assets\/img\/hero-2000\.jpg" alt="" fetchpriority="high" loading="eager"/);
-  assert.match(home, /preload="none"/);
-  assert.match(home, /<source data-src="assets\/video\/lista-whatsapp\.webm"/);
-  assert.doesNotMatch(home, /<source src="assets\/video\/lista-whatsapp/);
-  assert.match(counter, /observadorVideo\.observe\(video\)/);
-  assert.match(counter, /if \(reduzirMovimento \|\| fontesCarregadas\) return/);
-});
-test("noncritical styles and scripts do not block parsing", () => {
-  assert.match(home, /rel="preload" as="style" href="https:\/\/fonts\.googleapis\.com/);
-  assert.match(home, /rel="preload" as="style" href="assets\/app-preview\.css/);
-  assert.match(home, /<script src="assets\/phone-carousel\.js[^"]*" defer>/);
-  assert.match(home, /document\.addEventListener\('DOMContentLoaded', function/);
-});
-
 test("static media cache excludes HTML and conversion counter", () => {
   const nginx = fs.readFileSync(path.join(root, "..", "nginx-landing.conf"), "utf8");
   assert.ok(nginx.includes('location ~* ^/assets/(img|video)/'));
@@ -92,44 +39,229 @@ test("static media cache excludes HTML and conversion counter", () => {
     assert.ok(fs.statSync(path.join(root,image)).size < fs.statSync(path.join(root,image.replace("-small",""))).size);
   }
 });
-test("small phones get a lighter eagerly loaded hero without an entrance fade", () => {
-  assert.match(home, /<source media="\(max-width:600px\)" srcset="assets\/img\/hero-800\.jpg"/);
-  assert.match(home, /href="assets\/img\/hero-800\.jpg" media="\(max-width:600px\)" fetchpriority="high"/);
-  assert.doesNotMatch(home, /animation:\s*sq-fade/);
-  assert.ok(fs.statSync(path.join(root,"assets/img/hero-800.jpg")).size < fs.statSync(path.join(root,"assets/img/hero-1200.jpg")).size);
-  const nginx = fs.readFileSync(path.join(root, "..", "nginx-landing.conf"), "utf8");
-  assert.ok(nginx.includes('public, max-age=604800'));
-});
-test("testimonials scroll continuously without visible scrollbars", () => {
-  const section = home.slice(home.indexOf('<section class="hero-relatos"'), home.indexOf('<section class="pricing"'));
-  assert.doesNotMatch(home, /relatos-motion|\.relatos-track\s*\{\s*animation(?:-play-state)?:\s*(?:none|paused)/);
-  assert.equal((section.match(/<figure class="depoimento/g) || []).length, 6);
-  assert.equal((section.match(/id="prova-isa"/g) || []).length, 1);
-  assert.match(home, /\.relatos-grid \{ overflow-x: auto; scrollbar-width: none/);
-  assert.match(home, /\.relatos-grid::\-webkit-scrollbar \{ display: none/);
-  assert.match(home, /animation: relatos-loop 42s linear infinite/);
-  assert.match(section, /<div class="relatos-group" aria-hidden="true">/);
-  assert.match(home, /\.relatos-track \{ animation: relatos-loop 42s linear infinite/);
-  assert.ok(home.indexOf('id="painel"') < home.indexOf('id="depoimentos"'));
+
+test("o topo usa a marca, explica o teste e não depende de fontes externas", () => {
+  const hero = home.slice(home.indexOf('<section class="hero"'), home.indexOf("</section>"));
+  assert.match(home, /src="assets\/saqz-logo-negativo\.svg"/);
+  assert.match(hero, /WhatsApp/);
+  for (const text of ["21 dias grátis", "Sem cartão", "Sem baixar nada"]) assert.ok(hero.includes(text));
+  assert.doesNotMatch(home, /14 dias/);
+  assert.doesNotMatch(home, /fonts\.(googleapis|gstatic)\.com/);
+  const css = read("assets/landing.css");
+  for (const name of ["anton", "inter"]) {
+    const file = "fonts/" + name + "-latin.woff2";
+    assert.ok(home.includes('href="assets/' + file + '" crossorigin'));
+    assert.ok(css.includes("url(" + file + ")"));
+    assert.ok(fs.existsSync(path.join(root, "assets", file)));
+  }
+  for (const script of home.matchAll(/<script\b[^>]*>/g)) assert.match(script[0], / defer/);
 });
 
-test("the visible demo plays automatically on mobile without a play button", () => {
-  assert.doesNotMatch(home, /data-video-pausa|class="video-play-label"/);
-  assert.doesNotMatch(counter, /max-width: 900px/);
-  assert.match(counter, /carregarVideo\(\);\s*video\.play\(/);
-  assert.match(counter, /\biniciarVideo\(\);/);
+test("a ilustração tem versão leve para celular e prioridade no carregamento", () => {
+  const size = (width) => fs.statSync(path.join(root, "assets/img/saque-" + width + ".webp")).size;
+  assert.match(home, /<source media="\(max-width: 600px\)" srcset="assets\/img\/saque-640\.webp\?v=\d+"/);
+  assert.match(home, /<img src="assets\/img\/saque-1024\.webp\?v=\d+"[^>]*fetchpriority="high"/);
+  assert.ok(size(640) < size(1024));
+  assert.ok(size(1024) < 160 * 1024);
 });
-test("feature navigation reaches the actual illustrated product panels", () => {
-  for (const id of ["recurso-presenca", "recurso-jogos", "recurso-financeiro"]) {
-    assert.ok(home.includes('href="#' + id + '"'));
-    assert.equal((home.match(new RegExp('id="' + id + '"', "g")) || []).length, 1);
+
+test("o topo mostra a lista fechando de 11/12 para 12/12, sem animar para quem pede menos movimento", () => {
+  const hero = home.slice(home.indexOf('<section class="hero"'), home.indexOf("</section>"));
+  const placar = hero.slice(hero.indexOf('<div class="score">'));
+  assert.match(hero, /<div class="court" aria-hidden="true">/);
+  assert.match(hero, /assets\/img\/saque-1024\.webp/);
+  assert.match(placar, /class="antes"><strong>Falta 1 vaga<\/strong>11 de 12 confirmados/);
+  assert.match(placar, /class="depois"><strong>Lista fechada!<\/strong>12 de 12 confirmados/);
+  assert.match(placar, /class="ultima"/);
+  assert.ok(placar.indexOf('class="antes"') < placar.indexOf('class="depois"'));
+
+  const css = read("assets/landing.css");
+  // Sem animação, o estado visível é o final: o "antes" fica escondido.
+  assert.match(css, /\.placar \.antes \{ visibility: hidden; \}/);
+  const blocos = [...css.matchAll(/@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/g)].map(m => m[1]);
+  const animados = blocos.join("\n");
+  for (const sel of [".score .ultima", ".placar .antes", ".placar .depois", ".score .check", ".score .burst", ".vagas span"]) {
+    assert.ok(animados.includes(sel + " { animation:"), sel + " só anima dentro de no-preference");
   }
-  assert.match(home, /class="copy"><div class="hero-message">/);
-  assert.match(home, /return !mobilePreview\.matches && !reduceMotion\.matches/);
+  // Fora do bloco no-preference nenhuma regra liga animação, e ela roda uma vez (sem laço).
+  let fora = css;
+  for (const b of blocos) fora = fora.replace(b, "");
+  assert.doesNotMatch(fora, /animation:/);
+  assert.doesNotMatch(animados, /infinite/);
+  for (const nome of ["chega", "sai", "entra", "confirma", "estoura", "enche"]) assert.match(css, new RegExp("@keyframes " + nome + " \\{"));
+  assert.match(css, /0%, 42% \{ transform: scaleX\(\.9167\); \}/);
 });
-test("onboarding and proof precede the product details", () => {
-  assert.ok(home.indexOf('class="early-proof shell"') < home.indexOf('id="teste"'));
-  assert.ok(home.indexOf('id="teste"') < home.indexOf('id="rotina"'));
-  assert.ok(home.indexOf('id="rotina"') < home.indexOf('id="painel"'));
-  assert.ok(home.indexOf('id="painel"') < home.indexOf('id="depoimentos"'));
+
+test("os planos começam pelo Titular em destaque, com rateio por 18 mensalistas e anual de 9 meses", () => {
+  const precos = home.slice(home.indexOf('id="precos"'), home.indexOf('id="faq"'));
+  const cartoes = [...precos.matchAll(/<article class="plan-card[^"]*"[^>]*>([\s\S]*?)<\/article>/g)];
+  assert.deepEqual(cartoes.map(c => c[1].match(/<h3>(.*?)<\/h3>/)[1]), ["Titular", "Organizador", "Ilimitado"]);
+  assert.match(cartoes[0][0], /class="plan-card featured"/);
+  assert.equal(precos.match(/featured/g).length, 1);
+
+  const reais = (texto) => Number(texto.replace(/\./g, "").replace(",", "."));
+  const brl = (valor) => valor.toFixed(2).replace(".", ",");
+  const esperado = [
+    { mensal: "39,90", grupos: 1, texto: /1 grupo · Atletas ilimitados · 1 jogo por semana/ },
+    { mensal: "59,90", grupos: 3, texto: /Até 3 grupos · Atletas ilimitados/ },
+    { mensal: "99,90", grupos: 4, texto: /Grupos e atletas ilimitados/ },
+  ];
+  esperado.forEach(({ mensal, grupos, texto }, i) => {
+    const cartao = cartoes[i][1];
+    assert.match(cartao, texto);
+    assert.ok(cartao.includes("<strong>R$ " + mensal + "</strong> /mês"));
+    assert.ok(cartao.includes("ou R$ " + brl(reais(mensal) * 9) + " por ano"), "anual = 9 × mensal");
+    const porGrupo = reais(mensal) / grupos;
+    if (grupos > 1) assert.ok(cartao.includes("<strong>R$ " + brl(porGrupo) + "</strong> por grupo"));
+    assert.ok(cartao.includes("<strong>R$ " + brl(porGrupo / 18) + "</strong> por mensalista"));
+  });
+  assert.match(precos, /18 mensalistas em cada grupo/);
+  assert.match(precos, /Teste por 21 dias/);
+  assert.match(precos, /uma vez por semana, dá para testar em cerca de 3 jogos/);
+  assert.match(precos, /sem cartão para começar/);
+  assert.doesNotMatch(precos, /89,90|809,10|Até 25 atletas/);
+});
+
+test("a navegação leva às seções e os três depoimentos são únicos", () => {
+  for (const id of ["teste", "depoimentos", "precos", "faq"]) {
+    assert.ok(home.includes('href="#' + id + '"'));
+    assert.equal(home.split('id="' + id + '"').length - 1, 1);
+  }
+  assert.equal(home.match(/<blockquote>/g).length, 3);
+  assert.match(home, /Alexandre<\/strong>MBJR/);
+  assert.match(home, /Isabelle<\/strong>Vôlei de quinta/);
+  assert.match(home, /Glaucia<\/strong>Vôlei da turma/);
+  assert.ok(home.indexOf('id="depoimentos"') < home.indexOf('id="precos"'));
+  const footer = home.slice(home.indexOf("<footer"), home.indexOf("</footer>"));
+  assert.match(footer, /href="https:\/\/apps\.apple\.com\/br\/app\/id6812743525" aria-label="Baixar o Saqz na App Store"/);
+  assert.match(footer, /href="https:\/\/play\.google\.com\/store\/apps\/details\?id=app\.saqz" aria-label="Baixar o Saqz no Google Play"/);
+  assert.match(footer, /data-saqz-cookies/);
+});
+
+// Exercita o script publicado, sem rede nem bibliotecas de DOM.
+function pagina(anuncio = "") {
+  const eventos = [];
+  const campos = new Map();
+  function elemento(id) {
+    if (!campos.has(id)) {
+      const ouvintes = {};
+      campos.set(id, {
+        addEventListener: (nome, fn) => { ouvintes[nome] = fn; },
+        emitir: (nome) => ouvintes[nome]({ preventDefault() {} }),
+        setAttribute(chave, valor) { this[chave] = valor; },
+        prepend(el) { this.primeiro = el; },
+        querySelector: elemento,
+        querySelectorAll: (seletor) => seletor === "button" ? [sim, nao] : titulo,
+      });
+    }
+    return campos.get(id);
+  }
+  const titulo = [elemento("linha1"), elemento("linha2")];
+  const sim = elemento("sim"), nao = elemento("nao");
+  sim.value = "sim";
+  nao.value = "nao";
+  const video = elemento("video");
+  video.play = () => { video.tocando = true; return Promise.resolve(); };
+  video.pause = () => { video.tocando = false; };
+  const modal = elemento("#video");
+  modal.showModal = () => { modal.open = true; };
+  const document = Object.assign(elemento("document"), { getElementById: (id) => elemento("#" + id) });
+  const window = {
+    location: { search: "?utm_content=" + encodeURIComponent(anuncio) },
+    addEventListener() {}, setInterval() {},
+    fetch(url) { eventos.push(url); return Promise.resolve(); },
+  };
+  vm.runInNewContext(counter, { window, document, URLSearchParams });
+  return { titulo, elemento, eventos, modal, video, sim, nao };
+}
+
+test("cada anúncio muda a mensagem e mantém a criação do grupo no navegador", () => {
+  for (const [anuncio, texto] of Object.entries({
+    "f-lista-espera": /Fila de espera/, "v1-editor": /Marque o jogo/, "v1-designer": /Marque o jogo/,
+    "a-cobrar": /Pare de cobrar/, "c-antes-depois": /Chega de copiar/, "b-quem-vai": /Quem vai jogar/,
+  })) {
+    const { titulo, elemento } = pagina(anuncio);
+    assert.match(titulo.map(l => l.textContent).join(" "), texto);
+    assert.ok(elemento(".lead").textContent);
+    assert.equal(elemento(".primary").textContent, undefined);
+    assert.equal(elemento(".nav-cta").textContent, undefined);
+    if (anuncio === "a-cobrar") assert.equal(elemento(".stories").primeiro, elemento("#prova-isa"));
+  }
+  for (const ad of ["", "outra", "__proto__", "constructor"]) {
+    assert.equal(pagina(ad).titulo[0].textContent, undefined);
+  }
+});
+
+test("o vídeo só toca por escolha, pausa ao fechar e conta início e fim uma vez", () => {
+  assert.match(home, /<video controls muted playsinline preload="none"/);
+  assert.doesNotMatch(home, / autoplay/);
+  for (const ext of ["webm", "mp4"]) {
+    const file = "assets/video/lista-whatsapp." + ext;
+    assert.ok(home.includes('src="' + file + '"'));
+    assert.ok(fs.existsSync(path.join(root, file)));
+  }
+  const { elemento, eventos, modal, video } = pagina("v1-editor");
+  assert.ok(!video.tocando);
+  assert.deepEqual(eventos, []);
+  elemento(".watch").emitir("click");
+  assert.ok(modal.open && video.tocando);
+  video.emitir("playing");
+  modal.emitir("close");
+  assert.equal(video.tocando, false);
+  elemento(".watch").emitir("click");
+  video.emitir("playing");
+  video.emitir("ended");
+  assert.deepEqual(eventos, ["/assets/m.json?e=video&a=v1-editor", "/assets/m.json?e=video-fim&a=v1-editor"]);
+});
+
+test("a demonstração fecha e reabre a última vaga sem dupla contagem nem envio", () => {
+  const { sim, nao, elemento, eventos } = pagina();
+  sim.emitir("click");
+  sim.emitir("click");
+  assert.equal(sim["aria-pressed"], "true");
+  assert.equal(nao["aria-pressed"], "false");
+  assert.equal(elemento("progress").value, 12);
+  assert.equal(elemento("#demo-total").textContent, "12 de 12 confirmados");
+  nao.emitir("click");
+  assert.equal(sim["aria-pressed"], "false");
+  assert.equal(nao["aria-pressed"], "true");
+  assert.equal(elemento("progress").value, 11);
+  assert.equal(elemento("#demo-total").textContent, "11 de 12 confirmados");
+  assert.deepEqual(eventos, []);
+});
+
+test("cliques de criação distinguem origem no funil e respeitam a escolha de cookies", () => {
+  function cliques(consentimento) {
+    const ouvintes = [];
+    const window = { SAQZ_ANALYTICS: { ga4MeasurementId: "G-TEST" } };
+    const document = {
+      readyState: "loading",
+      addEventListener(nome, fn) { if (nome === "click") ouvintes.push(fn); },
+      head: { appendChild() {} },
+      createElement: () => ({}),
+    };
+    vm.runInNewContext(analytics, {
+      window, document, location: { search: "" }, URLSearchParams,
+      localStorage: { getItem: () => consentimento },
+    });
+    for (const origem of ["header", ".barra-cta", "dialog#video", "hero", "teste", "precos", "comecar"]) {
+      const target = {
+        closest(seletor) {
+          if (seletor.includes('a[href="/criar/"]') || seletor === origem) return this;
+          if (seletor === "section") return { id: origem, classList: { contains: nome => nome === origem } };
+          return null;
+        },
+        getAttribute: () => "/criar/",
+        textContent: "Criar meu grupo grátis",
+      };
+      for (const fn of ouvintes) fn({ target });
+    }
+    return Array.from(window.dataLayer || [])
+      .filter(([, nome]) => nome === "cta_click")
+      .map(([, , dados]) => [dados.cta_target, dados.cta_position]);
+  }
+  assert.deepEqual(cliques(null), []);
+  assert.deepEqual(cliques("none"), []);
+  assert.deepEqual(cliques("stats"), ["nav", "barra", "video", "hero", "teste", "precos", "comecar"]
+    .map(posicao => ["criar", posicao]));
 });

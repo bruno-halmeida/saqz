@@ -180,9 +180,10 @@ Não confundir permissão de resgatar cupom com autorização para criar um grup
 Cupons são aplicados pela página web de contratação. Para testar expiração, controlar o relógio do
 backend; mudar apenas a data do celular não altera o prazo autoritativo.
 
-O teste usa o plano **Organizador**: até 3 grupos e atletas ilimitados, incluindo campanhas com
-prazo próprio. Todos os grupos compartilham o prazo iniciado no primeiro. O Titular permanece
-uma opção quando o uso cabe em 1 grupo e até 25 atletas; contratações incompatíveis são recusadas
+O teste público libera o **Organizador** por 21 dias com até 3 grupos e atletas ilimitados.
+Campanhas podem ter prazo próprio. Todos os grupos compartilham o prazo iniciado no primeiro.
+O Titular permite 1 grupo, atletas ilimitados e 1 jogo por semana de segunda a domingo.
+Jogos cancelados liberam a semana. Contratações incompatíveis são recusadas
 antes da cobrança. Durante checkout pendente de plano menor, novas inclusões respeitam seus
 limites. Isso não concede assinatura paga nem estende teste expirado. Casos TRIAL-14–18.
 

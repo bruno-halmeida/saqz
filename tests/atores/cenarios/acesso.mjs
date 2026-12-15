@@ -46,7 +46,7 @@ export default [
         }
         c.afirmar((await chamar('PUT', '/api/session', { token: conta.token })).corpo.user.displayName.startsWith('QA Conta'), 'o nome antigo continua')
       })
-      await c.passo('quem cria o primeiro grupo vira dono e ganha o teste de 14 dias (planOwner)', async () => {
+      await c.passo('quem cria o primeiro grupo vira dono e ganha o teste de 21 dias (planOwner)', async () => {
         const g = c.status(await chamar('POST', '/api/groups', { token: conta.token, corpo: {
           requestId: randomUUID(), name: `QA Conta ${c.tag}`, modality: 'COURT_VOLLEYBALL', composition: 'MIXED', timeZone: 'America/Sao_Paulo',
           defaultVenue: { name: 'Quadra QA', address: 'Rua QA, 1', court: null }, regularSlots: [] } }), 201)

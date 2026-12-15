@@ -23,10 +23,10 @@ test("terms state the owner's decisions: age, cancellation and venue", () => {
 });
 
 test("terms match the trial rules published on the home page", () => {
-  assert.match(page, /14 dias/);
+  assert.match(page, /21 dias/);
   assert.match(page, /não exige cartão/);
   assert.match(page, /primeiro grupo é criado com sucesso/);
-  assert.match(home, /14 dias/);
+  assert.match(home, /21 dias/);
 });
 
 test("terms set zero tolerance for objectionable content and a 24h report response", () => {

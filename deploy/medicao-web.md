@@ -28,7 +28,7 @@ quando há consentimento; os demais vão como evento customizado.
 | # | Evento | Página | Quando dispara | Meta |
 |---|---|---|---|---|
 | 1 | `page_view` | landing | visita | PageView |
-| 2 | `cta_click` | landing | clique em botão para `/baixar`, `/indicar`, `/comecar/` ou `/assinar/`; `cta_position`, `cta_label`, `cta_target`, `plan` | |
+| 2 | `cta_click` | landing | clique em botão para `/criar/`, `/baixar`, `/indicar` ou `/assinar/`; `cta_position`, `cta_label`, `cta_target` | |
 | 3 | `signup_start` | comecar | tocou "Criar minha conta" ou "Continuar com o Google"; `method` | |
 | 4 | `sign_up` ou `login` | comecar | o Firebase aceitou a conta; `method` | CompleteRegistration |
 | 5 | `account_ready` | comecar | o backend criou a sessão; `phone_required` | |
@@ -70,8 +70,8 @@ eventos já é a de pessoas no funil. A regra está em `adm-web/criar/medicao.js
 | # | Evento | Onde | Quando dispara |
 |---|---|---|---|
 | 1 | `page_view` | landing | visita (página `/`) |
-| — | `cta_click` | landing | botão para `/criar/` ("Criar meu grupo grátis", "Testar com meu grupo"); `cta_target` = `criar`, `cta_position` |
-| 2 | `onboarding_jogo` | /criar/#jogo | passo 1 (dia, horário e local) na tela |
+| — | `cta_click` | landing | botão para `/criar/` ("Criar meu grupo grátis" ou "Criar meu grupo"); `cta_target` = `criar`, `cta_position` |
+| 2 | `onboarding_jogo` | /criar/ | primeira exibição de qualquer pergunta do jogo (nome, vagas, modalidade, quando ou valor), uma vez por rascunho |
 | 3 | `onboarding_previa` | /criar/#previa | prévia na tela |
 | 4 | `onboarding_conta` | /criar/#conta | tela da conta |
 | 5 | `sign_up` ou `login`, depois `group_created` | /criar/#conta | o Firebase aceitou a conta; o backend gravou o grupo e o jogo (`replay` = repetição do mesmo rascunho) |
@@ -133,8 +133,8 @@ como criados.
 ## Contagem própria da landing
 
 `landing-page/assets/conversao.js` soma cinco eventos sem cookie, sem identificador de pessoa e sem o `fbclid`: `10s` (10
-segundos com a página visível), `metade` (chegou à metade da página), `video` (o vídeo do topo começou a tocar; visita sem ele é
-navegador que bloqueou o vídeo sozinho ou aparelho com menos movimento), `video-fim` (o vídeo chegou ao fim pelo menos uma vez) e
+segundos com a página visível), `metade` (chegou à metade da página), `video` (a pessoa abriu o vídeo do topo e a reprodução começou,
+sem autoplay na visita), `video-fim` (o vídeo chegou ao fim pelo menos uma vez) e
 `aviso` (escolheu no aviso de cookies). Cada carga manda cada evento no máximo uma vez para `/assets/m.json?e=<evento>&a=<utm_content>`. A soma sai
 do log do servidor, que recriar o container apaga:
 

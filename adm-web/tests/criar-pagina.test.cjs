@@ -116,7 +116,7 @@ test('animação em CSS: 14 s em loop, só transform e opacity, e parada com mov
   assert.match(js, /transform: translateY\(-/);
 });
 
-test('conta: Google principal, e-mail sempre visível, 14 dias sem cartão, cupom e sem telefone', () => {
+test('conta: Google principal, e-mail sempre visível, 21 dias sem cartão, cupom e sem telefone', () => {
   const conta = secao('tela-conta');
   assert.match(conta, /Passo 2 de 3 · Sua conta/);
   assert.match(conta, /Falta só a sua conta/);
@@ -127,7 +127,7 @@ test('conta: Google principal, e-mail sempre visível, 14 dias sem cartão, cupo
   assert.match(conta, /class="btn btn-contorno segundo" id="abrir-email"/);
   assert.doesNotMatch(conta.slice(email, conta.indexOf('>', email)), /hidden/);
   assert.match(conta, /Mais rápido · sem criar senha/);
-  assert.match(conta, /14 dias grátis, sem cartão/);
+  assert.match(conta, /21 dias grátis, sem cartão/);
   assert.match(conta, /Tenho um cupom/);
   assert.match(conta, /id="ver-email-senha"[^>]*aria-label="Mostrar senha"[^>]*aria-pressed="false"/);
   // Termos e Privacidade do saqz.app em aba nova: não tiram a pessoa do fluxo (e valem também fora do saqz.app).
@@ -264,11 +264,11 @@ test('Pronto (Nova-pronto): placar, avisos no WhatsApp do dono (pode pular), que
   // Atualiza sozinho a cada 30 s com a aba à vista e ao voltar a ela, sem exagero.
   assert.match(listaJs, /var ATUALIZAR_MS = 30000;/);
   assert.match(listaJs, /document\.addEventListener\("visibilitychange", voltouParaAba\)/);
-  assert.match(listaJs, /if \(Date\.now\(\) - ultimaLista > 5000\) atualizarLista\(\);/);
+  assert.match(listaJs, /if \(Date\.now\(\) - ultimaLista > 5000\) \{\s*atualizarLista\(\);\s*conferirTeste\(\);/);
 });
 
 test('quem volta outro dia cai no Pronto: o grupo fica guardado e o /criar/ sem rascunho manda para lá', () => {
-  assert.match(lista, /<script src="\.\.\/conta\.js\?v=4" defer><\/script>\s*<script src="logica\.js\?v=3" defer><\/script>\s*<script src="lista\.js\?v=7" defer><\/script>/);
+  assert.match(lista, /<script src="\.\.\/conta\.js\?v=4" defer><\/script>\s*<script src="logica\.js\?v=3" defer><\/script>\s*<script src="lista\.js\?v=8" defer><\/script>/);
   assert.match(listaJs, /var guardado = L\.lerGrupo\(local\);/);
   assert.match(js, /var GRUPO_CRIADO = "saqz-criar-grupo";/);
   assert.match(js, /if \(grupoJaCriado\(params\)\) \{ window\.location\.replace\("lista\/"\); return; \}/);

@@ -66,6 +66,7 @@
   var pollTimer = null;
   var checkoutAtual = null;
   var assinaturaAtual = null;
+  var primeiroVencimento = null;
   var trocaAlvo = null;
 
   function $(id) { return document.getElementById(id); }
@@ -146,7 +147,7 @@
   }
 
   function mostrar(estado) {
-    ["carregando", "login", "assinante", "planos", "dados", "pix", "cartao", "sucesso", "erro"].forEach(function (nome) {
+    ["carregando", "login", "agendado", "assinante", "planos", "dados", "pix", "cartao", "sucesso", "erro"].forEach(function (nome) {
       $("estado-" + nome).hidden = nome !== estado;
     });
     $("voltar-criar").hidden = !voltaCriar || estado === "sucesso" || estado === "assinante";
@@ -243,16 +244,68 @@
   }
 
   // ---- Fluxo ----
+  function mostrarAgenda(agenda) {
+    limparFormCartao();
+    $("estado-agendado").querySelector("h1").textContent = "Assinatura programada";
+    $("nota-agenda").textContent = "Você pode cancelar antes da primeira cobrança nesta página. O teste continua até o fim.";
+    localStorage.removeItem(CHECKOUT_KEY);
+    $("agenda-erro").textContent = "";
+    $("agenda-resumo").textContent = agenda.plan + " · " + reais(agenda.priceCents) +
+      (agenda.cycle === "ANNUAL" ? " por ano" : " por mês") + " no cartão, a partir de " + dataPt(agenda.firstDue) + ".";
+    mostrar("agendado");
+  }
+
+  $("cancelar-agenda").addEventListener("click", function () {
+    if (!window.confirm("Cancelar a assinatura programada? Seu teste permanece disponível até o fim.")) return;
+    var botao = $("cancelar-agenda");
+    botao.disabled = true;
+    apiJson("/subscriptions/schedule/cancel", {}).then(function (r) {
+      if (!r.ok) throw new Error();
+      track("trial_schedule_cancelled");
+      mostrarSucesso("Agendamento cancelado", "Seu teste continua até o fim.");
+    }).catch(function () {
+      mostrarErro("agenda-erro", "Não foi possível confirmar o cancelamento. Atualize a página e confira a assinatura.");
+    }).finally(function () { botao.disabled = false; });
+  });
+
   function iniciar() {
     mostrar("carregando");
     assinaturaAtual = null;
     trocaAlvo = null;
-    api("/subscriptions/me")
-      .then(function (response) {
+    primeiroVencimento = null;
+    var conta = auth.currentUser;
+    api("/subscriptions/trial").then(function (r) {
+      if (!r.ok) throw new Error("teste indisponível");
+      return r.json();
+    }).then(function (teste) {
+      if (auth.currentUser !== conta) return;
+      if (teste.scheduledCard) {
+        if (teste.status === "ACTIVE") return mostrarAgenda(teste.scheduledCard);
+        // Depois do teste, a consulta de /me também reconcilia uma confirmação atrasada do provedor.
+        return api("/subscriptions/me").then(function (res) {
+          if (auth.currentUser !== conta) return;
+          if (!res.ok) throw new Error("consulta de assinatura indisponível");
+          return res.json().then(function (me) {
+            if (me.entitled) return mostrar("assinante");
+            mostrarAgenda(teste.scheduledCard);
+            $("estado-agendado").querySelector("h1").textContent = "Aguardando confirmação";
+            $("nota-agenda").textContent = "Ainda não recebemos a confirmação do cartão. Confira o extrato antes de tentar novamente.";
+          });
+        });
+      }
+      if (teste.status === "ACTIVE") {
+        if (!teste.firstDue) throw new Error("vencimento indisponível");
+        primeiroVencimento = teste.firstDue;
+      }
+      return api("/subscriptions/me").then(function (response) {
+        if (auth.currentUser !== conta) return;
         if (response.status === 404) return carregarPlanos();
         if (!response.ok) throw new Error("status " + response.status);
         return response.json().then(function (me) {
-          if (me.status === "PAST_DUE" && !me.entitled) return retomarCheckout(me);
+          if (me.status === "PAST_DUE" && !me.entitled) {
+            primeiroVencimento = null;
+            return retomarCheckout(me);
+          }
           if (me.entitled && me.canceledAt) return mostrar("assinante");
           if (me.entitled) {
             assinaturaAtual = me;
@@ -261,7 +314,8 @@
           }
           return carregarPlanos();
         });
-      })
+      });
+    })
       .catch(function () {
         $("erro-detalhe").textContent = "Não deu para carregar seus dados agora.";
         mostrar("erro");
@@ -280,6 +334,11 @@
         renderizarPlanos();
         track("checkout_view", { mode: modoTroca() ? "change" : "new", cycle: cicloEscolhido });
         mostrar("planos");
+        var indicado = new URLSearchParams(window.location.search).get("plano");
+        var escolhido = lista.find(function (p) { return p.id === indicado; });
+        if (primeiroVencimento && escolhido && !modoTroca()) {
+          abrirDados(escolhido, "MONTHLY", "Programe sua assinatura");
+        }
       });
   }
 
@@ -331,7 +390,7 @@
       var atual = modoTroca() && plano.id === assinaturaAtual.plan;
       var agendado = modoTroca() && assinaturaAtual.pendingPlan && plano.id === assinaturaAtual.pendingPlan;
       var classes = ["card", "plano"];
-      if (plano.id === "ORGANIZADOR") classes.push("plano--destaque");
+      if (plano.id === "TITULAR") classes.push("plano--destaque");
       if (atual) classes.push("plano--atual");
       if (agendado) classes.push("plano--agendado");
       var card = document.createElement("div");
@@ -342,6 +401,7 @@
       var beneficios = [];
       beneficios.push(plano.maxGroups == null ? "Grupos ilimitados" : plano.maxGroups + (plano.maxGroups === 1 ? " grupo" : " grupos"));
       beneficios.push(plano.maxAthletes == null ? "Atletas ilimitados" : "Até " + plano.maxAthletes + " atletas por grupo");
+      if (plano.maxGamesPerWeek != null) beneficios.push(plano.maxGamesPerWeek + (plano.maxGamesPerWeek === 1 ? " jogo" : " jogos") + " por semana");
       if (plano.reports) beneficios.push("Relatórios");
       var rotulo = atual
         ? "Plano atual"
@@ -366,7 +426,7 @@
   function mensagemTroca(problema) {
     if (!problema) return "Não deu para trocar o plano agora. Tente de novo.";
     if (problema.code === "DOWNGRADE_BLOCKED") {
-      return "Este plano não comporta o uso atual da sua conta. Reduza grupos ou atletas antes de trocar.";
+      return "Este plano não comporta o uso atual da sua conta. Confira o número de grupos e os jogos por semana antes de trocar.";
     }
     if (problema.code === "SUBSCRIPTION_CONFLICT") {
       return "Há um upgrade em andamento. Conclua o pagamento ou volte mais tarde.";
@@ -431,15 +491,24 @@
     $("cupom-ok").classList.remove("visivel");
     mostrarErro("cupom-erro", "");
     mostrarErro("dados-erro", "");
-    // Cada entrada na tela de dados começa no Pix e sem cartão nenhum em memória:
+    // A programação usa cartão. Limpar os campos a cada entrada evita reaproveitar os dados.
     // trocar de plano não pode carregar dado de cartão da tentativa anterior.
     limparFormCartao();
-    selecionarMetodo("PIX");
+    var programar = Boolean(primeiroVencimento);
+    $("agenda").hidden = $("aceite-agenda").hidden = !programar;
+    $("aviso-imediato").hidden = programar;
+    document.querySelector('[data-metodo="PIX"]').hidden = programar;
+    $("autorizar-agenda").checked = false;
+    $("autorizar-agenda").required = programar;
+    if (programar) {
+      $("agenda-data").textContent = dataPt(primeiroVencimento);
+    }
+    selecionarMetodo(programar ? "CREDIT_CARD" : "PIX");
     track(titulo === "Retomar pagamento" ? "checkout_resumed" : "plan_selected", {
       plan: plano.id, cycle: ciclo, currency: "BRL",
       value: (ciclo === "ANNUAL" ? plano.annualPriceCents : plano.monthlyPriceCents) / 100,
     });
-    $("dados-titulo").textContent = titulo;
+    $("dados-titulo").textContent = programar ? "Programe sua assinatura" : titulo;
     $("dados-resumo-plano").textContent =
       "Plano " + plano.name + " · " + (ciclo === "ANNUAL" ? "anual" : "mensal");
     atualizarTotal();
@@ -458,6 +527,14 @@
 
   function atualizarTotal() {
     var total = cupomAplicado ? cupomAplicado.finalPriceCents : precoLista();
+    if (primeiroVencimento) {
+      $("autorizar-agenda").checked = false;
+      var periodo = planoEscolhido.ciclo === "ANNUAL" ? " por ano" : " por mês";
+      var depois = cupomAplicado && cupomAplicado.durationCycles ?
+        " Após " + cupomAplicado.durationCycles + " ciclo(s), " + reais(precoLista()) + periodo + "." : "";
+      $("texto-agenda").textContent = "Autorizo a cobrança de " + reais(total) + periodo +
+        " no cartão a partir de " + dataPt(primeiroVencimento) + ", até cancelar." + depois;
+    }
     $("dados-total").textContent = reais(total) + (planoEscolhido.ciclo === "ANNUAL" ? "/ano" : "/mês");
   }
 
@@ -493,7 +570,7 @@
       })
       .then(function (resultado) {
         if (resultado.status === "APPLIED") {
-          cupomAplicado = { code: codigo, finalPriceCents: resultado.finalPriceCents };
+          cupomAplicado = { code: codigo, durationCycles: resultado.durationCycles, finalPriceCents: resultado.finalPriceCents };
           track("coupon_applied", { plan: planoEscolhido.plano.id, cycle: planoEscolhido.ciclo, discount_percent: resultado.discountPercent, value: resultado.finalPriceCents / 100, currency: "BRL" });
           var ok = $("cupom-ok");
           ok.textContent = "Cupom aplicado: -" + resultado.discountPercent + "%";
@@ -537,7 +614,7 @@
   }
 
   function atualizarRotuloPagar() {
-    $("botao-pagar").textContent =
+    $("botao-pagar").textContent = primeiroVencimento ? "Programar assinatura" :
       metodoEscolhido === "CREDIT_CARD" ? "Pagar com cartão" : "Gerar Pix";
   }
 
@@ -599,9 +676,23 @@
       corpo.creditCard = blocos.creditCard;
       corpo.creditCardHolderInfo = blocos.creditCardHolderInfo;
     }
-    apiJson("/subscriptions", corpo)
+    if (primeiroVencimento) {
+      if (!comCartao || !$("autorizar-agenda").checked) {
+        botao.disabled = false;
+        atualizarRotuloPagar();
+        return mostrarErro("dados-erro", "Confirme a autorização para programar a assinatura.");
+      }
+      corpo.authorized = true;
+      corpo.authorizedDue = primeiroVencimento;
+      corpo.authorizedCents = cupomAplicado ? cupomAplicado.finalPriceCents : precoLista();
+    }
+    apiJson(primeiroVencimento ? "/subscriptions/schedule" : "/subscriptions", corpo)
       .then(function (response) {
         if (response.status === 201) {
+          if (corpo.authorized) {
+            track("trial_schedule_authorized", { plan: corpo.planId, cycle: corpo.cycle });
+            return mostrarAgenda({plan: corpo.planId, cycle: corpo.cycle, priceCents: corpo.authorizedCents, firstDue: corpo.authorizedDue});
+          }
           return response.json().then(comCartao ? mostrarCartao : mostrarPix);
         }
         // Recusa tem shape próprio pinado com o mobile ({error, reason, message}),
@@ -625,7 +716,7 @@
             return;
           }
           if (problema.code === "DOWNGRADE_BLOCKED") {
-            mostrarErro("dados-erro", "Este plano não comporta seus grupos ou atletas. Nenhuma cobrança foi gerada. Volte e escolha um plano compatível. Durante o teste ativo, você também pode ajustar o uso no app; atletas removidos ainda podem ocupar vagas por 30 dias. Seus dados não serão excluídos automaticamente.");
+            mostrarErro("dados-erro", "Este plano não comporta seus grupos ou jogos. Nenhuma cobrança foi gerada. Volte e escolha um plano compatível. Durante o teste ativo, você também pode ajustar os grupos e jogos no app. Seus dados não serão excluídos automaticamente.");
             return;
           }
           if (problema.code === "COUPON_NOT_FOUND" || problema.code === "COUPON_EXPIRED" ||
@@ -636,7 +727,7 @@
           }
           if (problema.code === "PAYMENT_METHOD_UNAVAILABLE") {
             mostrarErro("dados-erro", comCartao
-              ? "Cartão indisponível no momento. Use o Pix."
+              ? "Cartão indisponível no momento. Tente mais tarde."
               : "Pix indisponível no momento. Use o cartão.");
             return;
           }

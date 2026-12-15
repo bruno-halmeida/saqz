@@ -412,7 +412,7 @@ test('as duas páginas carregam o medicao.js antes do próprio script, com a ver
   const criar = fs.readFileSync(path.join(__dirname, '..', 'criar/index.html'), 'utf8');
   const lista = fs.readFileSync(path.join(__dirname, '..', 'criar/lista/index.html'), 'utf8');
   assert.match(criar, /analytics\.js" defer><\/script>[\s\S]*medicao\.js\?v=1" defer><\/script>[\s\S]*criar\.js\?v=15"/);
-  assert.match(lista, /analytics\.js" defer><\/script>[\s\S]*\.\.\/medicao\.js\?v=1" defer><\/script>[\s\S]*lista\.js\?v=7"/);
+  assert.match(lista, /analytics\.js" defer><\/script>[\s\S]*\.\.\/medicao\.js\?v=1" defer><\/script>[\s\S]*lista\.js\?v=8"/);
 });
 
 test('/criar/: título da conta personalizado com o nome do grupo e botão Mostrar/Ocultar senha', async () => {

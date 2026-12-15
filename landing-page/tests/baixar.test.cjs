@@ -15,8 +15,18 @@ test("criar o grupo leva ao onboarding na web (/criar/); baixar continua indo à
   assert.ok(home.includes('<a class="primary" href="/criar/">Criar meu grupo grátis'));
   assert.ok(home.includes('<a class="nav-cta" href="/criar/">Criar meu grupo</a>'));
   assert.ok(home.includes('<div class="barra-cta"><a href="/criar/">Criar meu grupo grátis'));
-  assert.ok(home.includes('<a class="primary" href="/criar/">Testar com meu grupo</a>'));
-  assert.ok(home.includes('<a class="hero-how" href="/baixar">Baixar o app</a>'), "a página ainda oferece o app como alternativa");
+  const pricing = home.slice(home.indexOf('id="precos"'), home.indexOf('id="faq"'));
+  assert.equal(pricing.match(/href="\/criar\/"/g).length, 1, "teste único, sem selecionar plano no onboarding");
+  const footer = home.slice(home.indexOf("<footer"), home.indexOf("</footer>"));
+  assert.ok(footer.includes('href="/baixar">Baixar o app</a>'), "o app fica como alternativa no rodapé");
+  const primary = [...home.matchAll(/<a class="primary" href="([^"]+)">([^<]+)<\/a>/g)];
+  assert.ok(primary.length > 1);
+  for (const [, href, label] of primary) {
+    assert.equal(href, "/criar/", label);
+    assert.equal(label, "Criar meu grupo grátis");
+  }
+  const hero = home.slice(home.indexOf('<section class="hero"'), home.indexOf("</section>"));
+  assert.doesNotMatch(hero, /href="\/(baixar|assinar|indicar)/);
   assert.ok(home.includes('href="/assinar/"'), "assinar pela web continua na tabela de planos");
 });
 

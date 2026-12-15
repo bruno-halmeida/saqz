@@ -517,9 +517,66 @@
     pintarAvisos(false);
     atualizarLista();
     iniciarAtualizacao();
+    conferirTeste();
     // Quem manda a lista por conta própria: o texto já vem, para o "Mandar" abrir o WhatsApp no mesmo toque.
     if (emMaos) prepararMensagem();
   }
+  var buscandoTeste = false;
+  function conferirTeste() {
+    var modal = $("oferta-teste");
+    if (buscandoTeste || modal.open || !usuario) return;
+    var dono = usuario;
+    buscandoTeste = true;
+    api("GET", "/subscriptions/trial").then(async function (r) {
+      if (dono !== usuario || tela !== "pronto") return;
+      var t = r.dados;
+      var aviso = $("resultado-teste");
+      aviso.hidden = true;
+      if (!r.ok || !t || !t.isOwner || t.status !== "ACTIVE" || !t.usage) return;
+      var u = t.usage;
+      var jogos = u.automaticGames || 0;
+      var fim = t.daysLeft === 0 ? "Seu teste termina hoje" :
+        "Seu teste termina em " + t.daysLeft + (t.daysLeft === 1 ? " dia" : " dias");
+      var retaFinal = t.daysLeft != null && t.daysLeft <= 3;
+      var agenda = t.scheduledCard;
+      if (agenda || jogos === 1 || retaFinal) {
+        aviso.hidden = false;
+        $("resultado-titulo").textContent = agenda ? "Assinatura programada" :
+          retaFinal ? fim : "Seu primeiro jogo com o Saqz";
+        $("resultado-texto").textContent = agenda ? "Primeira cobrança em " + agenda.firstDue.split("-").reverse().join("/") + "." :
+          jogos === 0 ? "Confira a conexão com o WhatsApp para enviar a primeira lista." :
+          u.automaticGroup + " · " + u.automaticConfirmations + " presenças em " + jogos +
+          (jogos === 1 ? " jogo com lista automática. Confira o próximo jogo." : " jogos com listas automáticas.");
+        $("resultado-planos").hidden = !agenda && jogos < 2;
+        $("resultado-planos").textContent = agenda ? "Gerenciar agendamento" : "Ver planos";
+      }
+      if (agenda || !t.offerAvailable || jogos < 2 || !modal.showModal || document.hidden) return;
+      var claim = await api("POST", "/subscriptions/trial/offer");
+      if (!claim.ok || dono !== usuario || tela !== "pronto") return;
+      $("oferta-grupo").textContent = u.automaticGroup;
+      $("oferta-jogos").textContent = $("oferta-listas").textContent = jogos;
+      $("oferta-presencas").textContent = u.automaticConfirmations;
+      var nomes = { TITULAR: "Titular", ORGANIZADOR: "Organizador", ILIMITADO: "Ilimitado" };
+      $("oferta-valor").textContent = nomes[u.recommendedPlan] + " · " +
+        (u.monthlyPriceCents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) + "/mês";
+      $("oferta-rateio").hidden = u.recommendedPlan !== "TITULAR";
+      $("oferta-rateio").textContent = "Com 18 mensalistas, dá cerca de " +
+        (u.monthlyPriceCents / 1800).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) + " por pessoa.";
+      $("oferta-prazo").textContent = fim + ". Você só paga depois do teste se autorizar a assinatura.";
+      $("oferta-continuar").href = "/assinar/?plano=" + encodeURIComponent(u.recommendedPlan);
+      $("oferta-depois").onclick = function () { modal.close(); };
+      var seguiu = false;
+      $("oferta-continuar").onclick = function () {
+        seguiu = true;
+        modal.close();
+        if (window.saqzTrack) window.saqzTrack("trial_offer_continue");
+      };
+      modal.onclose = function () { if (!seguiu && window.saqzTrack) window.saqzTrack("trial_offer_dismissed"); };
+      modal.showModal();
+      if (window.saqzTrack) window.saqzTrack("trial_offer_view");
+    }).finally(function () { buscandoTeste = false; });
+  }
+
   function pintarPlacar(p) {
     $("placar-vao").textContent = String(p.vao);
     $("placar-espera").textContent = String(p.espera);
@@ -579,7 +636,10 @@
       return;
     }
     if (tela !== "pronto") return;
-    if (Date.now() - ultimaLista > 5000) atualizarLista();
+    if (Date.now() - ultimaLista > 5000) {
+      atualizarLista();
+      conferirTeste();
+    }
   }
 
   // Avisos no WhatsApp do dono.

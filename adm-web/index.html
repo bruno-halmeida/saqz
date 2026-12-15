@@ -1200,7 +1200,7 @@ html,body{overscroll-behavior:none}
       </section>
       <section aria-label="Trial e campanhas" style="background:var(--saqz-white);border:1px solid var(--saqz-border);border-radius:var(--radius-card);padding:20px;margin-bottom:24px;display:flex;flex-direction:column;gap:16px">
         <strong style="font-size:18px">Trial e campanhas</strong>
-        <p style="margin:0;color:var(--saqz-muted);font-size:13.5px">O trial aberto dura 14 dias. Cada cupom define seu próprio prazo, contado na criação do primeiro grupo. Trials já iniciados mantêm a data de término.</p>
+        <p style="margin:0;color:var(--saqz-muted);font-size:13.5px">O trial aberto dura 21 dias. Cada cupom define seu próprio prazo, contado na criação do primeiro grupo. Trials já iniciados mantêm a data de término.</p>
         <div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap">
           <label style="display:grid;gap:6px;font-size:13px">Oferta de trial<sc-raw-select aria-label="Oferta de trial" value="{{ trial.mode }}" disabled="{{ trial.busy }}" sc-camel-on-change="{{ trial.onMode }}" style="padding:10px;border:1px solid var(--saqz-border);border-radius:8px;background:white;font:inherit"><option value="ON">Ligado</option><option value="OFF">Desligado</option><option value="COUPON_ONLY">Somente com cupom</option></sc-raw-select></label>
           <button class="trial-button" disabled="{{ trial.saveDisabled }}" sc-camel-on-click="{{ trial.onSave }}">Salvar modo</button>

@@ -204,7 +204,10 @@ test('quem chega pelo Vou sem conta entra com o Google, informa o WhatsApp e cai
   assert.match(page.text('hero-when-text'), /^Quinta, 3\/12 às \d\d:00$/);
   assert.equal(page.text('hero-where-text'), 'Arena Central · São Paulo');
   assert.equal(page.text('auth-title'), 'Entre para garantir sua vaga');
-  assert.equal(page.text('auth-lead'), 'Leva 1 minuto e não precisa baixar nada. Você não toca em Vou de novo.');
+  assert.equal(page.text('auth-lead'), 'Só na primeira vez e sem baixar nada. Depois, um toque no WhatsApp responde cada lista, ' +
+    'e seus jogos ficam no seu histórico.');
+  // O cadastro continua obrigatório, com as três portas: Google, Apple e e-mail.
+  for (const id of ['google', 'apple', 'email-open']) assert.equal(page.el(id).hidden, false, id);
   assert.equal(page.el('open-app').href, 'saqz:///attendance/' + code);
   assert.equal(page.requests[0].auth, undefined, 'a prévia do convite sai sem token');
   assert.deepEqual(JSON.parse(page.storage.saqz_presenca).code, code);
@@ -249,6 +252,9 @@ test('quem chega pelo Vou sem conta entra com o Google, informa o WhatsApp e cai
   assert.equal(page.text('count-out'), '1');
   assert.equal(page.text('result-action'), 'Não vou mais');
   assert.equal(page.el('result-note').hidden, false);
+  // Vaga confirmada: o convite para criar o próprio grupo aparece no pé, como link (sem botão).
+  assert.equal(page.el('own-group').hidden, false);
+  assert.match(flowHtml, /<p id="own-group" class="own-group" hidden>[^<]*<a href="https:\/\/saqz\.app\/criar\/\?utm_source=links[^"]*"[^>]*>Crie o seu grupo<\/a><\/p>/);
   // Lista: 4 primeiros, o convidado com quem trouxe, e "Ver os 5 que vão" abre o resto com o "Você".
   assert.equal(page.el('roster').hidden, false);
   assert.equal(page.el('roster-list').children.length, 4);
@@ -278,6 +284,38 @@ test('quem já tem conta e telefone pula direto para a gravação', async () => 
   assert.equal(page.el('phone-name-field').hidden, true);
 });
 
+test('quem já organiza (dono de plano ou admin de grupo) não recebe a sugestão de criar grupo', async () => {
+  for (const extra of [{ planOwner: true }, { memberships: [{ groupId: 'outro', groupName: 'Meu vôlei', role: 'ADMIN' }] }]) {
+    const page = open({ user: fakeUser(), routes: standard({ member: true, 'PUT /api/session': [200, { ...session(false), ...extra }] }) });
+    await settle();
+    assert.equal(page.text('result-title'), 'Sua vaga está confirmada');
+    assert.equal(page.el('own-group').hidden, true, JSON.stringify(extra));
+  }
+  const athlete = open({ user: fakeUser(), routes: standard({ member: true,
+    'PUT /api/session': [200, { ...session(false), memberships: [{ groupId: GROUP, groupName: 'Vôlei de quinta', role: 'ATHLETE' }] }] }) });
+  await settle();
+  assert.equal(athlete.el('own-group').hidden, false);
+});
+
+test('primeiro acesso sem nome na conta: a mesma tela pede só nome e WhatsApp, e nada além disso', async () => {
+  const page = open({ popup: () => page.signIn(fakeUser({ displayName: null })),
+    routes: standard({ 'PUT /api/session': [200, session(true, { displayName: null })],
+      'PATCH /api/session/profile': body => [200, session(false, { displayName: body.displayName, phone: body.phone })] }) });
+  await settle();
+  page.el('google').fire('click');
+  await settle();
+  assert.deepEqual(visible(page), ['screen-phone']);
+  assert.equal(page.el('phone-name-field').hidden, false);
+  const phoneScreen = flowHtml.slice(flowHtml.indexOf('<section id="screen-phone"'), flowHtml.indexOf('<section id="screen-result"'));
+  assert.deepEqual([...phoneScreen.matchAll(/<input id="([^"]+)"/g)].map(match => match[1]), ['phone-name', 'phone']);
+  assert.doesNotMatch(phoneScreen, /Passo \d/, 'sem barra de passos');
+  page.el('phone-name').value = 'Bruna';
+  await page.phone('(11) 98765-4321');
+  assert.deepEqual(page.requests.find(request => request.path === '/api/session/profile').body, { phone: '11987654321', displayName: 'Bruna' });
+  assert.deepEqual(visible(page), ['screen-result']);
+  assert.equal(page.text('result-title'), 'Sua vaga está confirmada');
+});
+
 test('o Não vou grava a recusa, e "Mudei de ideia, vou" confirma com outro requestId', async () => {
   const page = open({ decline: true, user: fakeUser(), routes: standard({ member: true }) });
   await settle();
@@ -293,6 +331,7 @@ test('o Não vou grava a recusa, e "Mudei de ideia, vou" confirma com outro requ
   assert.equal(page.text('result-text'), 'Você avisou que não vai a este jogo do Vôlei de quinta.');
   assert.equal(page.text('game-badge'), 'Você não vai');
   assert.equal(page.text('result-action'), 'Mudei de ideia, vou');
+  assert.equal(page.el('own-group').hidden, true, 'quem avisou que não vai não recebe a sugestão');
 
   page.el('result-action').fire('click');
   await settle();
@@ -302,6 +341,7 @@ test('o Não vou grava a recusa, e "Mudei de ideia, vou" confirma com outro requ
   assert.notEqual(answers[1].body.requestId, answers[0].body.requestId);
   assert.equal(page.text('result-title'), 'Sua vaga está confirmada');
   assert.equal(page.text('result-action'), 'Não vou mais');
+  assert.equal(page.el('own-group').hidden, false);
 });
 
 test('o telefone promete a vaga como no canvas; o resultado diz confirmada no CONFIRMED e espera só no WAITLISTED', async () => {
@@ -327,6 +367,7 @@ test('o telefone promete a vaga como no canvas; o resultado diz confirmada no CO
   assert.equal(waiting.text('result-title'), 'Você está na lista de espera');
   assert.equal(waiting.text('result-text'), 'Você é o 2º da espera do Vôlei de quinta. Se ganhar uma vaga, seu nome entra na lista.');
   assert.equal(waiting.text('game-badge'), 'Na espera');
+  assert.equal(waiting.el('own-group').hidden, true, 'na espera a sugestão não aparece');
   assert.doesNotMatch(waiting.text('result-title') + waiting.text('result-text'), /confirmad/);
 });
 
@@ -368,6 +409,7 @@ test('grupo que aprova entradas: a pessoa vira pedido, sem erro, e "Já fui apro
   assert.equal(page.el('game-counts').hidden, true);
   assert.equal(page.el('roster').hidden, true);
   assert.equal(page.el('result-note').hidden, true);
+  assert.equal(page.el('own-group').hidden, true);
   assert.equal(page.text('result-action'), 'Já fui aprovado');
   assert.ok(!page.paths().some(item => item.endsWith('/attendance')), 'nada é gravado antes da aprovação');
   assert.equal(page.location.hash, '#pedido', 'recarregar não refaz o pedido');

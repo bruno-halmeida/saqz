@@ -11,13 +11,13 @@ Funcionalidade: Oferecer trial público ou por cupom
   Cenário: Trial público começa ao criar o primeiro grupo
     Dado que PAINEL salvou a oferta de trial no modo Ligado
     Quando NOVO abre Criar grupo sem aplicar cupom
-    Então vê a oferta pública de 14 dias do Organizador, sem campo de cupom
+    Então vê a oferta pública de 21 dias do Organizador, sem campo de cupom
     E vê que precisará assinar para continuar após o teste, sem cobrança automática
     Quando aceita a oferta
     Então pode abrir o formulário
     E consultar a oferta não inicia nem consome o trial
     Quando cria seu primeiro grupo com dados válidos
-    Então recebe um único trial de 14 dias contado da criação desse grupo
+    Então recebe um único trial de 21 dias contado da criação desse grupo
     E ao reabrir Meu plano vê o trial e a mesma data de término
 
   @p0 @TRIAL-02
@@ -79,7 +79,7 @@ Funcionalidade: Oferecer trial público ou por cupom
   @p0 @TRIAL-07
   Cenário: Teste liberado pela web fica vinculado à conta e dispensa oferta no app
     Dado que a oferta está Ligada e NOVO concluiu seu perfil na página de contratação
-    Quando escolhe Experimentar o Organizador por 14 dias
+    Quando escolhe Experimentar o Organizador por 21 dias
     Então vê que o teste está liberado para esta conta e começa no primeiro grupo
     E o backend registra a liberação sem criar grupo, iniciar prazo ou gerar cobrança
     Quando repete a liberação e entra no app com a mesma conta
@@ -89,7 +89,7 @@ Funcionalidade: Oferecer trial público ou por cupom
 
   @p0 @TRIAL-08
   Cenário: Fim do teste exige assinatura para continuar sem cobrança automática
-    Dado que NOVO criou seu primeiro grupo com teste de 14 dias e não contratou um plano
+    Dado que NOVO criou seu primeiro grupo com teste de 21 dias e não contratou um plano
     E registrei o instante inicial, o término, os atletas e o histórico do grupo
     Quando o relógio controlado do backend alcança o término do teste
     Então Meu plano informa que o teste terminou e oferece contratação
@@ -101,7 +101,7 @@ Funcionalidade: Oferecer trial público ou por cupom
 
   @p0 @TRIAL-09
   Cenário: Aceitar e abandonar ou falhar a criação não consome o teste
-    Dado que a oferta está Ligada e NOVO abriu a tela de 14 dias grátis
+    Dado que a oferta está Ligada e NOVO abriu a tela de 21 dias grátis
     Quando volta sem aceitar
     Então não abre o formulário e nenhum teste é iniciado
     Quando reabre a oferta, aceita e volta sem salvar o grupo
@@ -113,7 +113,7 @@ Funcionalidade: Oferecer trial público ou por cupom
 
   @p0 @TRIAL-10
   Cenário: Aceite reconsulta a oferta e não usa permissão desatualizada
-    Dado que NOVO está na tela de 14 dias grátis
+    Dado que NOVO está na tela de 21 dias grátis
     Quando PAINEL desliga a oferta antes do aceite e NOVO aceita
     Então não abre o formulário e vê a orientação para consultar acesso na página de contratação
     E nenhum teste é iniciado
@@ -122,7 +122,7 @@ Funcionalidade: Oferecer trial público ou por cupom
 
   @p1 @TRIAL-11
   Cenário: Falha de rede no aceite permite tentar novamente sem liberar criação
-    Dado que NOVO está na tela de 14 dias grátis
+    Dado que NOVO está na tela de 21 dias grátis
     Quando desliga a rede e toca em Entendi, quero experimentar
     Então vê carregamento e o botão fica desabilitado enquanto a consulta está pendente
     E após a falha vê um erro recuperável sem abrir o formulário
@@ -132,9 +132,9 @@ Funcionalidade: Oferecer trial público ou por cupom
 
   @p1 @TRIAL-12
   Cenário: Tela do teste apresenta benefícios e condições com um único aceite
-    Dado que NOVO é elegível ao teste público de 14 dias
+    Dado que NOVO é elegível ao teste público de 21 dias
     Quando abre Criar grupo em Android e iOS, inclusive com fonte ampliada e tela pequena
-    Então vê 14 dias grátis, início no primeiro grupo, até 3 grupos e atletas ilimitados
+    Então vê 21 dias grátis, início no primeiro grupo, até 3 grupos e atletas ilimitados
     E vê os benefícios de jogos, presenças e financeiro
     E consegue ler que precisará contratar plano pago após o teste e não haverá cobrança automática
     E existe um único botão principal Entendi, quero experimentar, além da navegação de voltar
@@ -174,9 +174,9 @@ Funcionalidade: Oferecer trial público ou por cupom
 
   @p0 @TRIAL-16
   Cenário: Titular continua disponível quando o uso do teste cabe no primeiro plano
-    Dado que NOVO usou apenas 1 grupo e tem até 25 atletas ocupando vagas
+    Dado que NOVO usou apenas 1 grupo com 26 atletas e 1 jogo por semana
     Quando abre a contratação após o teste
-    Então vê o Organizador em destaque com Continuar com o Organizador
+    Então vê o Titular em destaque e a opção Continuar com o Organizador na web
     E pode escolher o Titular e conferir o preço do catálogo para o ciclo escolhido
     Quando escolhe o Titular e confirma o pagamento sandbox
     Então recebe os limites do Titular e mantém os dados existentes
@@ -190,19 +190,19 @@ Funcionalidade: Oferecer trial público ou por cupom
     E a API recusa a contratação antes de criar assinatura ou cobrança
     E os grupos, atletas e históricos permanecem preservados
     E pode voltar para escolher o Organizador ou outro plano compatível
-    E durante o teste ativo pode ajustar o uso, respeitando vagas ocupadas por atletas removidos nos últimos 30 dias
+    E durante o teste ativo pode ajustar o número de grupos
     E com teste expirado não recebe promessa de editar dados bloqueados antes de assinar
     Exemplos:
       | grupos | atletas |
       | 2      | 20      |
-      | 1      | 26      |
+      | 3      | 26      |
 
   @p1 @TRIAL-18
   Cenário: Checkout pendente de plano menor impede aumentar uso além do plano escolhido
     Dado que NOVO tem teste ativo, 1 grupo e 25 atletas ocupando vagas
     Quando gera um Pix para contratar o Titular e ainda não paga
     Então continua sem assinatura paga confirmada
-    E novas inclusões respeitam o limite do Titular para não excedê-lo antes da confirmação
+    E pode incluir mais atletas e não pode criar um segundo grupo
     E a página de contratação explica essa condição antes de gerar o pagamento
     Quando o teste termina antes do pagamento
     Então o Pix pendente não libera acesso de escrita

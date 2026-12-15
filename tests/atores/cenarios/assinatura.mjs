@@ -22,20 +22,20 @@ export default [
           const t = c.status(await ORG.chamar('GET', '/subscriptions/trial'), 200).corpo
           c.igual([t.canCreateGroup, t.offerMode, await teste(ORG)], [true, 'ON', null], 'antes do primeiro grupo')
         })
-        const g1 = await c.passo('ORG cria o primeiro grupo: o teste de 14 dias começa e o plano é do dono', async () => {
+        const g1 = await c.passo('ORG cria o primeiro grupo: o teste de 21 dias começa e o plano é do dono', async () => {
           const g = await c.grupo(ORG, [])
           const t = await teste(ORG)
-          c.igual([t?.dias, t?.cupom], [14, ''], 'teste de 14 dias sem cupom')
+          c.igual([t?.dias, t?.cupom], [21, ''], 'teste de 21 dias sem cupom')
           const api = c.status(await ORG.chamar('GET', '/subscriptions/trial'), 200).corpo
-          c.igual([api.status, api.readOnly, api.trialDays], ['ACTIVE', false, 14], 'estado do teste pela API')
+          c.igual([api.status, api.readOnly, api.trialDays], ['ACTIVE', false, 21], 'estado do teste pela API')
           return g
         })
-        await c.passo('apagar o grupo e criar outro não renova o teste (mesmo início, mesmos 14 dias)', async () => {
+        await c.passo('apagar o grupo e criar outro não renova o teste (mesmo início, mesmos 21 dias)', async () => {
           const inicio = (await teste(ORG)).inicio
           c.status(await ORG.chamar('DELETE', `/api/groups/${g1.id}`), 204)
           await c.grupo(ORG, [], { nome: `QA Segundo grupo ${c.tag}` })
           const t = await teste(ORG)
-          c.igual([t.dias, t.inicio], [14, inicio], 'teste igual ao primeiro')
+          c.igual([t.dias, t.inicio], [21, inicio], 'teste igual ao primeiro')
           c.igual((await ORG.chamar('GET', '/subscriptions/trial')).corpo.canRedeemCoupon, false, 'quem já foi dono não resgata cupom de teste')
         })
         await c.passo('oferta "só com cupom", sem cupom: dono novo não ganha teste', async () => {
@@ -135,7 +135,7 @@ export default [
     titulo: 'Planos e limites',
     async rodar(c) {
       const { TIT, ORG3, ILI } = await c.atores('TIT', 'ORG3', 'ILI')
-      const titular = await c.passo('dono TIT assina o plano Titular (1 grupo, até 25 atletas por grupo) e cria o primeiro grupo', async () => {
+      const titular = await c.passo('dono TIT assina o plano Titular (1 grupo, atletas ilimitados) e cria o primeiro grupo', async () => {
         const g = await c.grupo(TIT, [])
         await c.assinar(TIT, { plano: 'TITULAR' })
         return g
@@ -143,16 +143,16 @@ export default [
       await c.passo('Titular com 1 grupo cria outro: recusado (GROUP_LIMIT_EXCEEDED)', async () => {
         c.status(await TIT.criarGrupo(`QA Segundo grupo ${c.tag}`), 403, 'GROUP_LIMIT_EXCEEDED')
       })
-      await c.passo('Titular com 25 atletas no grupo: o 26º entra recusado (ATHLETE_LIMIT_EXCEEDED) e quem já é membro segue normal', async () => {
+      await c.passo('Titular com 25 atletas no grupo: o 26º entra e quem já é membro segue normal', async () => {
         const lote = await Promise.all(Array.from({ length: 25 }, (_, i) => c.ator(`M${i + 1}`)))
         for (let i = 0; i < lote.length; i += 5) await Promise.all(lote.slice(i, i + 5).map((a) => a.entrarPorConvite(titular.codigo).then((r) => c.status(r, 200))))
         const extra = await c.ator('EXTRA')
         const r = await extra.entrarPorConvite(titular.codigo)
-        c.afirmar(r.status >= 400 && r.codigo === 'ATHLETE_LIMIT_EXCEEDED', `o 26º atleta deve ser recusado com ATHLETE_LIMIT_EXCEEDED (veio HTTP ${r.status} ${r.codigo})`, r)
+        c.status(r, 200)
         c.status(await lote[0].entrarPorConvite(titular.codigo), 200)  // quem já é membro nunca é bloqueado
         c.status(await lote[0].grupo(titular.id), 200)
         c.status(await lote[24].sairDoGrupo(titular.id), 204)
-        c.status(await extra.entrarPorConvite(titular.codigo), 200)    // a vaga volta na hora
+        c.status(await extra.entrarPorConvite(titular.codigo), 200)
       })
       await c.passo('relatórios fechados para o Titular', async () => {
         c.igual(c.status(await TIT.chamar('GET', `/api/groups/${titular.id}/reports/availability`), 200).corpo.enabled, false, 'relatórios no Titular')

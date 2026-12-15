@@ -128,7 +128,12 @@ canvas: Nova-atleta-convite, Nova-atleta-telefone e Nova-atleta-confirmado.
 - **Jogo começado, cancelado ou fora da lista, link morto, lista pausada (plano do organizador) ou fechada:**
   aviso com o motivo, sem erro genérico. Espera com vaga sobrando (prioridade de mensalista) não diz "lotou".
 - **Posição e cadastro de atleta ficam para depois:** o fluxo não pergunta; em jogo com posições o backend
-  escolhe a posição pelo perfil ou pela que tem mais vaga (como nos apps 1.0.6 a 1.0.9).
+  escolhe a posição pelo perfil ou pela que tem mais vaga (como nos apps 1.0.6 a 1.0.9). O cadastro rápido
+  (conta + WhatsApp, e o nome só se a conta não tiver) é obrigatório só no primeiro acesso; a entrada explica em
+  uma frase que depois um toque no WhatsApp responde e os jogos ficam no histórico. Sem barra de passos.
+- **Criar o próprio grupo:** só com a vaga confirmada (não na espera, no "não vou" nem no pedido) e só para quem
+  não é dono de plano nem admin/dono de grupo, um link pequeno no pé da resposta leva a
+  `saqz.app/criar/?utm_source=links&utm_medium=presenca&utm_campaign=criar_grupo`, em outra aba.
 - **Ida e volta do Google:** o código e o Vou/Não vou ficam em `localStorage` (`saqz_presenca`) até a resposta
   ser gravada; se a volta cair em `https://links.saqz.app/` sem o código (até 30 min), o celular retoma o link.
 - **Recarregar não grava de novo:** depois da resposta a URL ganha `#respondido` (no pedido de entrada, `#pedido`),
