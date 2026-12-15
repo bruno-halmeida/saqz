@@ -17,15 +17,20 @@ function secao(id) {
   return html.slice(inicio, html.indexOf('</section>\n\n', inicio) > 0 ? html.indexOf('</section>\n\n', inicio) : undefined);
 }
 
-test('passo 1 mostra só dia, horário e local; o resto aparece como "Já vem pronto"', () => {
+test('passo 1 mostra os campos básicos do grupo e do jogo já preenchidos', () => {
   const jogo = secao('tela-jogo');
-  assert.match(jogo, /Passo 1 de 3 · Seu jogo/);
-  assert.match(jogo, /Quando é o seu vôlei\?/);
+  assert.match(jogo, /Passo 1 de 3 · Seu grupo e jogo/);
+  assert.match(jogo, /Monte seu grupo/);
+  assert.match(jogo, /id="nome-grupo"/);
+  assert.equal((jogo.match(/name="modalidade"/g) || []).length, 3);
   assert.equal((jogo.match(/name="dia"/g) || []).length, 7);
   assert.match(jogo, /id="horario" type="time"/);
   assert.match(jogo, /id="local"/);
-  assert.equal((jogo.match(/<input /g) || []).length, 9, 'sete dias, horário e local');
-  assert.match(jogo, /Já vem pronto/);
+  assert.match(jogo, /id="vagas"/);
+  assert.equal((jogo.match(/name="diaria"/g) || []).length, 2);
+  assert.match(jogo, /id="valor-diaria"/);
+  assert.equal((jogo.match(/<input /g) || []).length, 17, 'nome, 3 modalidades, 7 dias, horário, local, vagas, 2 diárias e valor');
+  assert.doesNotMatch(jogo, /Já vem pronto/);
   assert.match(jogo, /Ver como fica/);
 });
 
@@ -74,6 +79,7 @@ test('conta: Google principal, e-mail sempre visível, 14 dias sem cartão, cupo
   assert.match(conta, /Mais rápido · sem criar senha/);
   assert.match(conta, /14 dias grátis, sem cartão/);
   assert.match(conta, /Tenho um cupom/);
+  assert.match(conta, /id="ver-email-senha"[^>]*aria-label="Mostrar senha"[^>]*aria-pressed="false"/);
   // Termos e Privacidade do saqz.app em aba nova: não tiram a pessoa do fluxo (e valem também fora do saqz.app).
   assert.match(conta, /<a href="https:\/\/saqz\.app\/termos\/" target="_blank" rel="noopener">Termos<\/a> e a <a href="https:\/\/saqz\.app\/privacidade\/" target="_blank" rel="noopener">Política de privacidade/);
   assert.doesNotMatch(html, /href="\/(termos|privacidade)\/"/);
@@ -174,6 +180,8 @@ test('Eu mando a lista (Nova-lista-eu-mando): texto do backend, compartilhar do 
   assert.ok(tela.includes('A mensagem que vai'));
   assert.ok(tela.includes('Neste modo, a cada jogo você manda a lista por este mesmo botão. Com o Saqz no grupo, ela sai sozinha.'));
   assert.match(tela, /<button class="btn" id="mandar" type="button" disabled>[\s\S]*?Abrir o WhatsApp e escolher o grupo/);
+  assert.match(tela, /<button class="btn btn-contorno" id="copiar-mensagem" type="button" disabled>[\s\S]*?Copiar mensagem/);
+  assert.match(tela, /id="ir-pronto-copiado" hidden>Já enviei no grupo · ver confirmados/);
   assert.ok(tela.includes('Colocar o Saqz no grupo'));
   assert.match(listaJs, /api\("POST", rotaDoJogo\(\) \+ "\/whatsapp-share", \{ requestId: pedidoDoJogo\(\) \}\)/);
   assert.match(listaJs, /L\.compartilhar\(mensagem\.texto, \{ navigator: navigator, telaDeToque: telaDeToque\(\), abrir: abrirNoWhatsApp \}\)/);
@@ -204,7 +212,7 @@ test('Pronto (Nova-pronto): placar, avisos no WhatsApp do dono (pode pular), que
 });
 
 test('quem volta outro dia cai no Pronto: o grupo fica guardado e o /criar/ sem rascunho manda para lá', () => {
-  assert.match(lista, /<script src="\.\.\/conta\.js\?v=3" defer><\/script>\s*<script src="logica\.js\?v=3" defer><\/script>\s*<script src="lista\.js\?v=5" defer><\/script>/);
+  assert.match(lista, /<script src="\.\.\/conta\.js\?v=4" defer><\/script>\s*<script src="logica\.js\?v=3" defer><\/script>\s*<script src="lista\.js\?v=6" defer><\/script>/);
   assert.match(listaJs, /var guardado = L\.lerGrupo\(local\);/);
   assert.match(js, /var GRUPO_CRIADO = "saqz-criar-grupo";/);
   assert.match(js, /if \(grupoJaCriado\(params\)\) \{ window\.location\.replace\("lista\/"\); return; \}/);
@@ -232,6 +240,27 @@ test('o /assinar/ devolve quem veio do /criar/ para salvar o jogo', () => {
   assert.match(html, /href="\/assinar\/\?volta=criar"/);
 });
 
+test('horário abre o seletor ao clicar, local busca no Google Places e logo negativo mantém as cores da marca', () => {
+  const jogo = secao('tela-jogo');
+  const previa = secao('tela-previa');
+  // Horário: clique na caixa inteira abre o picker nativo.
+  assert.match(js, /function abrirSeletorDeHorario\(\)/);
+  assert.match(js, /campo\.showPicker/);
+  assert.match(js, /\$\("entrada-startTime"\)\.addEventListener\("click"/);
+  assert.match(css, /#entrada-startTime \{ position: relative; cursor: pointer; \}/);
+  // Local: combobox com sugestões do Google Places via backend + atribuição exigida pelos termos do Google.
+  assert.match(jogo, /id="local"[^>]*role="combobox"[^>]*aria-controls="local-sugestoes"/);
+  assert.match(jogo, /id="local-sugestoes" role="listbox"/);
+  assert.match(jogo, /id="local-endereco"/);
+  assert.match(html, /<script src="lugares\.js\?v=1" defer><\/script>/);
+  assert.match(js, /Powered by Google/);
+  // Logo negativo da prévia do WhatsApp: tile azul com contorno branco, detalhes brancos e destaque lima (#C7F300).
+  assert.match(html, /<symbol id="saqz-logo-neg" viewBox="6 -6 1166 374">[\s\S]*fill="#0638DF" stroke="#FFFFFF" stroke-width="20"[\s\S]*fill="#C7F300"/);
+  assert.match(previa, /<use href="#saqz-logo-neg"><\/use>/);
+  assert.doesNotMatch(previa, /class="[^"]*\blogo-neg\b/);
+  assert.doesNotMatch(css, /\.logo-neg/);
+});
+
 test('computador: as mesmas telas em duas colunas, sem a coluna de celular, e o celular igual', () => {
   const computador = css.slice(css.indexOf('@media (min-width: 760px) {'));
   assert.match(computador, /\.app \{ max-width: none;/);
@@ -245,6 +274,6 @@ test('computador: as mesmas telas em duas colunas, sem a coluna de celular, e o 
   assert.match(html, /<form class="tela painel" id="form-jogo"/);
   assert.match(html, /<section class="tela painel" id="tela-previa"/);
   assert.match(html, /<section class="tela painel" id="tela-conta"/);
-  assert.match(html, /<aside class="ao-vivo"[\s\S]*data-vivo="quando"[\s\S]*data-vivo="local"[\s\S]*data-vivo="vagas"/);
+  assert.match(html, /<aside class="ao-vivo"[\s\S]*data-vivo="nome"[\s\S]*data-vivo="quando"[\s\S]*data-vivo="local"[\s\S]*data-vivo="vagas"/);
   assert.match(html, /<aside class="resumo"[\s\S]*data-resumo="quando"[\s\S]*data-resumo="onde"[\s\S]*data-editar>Editar o jogo/);
 });

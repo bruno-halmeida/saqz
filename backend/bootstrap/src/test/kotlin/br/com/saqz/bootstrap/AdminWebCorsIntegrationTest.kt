@@ -80,6 +80,9 @@ class AdminWebCorsIntegrationTest {
         listOf(
             "/api/email-verification/request" to "POST",
             "/api/onboarding/group-and-game" to "POST",
+            "/api/places/availability" to "GET",
+            "/api/places/autocomplete" to "GET",
+            "/api/places/details" to "GET",
             "/api/groups/$groupId" to "GET",
             "/api/groups/$groupId/games/${UUID.randomUUID()}" to "GET",
         ).forEach { (path, method) ->
@@ -90,6 +93,8 @@ class AdminWebCorsIntegrationTest {
         }
         assertEquals(403, options("/api/email-verification/request", origin, "GET").statusCode())
         assertEquals(403, options("/api/onboarding/group-and-game", origin, "PUT").statusCode())
+        assertEquals(403, options("/api/places/autocomplete", origin, "POST").statusCode())
+        assertEquals(403, options("/api/places/autocomplete", "http://127.0.0.1:8124", "GET").statusCode())
         assertEquals(403, options("/api/groups/$groupId", origin, "PATCH").statusCode())
         assertEquals(403, options("/api/groups/$groupId", origin, "DELETE").statusCode())
         assertEquals(403, options("/api/groups/$groupId/games/${UUID.randomUUID()}", origin, "PUT").statusCode())

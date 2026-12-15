@@ -63,6 +63,7 @@ test('passo 1 recusa local curto e horário vazio; ajuste recusa nome, vagas e d
   assert.ok(R.errosDoAjuste(completo({ capacity: 3 })).capacity);
   assert.ok(R.errosDoAjuste(completo({ capacity: 101 })).capacity);
   assert.ok(R.errosDoAjuste(completo({ feeMode: 'CHARGE', gameFeeCents: null })).gameFeeCents);
+  assert.equal(R.jogoCompleto(completo({ feeMode: 'CHARGE', gameFeeCents: null })), false, 'cobrar diária sem valor impede avançar');
   assert.deepEqual(R.errosDoAjuste(completo({ feeMode: 'CHARGE', gameFeeCents: 1500 })), {});
 });
 
@@ -74,6 +75,10 @@ test('corpo da gravação segue o contrato da fatia 1, com o mesmo draftId', () 
     group: { name: 'Vôlei de quinta', modality: 'COURT_VOLLEYBALL' },
     game: { weekday: 'THURSDAY', startTime: '20:00', venue: { name: 'Arena Central' }, capacity: 12, noGameFee: true },
   });
+  const comEndereco = R.pedido(completo({ venue: 'Arena Central', venueAddress: '  Av. Paulista, 1000 - São Paulo  ' }));
+  assert.deepEqual(comEndereco.game.venue, { name: 'Arena Central', address: 'Av. Paulista, 1000 - São Paulo' });
+  const enderecoCurto = R.pedido(completo({ venue: 'Arena Central', venueAddress: 'Rua' }));
+  assert.deepEqual(enderecoCurto.game.venue, { name: 'Arena Central' }, 'endereço abaixo do mínimo não trava a gravação');
   const cobrando = R.pedido(completo({ feeMode: 'CHARGE', gameFeeCents: 2000, capacity: 18, modality: 'BEACH_VOLLEYBALL' }));
   assert.equal(cobrando.timeZone, 'America/Sao_Paulo');
   assert.deepEqual(cobrando.game, { weekday: 'THURSDAY', startTime: '20:00', venue: { name: 'Arena Central' }, capacity: 18, gameFeeCents: 2000 });
@@ -155,13 +160,13 @@ test('a pergunta da conversa de exemplo usa o dia do jogo do rascunho ("Sábado 
   assert.equal(R.exemplo(completo({ weekday: 'TUESDAY' }), terca).pergunta, 'Terça tem jogo?');
 });
 
-test('erros 400 do backend levam ao campo, com o passo 1 primeiro', () => {
+test('erros 400 do backend levam ao campo no passo 1', () => {
   const recusa = R.errosDoBackend({ 'group.name': ['objectionable'], 'game.venue.name': ['must be between 2 and 120 characters'] });
-  assert.deepEqual(recusa.primeiro, { tela: 'jogo', campo: 'venue' });
+  assert.deepEqual(recusa.primeiro, { tela: 'jogo', campo: 'name' });
   assert.equal(recusa.erros.name, 'Escolha outro nome para o grupo.');
   assert.ok(recusa.erros.venue);
-  assert.deepEqual(R.errosDoBackend({ 'game.capacity': ['x'] }).primeiro, { tela: 'ajuste', campo: 'capacity' });
-  assert.deepEqual(R.errosDoBackend({ 'game.noGameFee': ['x'] }).primeiro, { tela: 'ajuste', campo: 'gameFeeCents' });
+  assert.deepEqual(R.errosDoBackend({ 'game.capacity': ['x'] }).primeiro, { tela: 'jogo', campo: 'capacity' });
+  assert.deepEqual(R.errosDoBackend({ 'game.noGameFee': ['x'] }).primeiro, { tela: 'jogo', campo: 'gameFeeCents' });
   assert.equal(R.errosDoBackend({ timeZone: ['x'] }).primeiro, null, 'campo que a pessoa não vê vira erro genérico');
 });
 

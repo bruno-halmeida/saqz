@@ -225,6 +225,12 @@ class IdentitySecurityConfiguration {
                 .requestMatchers("/api/password-reset/**").permitAll()
                 .requestMatchers("/api/invites/preview").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/features").permitAll()
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/places/availability",
+                    "/api/places/autocomplete",
+                    "/api/places/details",
+                ).permitAll()
                 .requestMatchers("/subscriptions/checkout-login").permitAll()
                 .requestMatchers("/api/session/app-link/redeem").permitAll()
                 .requestMatchers("/public/account-confirmation/*").permitAll()
@@ -292,7 +298,7 @@ class IdentitySecurityConfiguration {
             "/public/account-confirmation",
         )
         val EXACT_ANONYMOUS_PATHS = setOf("/api/session/app-link/redeem")
-        val OPTIONAL_AUTHENTICATION_PATHS = setOf("/api/invites/preview", "/api/features")
+        val OPTIONAL_AUTHENTICATION_PATHS = setOf("/api/invites/preview", "/api/features", "/api/places")
 
         /**
          * As duas superfícies web servidas na origem do painel: o admin e a página de
@@ -325,6 +331,9 @@ class IdentitySecurityConfiguration {
         val WEB_ONBOARDING_PATHS = listOf(
             "/api/email-verification/request" to listOf("POST"),
             "/api/onboarding/group-and-game" to listOf("POST"),
+            "/api/places/availability" to listOf("GET"),
+            "/api/places/autocomplete" to listOf("GET"),
+            "/api/places/details" to listOf("GET"),
             "/api/groups/*" to listOf("GET"),
             "/api/groups/*/games/*" to listOf("GET"),
             "/api/groups/*/games" to listOf("GET"),

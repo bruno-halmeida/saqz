@@ -72,10 +72,14 @@ class PlacesEndpointIntegrationTest {
     }
 
     @Test
-    fun `places endpoints need a session`() {
-        assertEquals(401, get("/api/places/availability", actor = null).statusCode())
-        assertEquals(401, get("/api/places/autocomplete?q=arena&session=s", actor = null).statusCode())
-        assertEquals(401, get("/api/places/details?placeId=abc&session=s", actor = null).statusCode())
+    fun `places endpoints accept anonymous web onboarding requests and reject invalid bearers`() {
+        assertEquals(200, get("/api/places/availability", bearer = null).statusCode())
+        assertEquals(200, get("/api/places/autocomplete?q=arena&session=s", bearer = null).statusCode())
+        assertEquals(200, get("/api/places/details?placeId=abc&session=s", bearer = null).statusCode())
+
+        assertEquals(401, get("/api/places/availability", bearer = "invalid").statusCode())
+        assertEquals(401, get("/api/places/autocomplete?q=arena&session=s", bearer = "invalid").statusCode())
+        assertEquals(401, get("/api/places/details?placeId=abc&session=s", bearer = "invalid").statusCode())
     }
 
     @Test
@@ -112,9 +116,11 @@ class PlacesEndpointIntegrationTest {
         assertEquals(502, get("/api/places/details?placeId=broken&session=s", actor).statusCode())
     }
 
-    private fun get(path: String, actor: UUID?): HttpResponse<String> {
+    private fun get(path: String, actor: UUID): HttpResponse<String> = get(path, bearer = actor.toString())
+
+    private fun get(path: String, bearer: String?): HttpResponse<String> {
         val builder = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path"))
-        if (actor != null) builder.header("Authorization", "Bearer $actor")
+        if (bearer != null) builder.header("Authorization", "Bearer $bearer")
         return HttpClient.newHttpClient().send(builder.GET().build(), HttpResponse.BodyHandlers.ofString())
     }
 
@@ -123,8 +129,11 @@ class PlacesEndpointIntegrationTest {
         @Bean fun placesTestDataSource(): DataSource = TestPostgres.migrated("classpath:db/migration").dataSource
 
         @Bean @Primary fun placesTestVerifier() = object : VerifyRequestIdentity {
-            override fun execute(token: RawIdentityToken) =
+            override fun execute(token: RawIdentityToken) = if (token.value == "invalid") {
+                TokenVerification.Rejected
+            } else {
                 TokenVerification.Verified(RequestIdentity(token.value, emailVerified = true, displayName = "Test Person"))
+            }
         }
     }
 }

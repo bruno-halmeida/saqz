@@ -35,7 +35,11 @@ class PlacesDisabledEndpointIntegrationTest {
 
     @Test
     fun `places is reported off without a key and searches answer 503`() {
-        assertEquals(401, request("/api/places/availability", actor = null).statusCode())
+        val anonymousAvailability = request("/api/places/availability", actor = null)
+        assertEquals(200, anonymousAvailability.statusCode(), anonymousAvailability.body())
+        assertEquals(false, json.readTree(anonymousAvailability.body())["enabled"].booleanValue())
+        assertEquals(503, request("/api/places/autocomplete?q=arena&session=s", actor = null).statusCode())
+        assertEquals(503, request("/api/places/details?placeId=abc&session=s", actor = null).statusCode())
 
         val actor = UUID.randomUUID()
         val availability = request("/api/places/availability", actor)

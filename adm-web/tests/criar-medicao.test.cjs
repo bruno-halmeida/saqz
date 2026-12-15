@@ -134,17 +134,19 @@ function pagina({ scripts, pathname, search = '', hash = '', local, sessao = mem
   const els = new Map();
   const $ = (id) => { if (!els.has(id)) els.set(id, elemento()); return els.get(id); };
   const ouvintes = {};
+  const docOuvintes = {};
   const eventos = [];
   const location = { pathname, search, hash, href: '', replace(url) { location.substituida = url; } };
   const ctx = vm.createContext({
-    URLSearchParams, JSON, Promise, Date, Math, Array, Object, String, Number, Boolean, RegExp, Error, Uint8Array, setTimeout,
+    URLSearchParams, JSON, Promise, Date, Math, Array, Object, String, Number, Boolean, RegExp, Error, Uint8Array, setTimeout, clearTimeout,
     crypto: { randomUUID: () => OUTRO },
     navigator: navegador || { userAgent: 'Mozilla/5.0 (Linux; Android 14)' },
     history: { replaceState(_a, _b, url) { const i = url.indexOf('#'); location.hash = i >= 0 ? url.slice(i) : ''; } },
     document: {
       readyState: 'complete', title: '', visibilityState: 'visible',
       getElementById: $, querySelector: () => null, querySelectorAll: () => [],
-      createElement: () => elemento(), createTextNode: (t) => ({ t }), addEventListener() {},
+      createElement: () => elemento(), createTextNode: (t) => ({ t }),
+      addEventListener(nome, f) { (docOuvintes[nome] = docOuvintes[nome] || []).push(f); },
     },
     localStorage: local, sessionStorage: sessao, location,
     SAQZ_FIREBASE_CONFIG: { apiKey: 'k', apiBaseUrl: 'https://api.saqz.test' },
@@ -164,6 +166,7 @@ function pagina({ scripts, pathname, search = '', hash = '', local, sessao = mem
     passos: () => eventos.map((e) => e[0]).filter((n) => n.startsWith('onboarding_')),
     tocar: async (id) => { for (const f of $(id).ouvintes.click || []) f({ preventDefault() {} }); await esperar(); },
     navegar: async (ancora) => { location.hash = '#' + ancora; for (const f of ouvintes.hashchange || []) f(); await esperar(); },
+    voltarParaAba: async () => { for (const f of docOuvintes.visibilitychange || []) f(); await esperar(); },
   };
 }
 
@@ -299,6 +302,67 @@ test('Eu mando a lista: fechar a lista de apps do celular não conta como enviad
 test('as duas páginas carregam o medicao.js antes do próprio script, com a versão nova', () => {
   const criar = fs.readFileSync(path.join(__dirname, '..', 'criar/index.html'), 'utf8');
   const lista = fs.readFileSync(path.join(__dirname, '..', 'criar/lista/index.html'), 'utf8');
-  assert.match(criar, /analytics\.js" defer><\/script>[\s\S]*medicao\.js\?v=1" defer><\/script>[\s\S]*criar\.js\?v=5"/);
-  assert.match(lista, /analytics\.js" defer><\/script>[\s\S]*\.\.\/medicao\.js\?v=1" defer><\/script>[\s\S]*lista\.js\?v=5"/);
+  assert.match(criar, /analytics\.js" defer><\/script>[\s\S]*medicao\.js\?v=1" defer><\/script>[\s\S]*criar\.js\?v=7"/);
+  assert.match(lista, /analytics\.js" defer><\/script>[\s\S]*\.\.\/medicao\.js\?v=1" defer><\/script>[\s\S]*lista\.js\?v=6"/);
+});
+
+test('/criar/: título da conta personalizado com o nome do grupo e botão Mostrar/Ocultar senha', async () => {
+  const local = memoria();
+  const r = R.comNome(Object.assign(R.novo({ randomUUID: () => RASCUNHO }), { weekday: 'WEDNESDAY', startTime: '20:00', venue: 'Arena Praia' }), 'Galera da Areia');
+  R.guardar(local, r);
+  const p = pagina({ scripts: PAGINA_CRIAR, pathname: '/criar/', hash: '#conta', local, api: async () => [500] });
+  assert.equal(p.$('conta-titulo').textContent, 'Falta só salvar o grupo Galera da Areia');
+  await p.tocar('ver-email-senha');
+  assert.equal(p.$('email-senha').type, 'text');
+  assert.equal(p.$('ver-email-senha').textContent, 'Ocultar');
+  await p.tocar('ver-email-senha');
+  assert.equal(p.$('email-senha').type, 'password');
+  assert.equal(p.$('ver-email-senha').textContent, 'Mostrar');
+});
+
+test('espera da aprovação: voltar do WhatsApp confere sozinho sem mostrar erro se ainda 202 e avança ao Pronto quando 200', async () => {
+  const local = memoria();
+  const srv = servidor({
+    vinculo: { status: 'PENDING_APPROVAL', groupName: 'Vôlei', inviteLink: LINK },
+    vincular: [[202, { groupName: 'Vôlei' }], [200, { groupName: 'Vôlei', listSent: true }]],
+  });
+  const p = abrirLista({ local, srv });
+  await esperar();
+  assert.equal(p.$('tela-lista').getAttribute('data-estado'), 'pendente');
+  p.$('pendente-ainda').hidden = true;
+
+  // 1ª volta do WhatsApp: ainda 202, mas checagem silenciosa não acende o aviso "Ainda não aprovaram".
+  await p.voltarParaAba();
+  assert.equal(p.$('pendente-ainda').hidden, true);
+  assert.equal(p.$('tela-pronto').hidden, true);
+
+  // Simula passagem do intervalo mínimo (> 4 s) e 2ª volta após o admin aprovar no WhatsApp.
+  const agoraOriginal = Date.now;
+  Date.now = () => agoraOriginal() + 10000;
+  try {
+    await p.voltarParaAba();
+  } finally {
+    Date.now = agoraOriginal;
+  }
+  assert.equal(p.$('tela-pronto').hidden, false);
+  assert.deepEqual(p.passos(), ['onboarding_lista_pendente', 'onboarding_lista_ligada', 'onboarding_pronto']);
+});
+
+test('Eu mando a lista: Copiar mensagem grava na área de transferência, marca como enviada e libera ida ao Pronto', async () => {
+  const copiados = [];
+  const navegador = {
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)',
+    clipboard: { writeText: async (texto) => { copiados.push(texto); } },
+  };
+  const local = memoria();
+  const p = abrirLista({ local, hash: '#eu-mando', srv: servidor(), navegador });
+  await esperar();
+  assert.equal(p.$('copiar-mensagem').disabled, false);
+  p.$('ir-pronto-copiado').hidden = true;
+  await p.tocar('copiar-mensagem');
+  assert.equal(copiados.length, 1);
+  assert.match(copiados[0], /Lista do \*vôlei\*/);
+  assert.equal(p.$('copiar-mensagem-texto').textContent, 'Mensagem copiada! Cole no grupo');
+  assert.equal(p.$('ir-pronto-copiado').hidden, false);
+  assert.deepEqual(p.passos(), ['onboarding_eu_mando', 'onboarding_lista_enviada']);
 });

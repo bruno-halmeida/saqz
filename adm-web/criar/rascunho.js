@@ -29,7 +29,7 @@
     { id: "FOOTVOLLEY", nome: "Futevôlei" },
   ];
   // Os mesmos limites do backend (GroupProfileDefaultsValidator e GameCapacity).
-  var LIMITES = { nomeMin: 2, nomeMax: 80, localMin: 2, localMax: 120, vagasMin: 4, vagasMax: 100, diariaMax: 99999999 };
+  var LIMITES = { nomeMin: 2, nomeMax: 80, localMin: 2, localMax: 120, enderecoMin: 5, enderecoMax: 300, vagasMin: 4, vagasMax: 100, diariaMax: 99999999 };
   var VAGAS_PADRAO = 12;
 
   function dia(id) {
@@ -63,6 +63,7 @@
       weekday: null,
       startTime: "20:00",
       venue: "",
+      venueAddress: "",
       name: "",
       nameEdited: false,
       capacity: VAGAS_PADRAO,
@@ -92,6 +93,7 @@
       weekday: dia(bruto.weekday) ? bruto.weekday : null,
       startTime: typeof bruto.startTime === "string" && HORA.test(bruto.startTime) ? bruto.startTime : base.startTime,
       venue: texto(bruto.venue, LIMITES.localMax),
+      venueAddress: texto(bruto.venueAddress, LIMITES.enderecoMax),
       name: texto(bruto.name, LIMITES.nomeMax),
       nameEdited: bruto.nameEdited === true,
       capacity: capacidade >= LIMITES.vagasMin && capacidade <= LIMITES.vagasMax ? capacidade : base.capacity,
@@ -164,7 +166,7 @@
     return erros;
   }
   function jogoCompleto(r) {
-    return Boolean(r) && Object.keys(errosDoJogo(r)).length === 0;
+    return Boolean(r) && Object.keys(errosDoJogo(r)).length === 0 && Object.keys(errosDoAjuste(r)).length === 0;
   }
 
   /** "15", "15,5", "R$ 15,50" ou "1.250,00" em centavos; null se não der para ler. */
@@ -255,10 +257,13 @@
   /** Corpo de POST /api/onboarding/group-and-game (contrato da fatia 1). */
   function pedido(r, fuso) {
     var cobra = r.feeMode === "CHARGE" && r.gameFeeCents;
+    var local = { name: (r.venue || "").trim() };
+    var endereco = (r.venueAddress || "").trim();
+    if (endereco.length >= LIMITES.enderecoMin) local.address = endereco.slice(0, LIMITES.enderecoMax);
     var jogo = {
       weekday: r.weekday,
       startTime: r.startTime,
-      venue: { name: (r.venue || "").trim() },
+      venue: local,
       capacity: r.capacity,
     };
     if (cobra) jogo.gameFeeCents = r.gameFeeCents;
@@ -273,16 +278,16 @@
 
   /**
    * Para onde levar a pessoa quando o backend recusa um campo (fieldErrors com os nomes da web).
-   * `tela`: "jogo" (passo 1) ou "ajuste" (o Editar da prévia); `campo`: o id do controle na página.
+   * Todos os campos ficam no passo 1 ("jogo"); `campo`: a chave do controle na página.
    */
   function destinoDoErro(campo) {
+    if (campo === "group.name") return { tela: "jogo", campo: "name" };
+    if (campo === "group.modality") return { tela: "jogo", campo: "modality" };
     if (campo === "game.weekday") return { tela: "jogo", campo: "weekday" };
     if (campo === "game.startTime" || campo === "game.durationMinutes") return { tela: "jogo", campo: "startTime" };
     if (campo.indexOf("game.venue") === 0) return { tela: "jogo", campo: "venue" };
-    if (campo === "group.name") return { tela: "ajuste", campo: "name" };
-    if (campo === "game.capacity") return { tela: "ajuste", campo: "capacity" };
-    if (campo === "game.gameFeeCents" || campo === "game.noGameFee") return { tela: "ajuste", campo: "gameFeeCents" };
-    if (campo === "group.modality") return { tela: "ajuste", campo: "modality" };
+    if (campo === "game.capacity") return { tela: "jogo", campo: "capacity" };
+    if (campo === "game.gameFeeCents" || campo === "game.noGameFee") return { tela: "jogo", campo: "gameFeeCents" };
     return null;
   }
   var MENSAGENS = {

@@ -4,6 +4,7 @@ import br.com.saqz.groups.application.places.PlaceDetails
 import br.com.saqz.groups.application.places.PlaceSuggestion
 import br.com.saqz.groups.application.places.PlacesLookup
 import br.com.saqz.sharedkernel.RequestIdentity
+import jakarta.servlet.http.HttpServletRequest
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestParam
@@ -34,7 +35,8 @@ class PlacesController(private val lookup: PlacesLookup) {
 
     @GetMapping("/api/places/autocomplete")
     fun autocomplete(
-        @AuthenticationPrincipal identity: RequestIdentity,
+        @AuthenticationPrincipal identity: RequestIdentity?,
+        request: HttpServletRequest,
         @RequestParam(name = "q", required = false) q: String?,
         @RequestParam(name = "session", required = false) session: String?,
     ): PlaceSuggestionsResponse {
@@ -45,12 +47,18 @@ class PlacesController(private val lookup: PlacesLookup) {
         }
         checkSession(session, errors)
         if (errors.isNotEmpty()) throw InvalidGroupRequestException(errors)
-        return PlaceSuggestionsResponse(lookup.autocomplete(identity.subject, query, session!!).map { it.toResponse() })
+        val suggestions = if (identity != null) {
+            lookup.autocomplete(identity.subject, query, session!!)
+        } else {
+            lookup.autocompleteAnonymous(request.remoteAddr.orEmpty(), query, session!!)
+        }
+        return PlaceSuggestionsResponse(suggestions.map { it.toResponse() })
     }
 
     @GetMapping("/api/places/details")
     fun details(
-        @AuthenticationPrincipal identity: RequestIdentity,
+        @AuthenticationPrincipal identity: RequestIdentity?,
+        request: HttpServletRequest,
         @RequestParam(name = "placeId", required = false) placeId: String?,
         @RequestParam(name = "session", required = false) session: String?,
     ): PlaceDetailsResponse {
@@ -58,7 +66,12 @@ class PlacesController(private val lookup: PlacesLookup) {
         if (placeId == null || !PLACE_ID.matches(placeId)) errors["placeId"] = listOf("is invalid")
         checkSession(session, errors)
         if (errors.isNotEmpty()) throw InvalidGroupRequestException(errors)
-        return lookup.details(identity.subject, placeId!!, session!!).toResponse()
+        val details = if (identity != null) {
+            lookup.details(identity.subject, placeId!!, session!!)
+        } else {
+            lookup.detailsAnonymous(request.remoteAddr.orEmpty(), placeId!!, session!!)
+        }
+        return details.toResponse()
     }
 
     private fun checkSession(session: String?, errors: MutableMap<String, List<String>>) {

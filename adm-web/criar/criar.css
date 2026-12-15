@@ -33,9 +33,8 @@ a { color: var(--azul); }
 .sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
 
-/* Logo e bola vêm de <symbol>s; a cor de cada parte do logo passa por variável (o negativo inverte). */
-.logo { display: block; flex: none; --logo-a: #0638DF; --logo-b: #FFFFFF; }
-.logo-neg { --logo-a: #FFFFFF; --logo-b: #0638DF; }
+/* Logo e bola vêm de <symbol>s (#saqz-logo no fundo claro; #saqz-logo-neg no fundo azul). */
+.logo { display: block; flex: none; }
 
 .app { width: 100%; max-width: 440px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--papel); }
 @media (min-width: 441px) { .app { border-left: 1px solid var(--linha); border-right: 1px solid var(--linha); } }
@@ -69,9 +68,29 @@ h1:focus { outline: none; }
 .entrada svg { flex: none; color: var(--icone); }
 .entrada input { flex: 1; min-width: 0; height: 50px; padding: 0; border: 0; background: transparent; font-size: 16px; line-height: 22px; outline: none; }
 .entrada input::placeholder { color: #8A90A2; }
-.entrada input[type="time"] { -webkit-appearance: none; appearance: none; min-height: 50px; }
+#entrada-startTime { position: relative; cursor: pointer; }
+.entrada input[type="time"] { -webkit-appearance: none; appearance: none; min-height: 50px; cursor: pointer; }
 .entrada input[type="time"]::-webkit-date-and-time-value { text-align: left; }
+.entrada input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0; position: absolute; width: 0; height: 0; pointer-events: none; }
 .entrada .prefixo { font-size: 16px; color: var(--apoio); }
+.entrada.entrada-senha { padding-right: 6px; }
+.formulario .entrada.entrada-senha { padding-right: 6px; }
+.ver-senha { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; flex: none; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--azul); font-size: 14px; line-height: 18px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.ver-senha:hover { background: var(--azul-claro); }
+.ver-senha:focus-visible { outline: 3px solid rgba(6, 56, 223, 0.35); outline-offset: 1px; }
+
+/* Sugestões de local (Google Places, mesmo padrão do app) */
+.sugestoes { display: flex; flex-direction: column; overflow: hidden; background: var(--branco); border: 1px solid var(--linha); border-radius: 14px; box-shadow: 0 8px 20px rgba(14, 23, 56, 0.08); }
+.sugestao { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 10px 14px; border: 0; background: transparent; text-align: left; cursor: pointer; }
+.sugestao + .sugestao { border-top: 1px solid var(--linha); }
+.sugestao:hover, .sugestao.ativa { background: #F4F7FF; }
+.sugestao:focus-visible { outline: 3px solid rgba(6, 56, 223, 0.35); outline-offset: -3px; }
+.sugestao svg { flex: none; color: var(--icone); }
+.sugestao-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sugestao-nome { font-size: 15px; line-height: 20px; font-weight: 600; color: var(--tinta); overflow-wrap: anywhere; }
+.sugestao-endereco { font-size: 13px; line-height: 18px; color: var(--apoio); overflow-wrap: anywhere; }
+.sugestoes-google { padding: 8px 14px; border-top: 1px solid var(--linha); font-size: 12px; line-height: 16px; font-weight: 600; color: var(--apoio); }
+.local-endereco { font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
 
 /* Segmentado (rádios de verdade, para teclado e leitor de tela) */
 .segmentado { display: grid; gap: 2px; padding: 3px; border: 1px solid var(--linha); border-radius: 999px; background: var(--branco); }
@@ -353,6 +372,7 @@ body:has(.saqz-consent:not([hidden])) .rodape { padding-bottom: 120px; }
 .btn-claro { border: 1.5px solid rgba(255, 255, 255, 0.85); background: transparent; color: var(--branco); }
 .btn-claro:hover { background: rgba(255, 255, 255, 0.12); }
 .conversa { position: relative; padding: 14px 12px; border-radius: 16px; background: #EFEAE2; }
+.conversa-grupo { display: block; margin: -4px 0 8px 2px; font-size: 13px; line-height: 18px; font-weight: 600; color: #54656F; overflow-wrap: anywhere; }
 .bolha { display: flex; flex-direction: column; max-width: 300px; padding: 6px 10px 0; border-radius: 0 8px 8px 8px; background: #FFFFFF; color: #111B21; font-size: 14px; line-height: 19px; box-shadow: 0 1px 0.5px rgba(11, 20, 26, 0.13); }
 .bolha-autor { margin-bottom: 2px; font-size: 13px; line-height: 17px; font-weight: 600; color: var(--azul); }
 .bolha-espaco { height: 10px; }

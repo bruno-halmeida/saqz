@@ -205,14 +205,35 @@ test('sessão vencida na API (401): sai da conta e mostra a tela de entrar, em v
   assert.deepEqual(p.telaAberta(), ['entrar']);
 });
 
-test('no Instagram e no Facebook o e-mail vira o principal, com o formulário aberto e o aviso do Google', async () => {
-  const p = abrir({ local: guardado(), userAgent: 'Mozilla/5.0 (iPhone) Instagram 300.0' });
+test('em navegadores internos (Instagram, Facebook, TikTok e WebView) o e-mail vira o principal, com o formulário aberto e o aviso do Google', async () => {
+  for (const ua of [
+    'Mozilla/5.0 (iPhone) Instagram 300.0',
+    'Mozilla/5.0 (iPhone) musical_ly_34.1.0 BytedanceWebview/d8a21c6',
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 Chrome/122.0 Mobile Safari/537.36',
+  ]) {
+    const p = abrir({ local: guardado(), userAgent: ua });
+    await esperar();
+    assert.deepEqual(p.telaAberta(), ['entrar'], ua);
+    assert.equal(p.$('entrar-form-email').hidden, false, ua);
+    assert.equal(p.$('entrar-abrir-email').className, 'btn primeiro', ua);
+    assert.equal(p.$('entrar-google').className, 'btn btn-contorno segundo', ua);
+    assert.equal(p.$('entrar-google-nota').textContent, 'Neste navegador o Google não deixa entrar. Use o e-mail.', ua);
+  }
+});
+
+test('botão Mostrar/Ocultar senha na tela de entrar alterna o tipo do campo e os atributos de acessibilidade', async () => {
+  const p = abrir({ local: guardado() });
   await esperar();
-  assert.deepEqual(p.telaAberta(), ['entrar']);
-  assert.equal(p.$('entrar-form-email').hidden, false);
-  assert.equal(p.$('entrar-abrir-email').className, 'btn primeiro');
-  assert.equal(p.$('entrar-google').className, 'btn btn-contorno segundo');
-  assert.equal(p.$('entrar-google-nota').textContent, 'Dentro do Instagram e do Facebook o Google não deixa entrar. Use o e-mail.');
+  await p.tocar('ver-entrar-senha');
+  assert.equal(p.$('entrar-senha').type, 'text');
+  assert.equal(p.$('ver-entrar-senha').getAttribute('aria-pressed'), 'true');
+  assert.equal(p.$('ver-entrar-senha').getAttribute('aria-label'), 'Ocultar senha');
+  assert.equal(p.$('ver-entrar-senha').textContent, 'Ocultar');
+  await p.tocar('ver-entrar-senha');
+  assert.equal(p.$('entrar-senha').type, 'password');
+  assert.equal(p.$('ver-entrar-senha').getAttribute('aria-pressed'), 'false');
+  assert.equal(p.$('ver-entrar-senha').getAttribute('aria-label'), 'Mostrar senha');
+  assert.equal(p.$('ver-entrar-senha').textContent, 'Mostrar');
 });
 
 test('a página da Lista: a tela de entrar no HTML, o conta.js antes da lista e o logo que leva à landing', () => {
@@ -225,7 +246,7 @@ test('a página da Lista: a tela de entrar no HTML, o conta.js antes da lista e 
   }
   assert.match(lista, /id="entrar-senha" type="password" autocomplete="current-password"/);
   assert.match(lista, /<a class="btn btn-contorno" href="\.\.\/#jogo">Criar um grupo<\/a>/);
-  assert.match(lista, /<script src="\.\.\/conta\.js\?v=3" defer><\/script>[\s\S]*<script src="lista\.js\?v=5" defer><\/script>/);
+  assert.match(lista, /<script src="\.\.\/conta\.js\?v=4" defer><\/script>[\s\S]*<script src="lista\.js\?v=6" defer><\/script>/);
   // O logo leva à raiz do site: no saqz.app é a landing, que não carrega o login do Firebase (a sessão fica).
   for (const pagina of [lista, criar]) assert.match(pagina, /<a href="\/" aria-label="Saqz, página inicial">/);
   const landing = ler('../landing-page/index.html');

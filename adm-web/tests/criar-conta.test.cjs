@@ -286,10 +286,14 @@ test('resposta de uma conta que já saiu não leva ninguém adiante', async () =
   assert.notEqual(ultimo(t.avisos).tipo, 'salvo');
 });
 
-test('navegador do Instagram e do Facebook é reconhecido; Safari e Chrome não', () => {
+test('navegador interno (Instagram, Facebook, TikTok e WebView do Android) é reconhecido; Safari e Chrome não', () => {
   assert.equal(C.navegadorInterno('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 300.0.0.0'), true);
   assert.equal(C.navegadorInterno('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/440.0.0.0;]'), true);
   assert.equal(C.navegadorInterno('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) [FBAN/FBIOS;FBAV/440.0]'), true);
+  assert.equal(C.navegadorInterno('Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 musical_ly_34.1.0 JsSdk/2.0 BytedanceWebview/d8a21c6'), true);
+  assert.equal(C.navegadorInterno('Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/UQ1A; wv) AppleWebKit/537.36 Chrome/122.0.0.0 Mobile Safari/537.36 TikTok 33.8.4'), true);
+  assert.equal(C.navegadorInterno('Mozilla/5.0 (Linux; Android 14; SM-S918B Build/UP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.119 Mobile Safari/537.36'), true);
+  assert.equal(C.navegadorInterno('Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) LinkedInApp'), true);
   assert.equal(C.navegadorInterno('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1'), false);
   assert.equal(C.navegadorInterno('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36'), false);
 });

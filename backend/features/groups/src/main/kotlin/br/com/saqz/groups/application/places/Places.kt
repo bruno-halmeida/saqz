@@ -33,18 +33,34 @@ typealias PlacesRateLimitedException = UserRateLimitedException
 /** Sessenta chamadas por minuto por usuário (ver [PerUserRateLimiter]). */
 class PlacesRateLimiter(clock: Clock, limitPerMinute: Int = 60) : PerUserRateLimiter(clock, limitPerMinute)
 
-class PlacesLookup(private val provider: PlacesProvider?, private val limiter: PlacesRateLimiter) {
+class PlacesLookup(
+    private val provider: PlacesProvider?,
+    private val limiter: PlacesRateLimiter,
+    private val anonymousLimiter: PlacesRateLimiter = limiter,
+) {
     val enabled: Boolean get() = provider != null
 
     fun autocomplete(userKey: String, query: String, session: String): List<PlaceSuggestion> =
-        guarded(userKey) { it.autocomplete(query, session) }
+        guarded(limiter, userKey) { it.autocomplete(query, session) }
 
     fun details(userKey: String, placeId: String, session: String): PlaceDetails =
-        guarded(userKey) { it.details(placeId, session) }
+        guarded(limiter, userKey) { it.details(placeId, session) }
 
-    private fun <T> guarded(userKey: String, call: (PlacesProvider) -> T): T {
+    /**
+     * Busca anônima do passo 1 do onboarding web (`/criar/`), antes do login: cota própria por IP
+     * para não dividir nem esgotar o limite de quem já tem conta.
+     */
+    fun autocompleteAnonymous(ipKey: String, query: String, session: String): List<PlaceSuggestion> =
+        guarded(anonymousLimiter, anonymousBucket(ipKey)) { it.autocomplete(query, session) }
+
+    fun detailsAnonymous(ipKey: String, placeId: String, session: String): PlaceDetails =
+        guarded(anonymousLimiter, anonymousBucket(ipKey)) { it.details(placeId, session) }
+
+    private fun anonymousBucket(ipKey: String): String = "ip:${ipKey.trim().ifEmpty { "unknown" }}"
+
+    private fun <T> guarded(activeLimiter: PlacesRateLimiter, key: String, call: (PlacesProvider) -> T): T {
         val active = provider ?: throw PlacesUnavailableException()
-        limiter.acquire(userKey)
+        activeLimiter.acquire(key)
         return call(active)
     }
 }

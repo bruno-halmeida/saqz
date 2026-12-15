@@ -5,11 +5,12 @@
   "use strict";
 
   var R = window.SaqzRascunho;
+  var L = window.SaqzLugares;
   var C = window.SaqzConta;
   var M = window.SaqzMedicao;
   var TELAS = ["jogo", "previa", "conta"];
   var TITULOS = {
-    jogo: "Quando é o seu vôlei? · Saqz",
+    jogo: "Monte seu grupo · Saqz",
     previa: "Seu jogo está pronto · Saqz",
     conta: "Falta só a sua conta · Saqz",
   };
@@ -40,8 +41,10 @@
   var medidor = M ? M.criarMedidor({ track: medir, armazenamento: local }) : null;
   function medirTela(destino) { try { if (medidor) medidor.passo(M.telaDoCriar(destino), rascunho.draftId); } catch (ignorado) {} }
   var tela = null;
-  var edicao = null;
   var errosPendentesDoJogo = null;
+  var buscaDeLocais = null;
+  var sugestoesLocais = [];
+  var sugestaoAtiva = -1;
   // Conta: parado | entrando | salvando | erro.
   var estadoConta = "parado";
   var erroConta = null;
@@ -56,21 +59,20 @@
   function radioMarcado(nome) { return document.querySelector('input[name="' + nome + '"]:checked'); }
   function primeiroRadio(nome) { return radioMarcado(nome) || document.querySelector('input[name="' + nome + '"]'); }
   var CAMPOS_JOGO = {
+    name: { erro: "erro-name", caixa: "entrada-name", foco: function () { return $("nome-grupo"); } },
+    modality: { erro: "erro-modality", caixa: "seg-modalidade", segmentado: true, foco: function () { return primeiroRadio("modalidade"); } },
     weekday: { erro: "erro-weekday", caixa: "seg-dia", segmentado: true, foco: function () { return primeiroRadio("dia"); } },
     startTime: { erro: "erro-startTime", caixa: "entrada-startTime", foco: function () { return $("horario"); } },
     venue: { erro: "erro-venue", caixa: "entrada-venue", foco: function () { return $("local"); } },
-  };
-  var CAMPOS_AJUSTE = {
-    name: { erro: "erro-name", caixa: "entrada-name", foco: function () { return $("ajuste-nome"); } },
-    capacity: { erro: "erro-capacity", foco: function () { return $("ajuste-vagas"); } },
-    modality: { erro: "erro-modality", caixa: "seg-modalidade", segmentado: true, foco: function () { return primeiroRadio("modalidade"); } },
-    gameFeeCents: { erro: "erro-gameFeeCents", caixa: "entrada-gameFeeCents", foco: function () { return $("ajuste-diaria"); } },
+    capacity: { erro: "erro-capacity", foco: function () { return $("vagas"); } },
+    gameFeeCents: { erro: "erro-gameFeeCents", caixa: "entrada-gameFeeCents", foco: function () { return $("valor-diaria"); } },
   };
   function mostrarErro(campo, mensagem) {
     var erro = $(campo.erro);
+    if (!erro) return;
     erro.textContent = mensagem || "";
     erro.hidden = !mensagem;
-    if (campo.caixa) $(campo.caixa).classList.toggle(campo.segmentado ? "invalido" : "invalida", Boolean(mensagem));
+    if (campo.caixa && $(campo.caixa)) $(campo.caixa).classList.toggle(campo.segmentado ? "invalido" : "invalida", Boolean(mensagem));
     var foco = campo.foco();
     if (foco && !campo.segmentado) {
       if (mensagem) foco.setAttribute("aria-invalid", "true"); else foco.removeAttribute("aria-invalid");
@@ -91,36 +93,163 @@
     if (elemento.scrollIntoView) elemento.scrollIntoView({ block: "center" });
   }
 
-  // ---------- Resumo (cartão do jogo e "Já vem pronto") ----------
+  // ---------- Resumo (cartão do jogo na prévia e na conta) ----------
   function pintarResumo() {
     var resumo = R.resumo(rascunho);
     todos("[data-resumo]").forEach(function (el) { el.textContent = resumo[el.getAttribute("data-resumo")] || ""; });
-    var fichas = {
-      nome: resumo.titulo,
-      vagas: rascunho.capacity + " vagas",
-      modalidade: (R.modalidade(rascunho.modality) || R.MODALIDADES[0]).nome,
-      diaria: R.valorDaDiaria(rascunho),
-    };
-    todos("[data-ficha]").forEach(function (el) { el.textContent = fichas[el.getAttribute("data-ficha")]; });
   }
 
   // ---------- Passo 1 ----------
+  function centavosNoCampo(valor) { return valor ? R.reais(valor).replace("R$ ", "") : ""; }
+  function vagasValidas(valor) { return Math.min(R.LIMITES.vagasMax, Math.max(R.LIMITES.vagasMin, valor)); }
+  function pintarVagas() {
+    if ($("vagas")) $("vagas").value = String(rascunho.capacity);
+    if ($("vagas-menos")) $("vagas-menos").disabled = rascunho.capacity <= R.LIMITES.vagasMin;
+    if ($("vagas-mais")) $("vagas-mais").disabled = rascunho.capacity >= R.LIMITES.vagasMax;
+  }
+  function errosDoFormulario() {
+    return Object.assign({}, R.errosDoJogo(rascunho), R.errosDoAjuste(rascunho));
+  }
   // Computador: a lista do WhatsApp ao lado do formulário acompanha o que a pessoa escolhe.
   function pintarAoVivo() {
     var exemplo = R.exemplo(rascunho, new Date());
     var local = (rascunho.venue || "").trim();
     var valores = {
+      nome: R.nomeDoGrupo(rascunho),
       quando: exemplo ? exemplo.dataCurta + " às " + exemplo.hora : "escolha o dia e o horário",
       local: local || "onde é o jogo?",
       vagas: String(rascunho.capacity),
     };
     todos("[data-vivo]").forEach(function (el) { el.textContent = valores[el.getAttribute("data-vivo")]; });
   }
+  function pintarEnderecoLocal() {
+    var el = $("local-endereco");
+    if (!el) return;
+    var endereco = (rascunho.venueAddress || "").trim();
+    el.textContent = endereco;
+    el.hidden = !endereco;
+  }
+  function pintarSugestoesLocais(lista) {
+    sugestoesLocais = Array.isArray(lista) ? lista : [];
+    sugestaoAtiva = -1;
+    var caixa = $("local-sugestoes");
+    var campo = $("local");
+    if (!caixa || !campo) return;
+    caixa.textContent = "";
+    campo.removeAttribute("aria-activedescendant");
+    if (!sugestoesLocais.length) {
+      caixa.hidden = true;
+      campo.setAttribute("aria-expanded", "false");
+      return;
+    }
+    sugestoesLocais.forEach(function (item, indice) {
+      var botao = document.createElement("button");
+      botao.type = "button";
+      botao.className = "sugestao";
+      botao.id = "local-sugestao-" + indice;
+      botao.setAttribute("role", "option");
+      botao.setAttribute("aria-selected", "false");
+      var pino = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      pino.setAttribute("width", "18");
+      pino.setAttribute("height", "18");
+      pino.setAttribute("viewBox", "0 0 24 24");
+      pino.setAttribute("fill", "none");
+      pino.setAttribute("stroke", "currentColor");
+      pino.setAttribute("stroke-width", "2");
+      pino.setAttribute("stroke-linecap", "round");
+      pino.setAttribute("stroke-linejoin", "round");
+      pino.setAttribute("aria-hidden", "true");
+      var caminho = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      caminho.setAttribute("d", "M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0");
+      var circulo = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      circulo.setAttribute("cx", "12");
+      circulo.setAttribute("cy", "10");
+      circulo.setAttribute("r", "3");
+      pino.appendChild(caminho);
+      pino.appendChild(circulo);
+      botao.appendChild(pino);
+
+      var texto = document.createElement("span");
+      texto.className = "sugestao-texto";
+      var nome = document.createElement("span");
+      nome.className = "sugestao-nome";
+      nome.textContent = item.name;
+      texto.appendChild(nome);
+      if (item.address) {
+        var endereco = document.createElement("span");
+        endereco.className = "sugestao-endereco";
+        endereco.textContent = item.address;
+        texto.appendChild(endereco);
+      }
+      botao.appendChild(texto);
+      // mousedown evita perder o foco do campo antes de o clique escolher a quadra.
+      botao.addEventListener("mousedown", function (evento) { evento.preventDefault(); });
+      botao.addEventListener("click", function () { escolherLocal(item); });
+      caixa.appendChild(botao);
+    });
+    // Termos do Google Places: a lista de sugestões leva a atribuição à Google.
+    var google = document.createElement("span");
+    google.className = "sugestoes-google";
+    google.textContent = "Powered by Google";
+    caixa.appendChild(google);
+    caixa.hidden = false;
+    campo.setAttribute("aria-expanded", "true");
+  }
+  function destacarSugestao(indice) {
+    var caixa = $("local-sugestoes");
+    var campo = $("local");
+    if (!caixa || !campo || !sugestoesLocais.length) return;
+    var botoes = todos(".sugestao", caixa);
+    sugestaoAtiva = indice;
+    botoes.forEach(function (botao, i) {
+      var ativo = i === sugestaoAtiva;
+      botao.classList.toggle("ativa", ativo);
+      botao.setAttribute("aria-selected", String(ativo));
+    });
+    if (sugestaoAtiva >= 0 && botoes[sugestaoAtiva]) campo.setAttribute("aria-activedescendant", botoes[sugestaoAtiva].id);
+    else campo.removeAttribute("aria-activedescendant");
+  }
+  function escolherLocal(sugestao) {
+    if (!sugestao) return;
+    rascunho.venue = (sugestao.name || "").slice(0, R.LIMITES.localMax);
+    rascunho.venueAddress = (sugestao.address || "").slice(0, R.LIMITES.enderecoMax);
+    $("local").value = rascunho.venue;
+    guardar();
+    pintarAoVivo();
+    pintarEnderecoLocal();
+    if (rascunho.venue.trim().length >= R.LIMITES.localMin) mostrarErro(CAMPOS_JOGO.venue, null);
+    if (!buscaDeLocais) return;
+    var pedidoAtual = rascunho.venue;
+    buscaDeLocais.escolher(sugestao).then(function (detalhe) {
+      if (!detalhe || rascunho.venue !== pedidoAtual) return;
+      rascunho.venue = (detalhe.name || rascunho.venue).slice(0, R.LIMITES.localMax);
+      rascunho.venueAddress = (detalhe.address || rascunho.venueAddress).slice(0, R.LIMITES.enderecoMax);
+      if ($("local").value !== rascunho.venue) $("local").value = rascunho.venue;
+      guardar();
+      pintarAoVivo();
+      pintarEnderecoLocal();
+      if (rascunho.venue.trim().length >= R.LIMITES.localMin) mostrarErro(CAMPOS_JOGO.venue, null);
+    });
+  }
+  function abrirSeletorDeHorario() {
+    var campo = $("horario");
+    if (!campo) return;
+    if (typeof campo.showPicker === "function") {
+      try { campo.showPicker(); } catch (ignorado) {}
+    }
+  }
   function pintarJogo() {
     pintarAoVivo();
+    if ($("nome-grupo") && $("nome-grupo").value !== R.nomeDoGrupo(rascunho)) $("nome-grupo").value = R.nomeDoGrupo(rascunho);
+    todos('input[name="modalidade"]').forEach(function (radio) { radio.checked = radio.value === rascunho.modality; });
     todos('input[name="dia"]').forEach(function (radio) { radio.checked = radio.value === rascunho.weekday; });
     if ($("horario").value !== rascunho.startTime) $("horario").value = rascunho.startTime || "";
     if ($("local").value !== rascunho.venue) $("local").value = rascunho.venue;
+    pintarEnderecoLocal();
+    pintarVagas();
+    todos('input[name="diaria"]').forEach(function (radio) { radio.checked = radio.value === rascunho.feeMode; });
+    if ($("entrada-gameFeeCents")) $("entrada-gameFeeCents").hidden = rascunho.feeMode !== "CHARGE";
+    if ($("valor-diaria") && document.activeElement !== $("valor-diaria")) $("valor-diaria").value = centavosNoCampo(rascunho.gameFeeCents);
     if (errosPendentesDoJogo) {
       var primeiro = mostrarErros(CAMPOS_JOGO, errosPendentesDoJogo);
       errosPendentesDoJogo = null;
@@ -128,9 +257,32 @@
     }
   }
   function ligarJogo() {
+    if ($("nome-grupo")) {
+      $("nome-grupo").addEventListener("input", function () {
+        rascunho = R.comNome(rascunho, $("nome-grupo").value);
+        guardar();
+        mostrarErro(CAMPOS_JOGO.name, null);
+        pintarResumo();
+        pintarAoVivo();
+      });
+      $("nome-grupo").addEventListener("blur", function () {
+        if (!$("nome-grupo").value.trim()) $("nome-grupo").value = R.nomeDoGrupo(rascunho);
+      });
+    }
+    todos('input[name="modalidade"]').forEach(function (radio) {
+      radio.addEventListener("change", function () {
+        rascunho.modality = radio.value;
+        if (!rascunho.nameEdited && $("nome-grupo")) $("nome-grupo").value = R.nomePadrao(rascunho);
+        guardar();
+        mostrarErro(CAMPOS_JOGO.modality, null);
+        pintarResumo();
+        pintarAoVivo();
+      });
+    });
     todos('input[name="dia"]').forEach(function (radio) {
       radio.addEventListener("change", function () {
         rascunho.weekday = radio.value;
+        if (!rascunho.nameEdited && $("nome-grupo")) $("nome-grupo").value = R.nomePadrao(rascunho);
         guardar();
         mostrarErro(CAMPOS_JOGO.weekday, null);
         pintarResumo();
@@ -146,15 +298,129 @@
     }
     $("horario").addEventListener("input", lerHorario);
     $("horario").addEventListener("change", lerHorario);
+    if ($("entrada-startTime")) {
+      $("entrada-startTime").addEventListener("click", function (evento) {
+        if (evento.target !== $("horario")) $("horario").focus();
+        abrirSeletorDeHorario();
+      });
+    }
+    if (L) {
+      var config = window.SAQZ_FIREBASE_CONFIG || {};
+      buscaDeLocais = L.criarBusca({
+        apiBaseUrl: config.apiBaseUrl,
+        fetch: function (url, opcoes) { return window.fetch(url, opcoes); },
+        novoToken: function () { return R.uuid(); },
+        aoMudar: function (estado) { pintarSugestoesLocais(estado.sugestoes); },
+      });
+      buscaDeLocais.conferir();
+    }
     $("local").addEventListener("input", function () {
       rascunho.venue = $("local").value.slice(0, R.LIMITES.localMax);
+      rascunho.venueAddress = "";
       guardar();
       pintarAoVivo();
+      pintarEnderecoLocal();
       if (rascunho.venue.trim().length >= R.LIMITES.localMin) mostrarErro(CAMPOS_JOGO.venue, null);
+      if (buscaDeLocais) buscaDeLocais.buscar(rascunho.venue);
+    });
+    $("local").addEventListener("keydown", function (evento) {
+      if (!sugestoesLocais.length) return;
+      if (evento.key === "ArrowDown") {
+        evento.preventDefault();
+        destacarSugestao((sugestaoAtiva + 1) % sugestoesLocais.length);
+      } else if (evento.key === "ArrowUp") {
+        evento.preventDefault();
+        destacarSugestao(sugestaoAtiva <= 0 ? sugestoesLocais.length - 1 : sugestaoAtiva - 1);
+      } else if (evento.key === "Enter" && sugestaoAtiva >= 0) {
+        evento.preventDefault();
+        escolherLocal(sugestoesLocais[sugestaoAtiva]);
+      } else if (evento.key === "Escape") {
+        evento.preventDefault();
+        if (buscaDeLocais) buscaDeLocais.fechar();
+      }
+    });
+    $("local").addEventListener("blur", function (evento) {
+      var campo = $("campo-venue");
+      if (campo && evento && evento.relatedTarget && typeof campo.contains === "function" && campo.contains(evento.relatedTarget)) return;
+      if (buscaDeLocais) buscaDeLocais.fechar();
+    });
+    if ($("campo-venue")) {
+      document.addEventListener("click", function (evento) {
+        var campo = $("campo-venue");
+        if (buscaDeLocais && campo && evento.target && typeof campo.contains === "function" && !campo.contains(evento.target)) {
+          buscaDeLocais.fechar();
+        }
+      });
+    }
+    if ($("vagas-menos")) {
+      $("vagas-menos").addEventListener("click", function () {
+        rascunho.capacity = vagasValidas(rascunho.capacity - 1);
+        guardar();
+        pintarVagas();
+        pintarResumo();
+        pintarAoVivo();
+        mostrarErro(CAMPOS_JOGO.capacity, null);
+      });
+    }
+    if ($("vagas-mais")) {
+      $("vagas-mais").addEventListener("click", function () {
+        rascunho.capacity = vagasValidas(rascunho.capacity + 1);
+        guardar();
+        pintarVagas();
+        pintarResumo();
+        pintarAoVivo();
+        mostrarErro(CAMPOS_JOGO.capacity, null);
+      });
+    }
+    if ($("vagas")) {
+      $("vagas").addEventListener("input", function () {
+        var numero = parseInt($("vagas").value.replace(/\D/g, ""), 10);
+        if (!isNaN(numero)) {
+          rascunho.capacity = numero;
+          guardar();
+          pintarResumo();
+          pintarAoVivo();
+        }
+        mostrarErro(CAMPOS_JOGO.capacity, null);
+      });
+      $("vagas").addEventListener("blur", function () {
+        rascunho.capacity = vagasValidas(rascunho.capacity || R.LIMITES.vagasMin);
+        guardar();
+        pintarVagas();
+        pintarResumo();
+        pintarAoVivo();
+      });
+    }
+    todos('input[name="diaria"]').forEach(function (radio) {
+      radio.addEventListener("change", function () {
+        rascunho.feeMode = radio.value;
+        guardar();
+        if ($("entrada-gameFeeCents")) $("entrada-gameFeeCents").hidden = rascunho.feeMode !== "CHARGE";
+        mostrarErro(CAMPOS_JOGO.gameFeeCents, null);
+        pintarResumo();
+        if (rascunho.feeMode === "CHARGE" && $("valor-diaria") && !$("valor-diaria").value) $("valor-diaria").focus();
+      });
+    });
+    if ($("valor-diaria")) {
+      $("valor-diaria").addEventListener("input", function () {
+        rascunho.gameFeeCents = R.centavos($("valor-diaria").value);
+        guardar();
+        mostrarErro(CAMPOS_JOGO.gameFeeCents, null);
+        pintarResumo();
+      });
+      $("valor-diaria").addEventListener("blur", function () {
+        if (rascunho.gameFeeCents) $("valor-diaria").value = centavosNoCampo(rascunho.gameFeeCents);
+      });
+    }
+    todos("[data-editar]").forEach(function (botao) {
+      botao.addEventListener("click", function () {
+        if (!ocupado()) irPara("jogo");
+      });
     });
     $("form-jogo").addEventListener("submit", function (evento) {
       evento.preventDefault();
-      var primeiro = mostrarErros(CAMPOS_JOGO, R.errosDoJogo(rascunho));
+      if (buscaDeLocais) buscaDeLocais.fechar();
+      var primeiro = mostrarErros(CAMPOS_JOGO, errosDoFormulario());
       if (primeiro) { focar(CAMPOS_JOGO[primeiro].foco()); return; }
       irPara("previa");
     });
@@ -187,100 +453,6 @@
     }
     var fechada = $("demo-fechada");
     if (fechada) fechada.hidden = exemplo.vagas > 12;
-  }
-
-  // ---------- Editar (folha "Ajuste seu jogo") ----------
-  function centavosNoCampo(valor) { return valor ? R.reais(valor).replace("R$ ", "") : ""; }
-  function vagasValidas(valor) { return Math.min(R.LIMITES.vagasMax, Math.max(R.LIMITES.vagasMin, valor)); }
-  function pintarVagas() {
-    $("ajuste-vagas").value = String(edicao.capacity);
-    $("vagas-menos").disabled = edicao.capacity <= R.LIMITES.vagasMin;
-    $("vagas-mais").disabled = edicao.capacity >= R.LIMITES.vagasMax;
-  }
-  function abrirAjuste(erros) {
-    if (estadoConta === "entrando" || estadoConta === "salvando") return;
-    edicao = Object.assign({}, rascunho);
-    $("ajuste-nome").value = R.nomeDoGrupo(edicao);
-    pintarVagas();
-    todos('input[name="modalidade"]').forEach(function (radio) { radio.checked = radio.value === edicao.modality; });
-    todos('input[name="diaria"]').forEach(function (radio) { radio.checked = radio.value === edicao.feeMode; });
-    $("entrada-gameFeeCents").hidden = edicao.feeMode !== "CHARGE";
-    $("ajuste-diaria").value = centavosNoCampo(edicao.gameFeeCents);
-    $("ajuste-quando").textContent = R.resumo(edicao).quandoEOnde;
-    var primeiro = mostrarErros(CAMPOS_AJUSTE, erros || {});
-    var folha = $("ajuste");
-    if (typeof folha.showModal === "function") { if (!folha.open) folha.showModal(); } else folha.setAttribute("open", "");
-    if (primeiro) focar(CAMPOS_AJUSTE[primeiro].foco());
-  }
-  function fecharAjuste(aplicar) {
-    var folha = $("ajuste");
-    if (!folha.open && !folha.hasAttribute("open")) return true;
-    if (aplicar) {
-      var primeiro = mostrarErros(CAMPOS_AJUSTE, R.errosDoAjuste(edicao));
-      if (primeiro) { focar(CAMPOS_AJUSTE[primeiro].foco()); return false; }
-      rascunho = edicao;
-      guardar();
-      pintarResumo();
-      if (tela === "previa") pintarDemo();
-    }
-    if (typeof folha.close === "function") folha.close(); else folha.removeAttribute("open");
-    return true;
-  }
-  function ligarAjuste() {
-    todos("[data-editar]").forEach(function (botao) { botao.addEventListener("click", function () { abrirAjuste(); }); });
-    $("ajuste-fechar").addEventListener("click", function () { fecharAjuste(false); });
-    $("ajuste").addEventListener("cancel", function (evento) { evento.preventDefault(); fecharAjuste(false); });
-    // Toque fora da folha fecha sem salvar.
-    $("ajuste").addEventListener("click", function (evento) {
-      if (evento.target !== $("ajuste")) return;
-      var caixa = $("ajuste").getBoundingClientRect();
-      var fora = evento.clientY < caixa.top || evento.clientY > caixa.bottom || evento.clientX < caixa.left || evento.clientX > caixa.right;
-      if (fora) fecharAjuste(false);
-    });
-    $("ajuste-nome").addEventListener("input", function () {
-      edicao = R.comNome(edicao, $("ajuste-nome").value);
-      mostrarErro(CAMPOS_AJUSTE.name, null);
-    });
-    $("vagas-menos").addEventListener("click", function () { edicao.capacity = vagasValidas(edicao.capacity - 1); pintarVagas(); mostrarErro(CAMPOS_AJUSTE.capacity, null); });
-    $("vagas-mais").addEventListener("click", function () { edicao.capacity = vagasValidas(edicao.capacity + 1); pintarVagas(); mostrarErro(CAMPOS_AJUSTE.capacity, null); });
-    $("ajuste-vagas").addEventListener("input", function () {
-      var numero = parseInt($("ajuste-vagas").value.replace(/\D/g, ""), 10);
-      if (!isNaN(numero)) edicao.capacity = numero;
-      mostrarErro(CAMPOS_AJUSTE.capacity, null);
-    });
-    $("ajuste-vagas").addEventListener("blur", function () { edicao.capacity = vagasValidas(edicao.capacity || R.LIMITES.vagasMin); pintarVagas(); });
-    todos('input[name="modalidade"]').forEach(function (radio) {
-      radio.addEventListener("change", function () {
-        edicao.modality = radio.value;
-        if (!edicao.nameEdited) $("ajuste-nome").value = R.nomePadrao(edicao);
-        mostrarErro(CAMPOS_AJUSTE.modality, null);
-      });
-    });
-    todos('input[name="diaria"]').forEach(function (radio) {
-      radio.addEventListener("change", function () {
-        edicao.feeMode = radio.value;
-        $("entrada-gameFeeCents").hidden = edicao.feeMode !== "CHARGE";
-        mostrarErro(CAMPOS_AJUSTE.gameFeeCents, null);
-        if (edicao.feeMode === "CHARGE" && !$("ajuste-diaria").value) $("ajuste-diaria").focus();
-      });
-    });
-    $("ajuste-diaria").addEventListener("input", function () {
-      edicao.gameFeeCents = R.centavos($("ajuste-diaria").value);
-      mostrarErro(CAMPOS_AJUSTE.gameFeeCents, null);
-    });
-    $("ajuste-diaria").addEventListener("blur", function () {
-      if (edicao.gameFeeCents) $("ajuste-diaria").value = centavosNoCampo(edicao.gameFeeCents);
-    });
-    $("ajuste-mudar").addEventListener("click", function () {
-      // O dia, o horário e o local mudam no passo 1; o que já estava certo aqui não se perde.
-      if (Object.keys(R.errosDoAjuste(edicao)).length === 0) { rascunho = edicao; guardar(); }
-      fecharAjuste(false);
-      irPara("jogo");
-    });
-    $("form-ajuste").addEventListener("submit", function (evento) {
-      evento.preventDefault();
-      fecharAjuste(true);
-    });
   }
 
   // ---------- Conta ----------
@@ -329,6 +501,10 @@
   }
 
   function pintarConta() {
+    var nomeGrupo = (R.nomeDoGrupo(rascunho) || "").trim();
+    if ($("conta-titulo")) {
+      $("conta-titulo").textContent = nomeGrupo ? "Falta só salvar o grupo " + nomeGrupo : "Falta só a sua conta";
+    }
     var carregando = ocupado();
     $("conta-salvando").hidden = !carregando;
     $("conta-salvando-texto").textContent = estadoConta === "entrando" ? "Entrando…" : "Salvando o seu jogo…";
@@ -393,11 +569,9 @@
         erroConta = null;
         pintarConta();
         var recusa = R.errosDoBackend(evento.campos);
-        if (recusa.primeiro && recusa.primeiro.tela === "jogo") {
+        if (recusa.primeiro) {
           errosPendentesDoJogo = recusa.erros;
           irPara("jogo");
-        } else if (recusa.primeiro) {
-          abrirAjuste(recusa.erros);
         } else {
           estadoConta = "erro";
           erroConta = { codigo: "FALHA" };
@@ -495,7 +669,7 @@
       $("abrir-email").className = "btn primeiro";
       $("entrar-google").className = "btn btn-contorno segundo";
       $("google-nota").className = "nota segundo-nota";
-      $("google-nota").textContent = "Dentro do Instagram e do Facebook o Google não deixa entrar. Use o e-mail.";
+      $("google-nota").textContent = "Neste navegador o Google não deixa entrar. Use o e-mail.";
       emailAberto = true;
     } else if (C.aparelhoApple(navigator)) {
       // No iPhone e no iPad a Apple vem primeiro: o ID Apple já está no aparelho (Face ID) e é como quem usa o app no
@@ -519,6 +693,18 @@
       pintarConta();
       if (emailAberto) focar(modoEmail() === "criar" ? $("email-nome") : $("email-email"));
     });
+    if ($("ver-email-senha")) {
+      $("ver-email-senha").addEventListener("click", function () {
+        var campo = $("email-senha");
+        var botao = $("ver-email-senha");
+        var mostrarAgora = botao.getAttribute("aria-pressed") !== "true";
+        campo.type = mostrarAgora ? "text" : "password";
+        campo.setAttribute("type", mostrarAgora ? "text" : "password");
+        botao.setAttribute("aria-pressed", String(mostrarAgora));
+        botao.setAttribute("aria-label", mostrarAgora ? "Ocultar senha" : "Mostrar senha");
+        botao.textContent = mostrarAgora ? "Ocultar" : "Mostrar";
+      });
+    }
     todos('input[name="modo-email"]').forEach(function (radio) { radio.addEventListener("change", pintarModoEmail); });
     $("form-email").addEventListener("submit", enviarEmail);
     pintarModoEmail();
@@ -634,11 +820,9 @@
       try { history.replaceState(null, "", window.location.pathname + window.location.hash); } catch (ignorado) {}
     }
     ligarJogo();
-    ligarAjuste();
     $("colocar-lista").addEventListener("click", function () { irPara("conta"); });
     iniciarConta();
     window.addEventListener("hashchange", function () {
-      fecharAjuste(false);
       mostrar(telaDaUrl() || telaInicial(), true);
     });
     var inicial = telaDaUrl();

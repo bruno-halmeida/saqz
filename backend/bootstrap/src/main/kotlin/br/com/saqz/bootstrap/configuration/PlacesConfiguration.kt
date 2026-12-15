@@ -34,8 +34,16 @@ class PlacesConfiguration {
             )
         },
         limiter = PlacesRateLimiter(clock.getIfAvailable { Clock.systemUTC() }),
+        anonymousLimiter = PlacesRateLimiter(
+            clock.getIfAvailable { Clock.systemUTC() },
+            limitPerMinute = ANONYMOUS_LIMIT_PER_MINUTE,
+        ),
     )
 
     @Bean
     fun placesController(lookup: PlacesLookup) = PlacesController(lookup)
+
+    private companion object {
+        const val ANONYMOUS_LIMIT_PER_MINUTE = 20
+    }
 }

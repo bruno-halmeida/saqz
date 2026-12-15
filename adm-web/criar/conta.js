@@ -11,9 +11,9 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  /** Navegador de dentro do Instagram e do Facebook: o Google recusa o login ali (disallowed_useragent). */
+  /** Navegadores embutidos (Instagram, Facebook, TikTok e WebViews do Android): o Google recusa o login ali (disallowed_useragent). */
   function navegadorInterno(userAgent) {
-    return /Instagram|FBAN\/|FBAV\/|FB_IAB|FBIOS/.test(String(userAgent || ""));
+    return /FBAN|FBAV|FB_IAB|FB4A|FBIOS|Instagram|Line\/|musical_ly|BytedanceWebview|TikTok|Snapchat|LinkedInApp|; wv\)/i.test(String(userAgent || ""));
   }
 
   // A janela do Google não abriu (bloqueada ou sem suporte): a página vai e volta pelo redirecionamento. O authDomain

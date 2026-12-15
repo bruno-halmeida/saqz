@@ -18,6 +18,7 @@
   var PEDIDO = "saqz-criar-eu-mando";
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   var ATUALIZAR_MS = 30000;
+  var CONFERIR_PENDENTE_MS = 15000;
   var TITULOS = {
     lista: "Coloque a lista no seu grupo · Saqz",
     pendente: "Quase lá · Saqz",
@@ -70,7 +71,10 @@
   var buscandoMensagem = false;
   var buscandoLista = false;
   var ultimaLista = 0;
+  var ultimaConferencia = 0;
   var relogio = null;
+  var relogioPendente = null;
+  var relogioCopiado = null;
 
   // ---------- Medição ----------
   // Um evento por passo (Lista no grupo, ligada, esperando aprovação, Eu mando, enviada, Pronto), uma vez por grupo neste
@@ -118,6 +122,7 @@
   /** 401 da API: sai da conta e a tela de entrar aparece (onAuthStateChanged); depois de entrar, volta ao mesmo passo. */
   function sessaoVencida() {
     pararAtualizacao();
+    pararEsperaPendente();
     if (!auth) { erroDeCarga("Sua sessão terminou. Recarregue a página e entre de novo na sua conta.", false); return; }
     Promise.resolve().then(function () { return auth.signOut(); }).catch(function () {
       erroDeCarga("Sua sessão terminou. Recarregue a página e entre de novo na sua conta.", false);
@@ -203,7 +208,7 @@
     tela = destino;
     TELAS.forEach(function (nome) { $("tela-" + nome).hidden = nome !== secao; });
     if (TITULOS[destino]) document.title = TITULOS[destino];
-    if (secao === "lista") pintarLista();
+    if (secao === "lista") pintarLista(); else pararEsperaPendente();
     if (destino === "eu-mando") prepararMensagem();
     if (destino === "pronto") pintarPronto(); else pararAtualizacao();
     if (mudou && destino !== "carregando") {
@@ -260,6 +265,7 @@
     $("pendente-sub").textContent = "O Saqz pediu para entrar no " + (grupoDoWhatsApp || (grupo && grupo.name) || "grupo") + ".";
     var campo = $("link-grupo");
     if (pendente && !campo.value) campo.value = linkDoPedido || registro.link || "";
+    if (pendente && tela === "pendente") iniciarEsperaPendente(); else pararEsperaPendente();
   }
 
   function erroDoLink(texto) {
@@ -301,20 +307,36 @@
     }, semColar);
   }
 
-  function colocar() {
+  function iniciarEsperaPendente() {
+    if (relogioPendente) return;
+    relogioPendente = window.setInterval(function () {
+      if (tela === "pendente" && vinculo === "pendente" && document.visibilityState !== "hidden") {
+        colocar({ silencioso: true });
+      }
+    }, CONFERIR_PENDENTE_MS);
+  }
+  function pararEsperaPendente() {
+    if (relogioPendente) window.clearInterval(relogioPendente);
+    relogioPendente = null;
+  }
+
+  function colocar(opcoes) {
+    var silencioso = Boolean(opcoes && opcoes.silencioso);
     if (ocupado) return;
     var pendente = vinculo === "pendente";
-    var digitado = $("link-grupo").value;
-    limparAvisosDaLista();
-    if (!digitado.trim()) { erroDoLink(L.ERROS.vazio); focar($("link-grupo")); return; }
+    var digitado = $("link-grupo").value || (silencioso ? (linkDoPedido || (registro && registro.link) || "") : "");
+    if (!silencioso) limparAvisosDaLista();
+    if (!digitado.trim()) { if (!silencioso) { erroDoLink(L.ERROS.vazio); focar($("link-grupo")); } return; }
     var link = L.linkDoGrupo(digitado);
-    if (!link) { erroDoLink(L.ERROS.formato); focar($("link-grupo")); return; }
+    if (!link) { if (!silencioso) { erroDoLink(L.ERROS.formato); focar($("link-grupo")); } return; }
+    ultimaConferencia = Date.now();
     trabalhando(true, pendente ? "Conferindo no WhatsApp…" : "Colocando a lista no grupo…");
     api("PUT", rotaDoGrupo() + "/whatsapp-binding", { inviteLink: link }).then(function (r) {
       trabalhando(false);
       var res = L.resultadoDoVinculo(r.status, r.dados);
       medir(M && M.vinculoDaLista(res.tipo));
       if (res.tipo === "ativo") {
+        pararEsperaPendente();
         vinculo = "ativo";
         grupoDoWhatsApp = res.grupoDoWhatsApp || grupoDoWhatsApp;
         registro.modo = "saqz";
@@ -330,12 +352,16 @@
         guardar();
         tela = "pendente";
         pintarLista();
-        if (pendente) { $("pendente-ainda").hidden = false; return; }
+        if (pendente) {
+          if (!silencioso) $("pendente-ainda").hidden = false;
+          return;
+        }
         window.scrollTo(0, 0);
         focar($("pendente-titulo"));
         return;
       }
       if (res.tipo === "sessao") { sessaoVencida(); return; }
+      if (silencioso) return;
       if (res.erro.campo) { erroDoLink(res.erro.texto); focar($("link-grupo")); } else erroDaLista(res.erro.texto);
     });
   }
@@ -373,6 +399,7 @@
   function pintarMensagem() {
     todos("[data-mensagem]").forEach(function (alvo) { desenharMensagem(alvo, mensagem.texto); });
     $("mandar").disabled = false;
+    if ($("copiar-mensagem")) $("copiar-mensagem").disabled = false;
   }
   function erroDaMensagem(texto) {
     $("eu-mando-erro-texto").textContent = texto || "";
@@ -383,6 +410,7 @@
     if (buscandoMensagem) return;
     buscandoMensagem = true;
     $("mandar").disabled = true;
+    if ($("copiar-mensagem")) $("copiar-mensagem").disabled = true;
     erroDaMensagem("");
     api("POST", rotaDoJogo() + "/whatsapp-share", { requestId: pedidoDoJogo() }).then(function (r) {
       buscandoMensagem = false;
@@ -406,6 +434,51 @@
     try { janela = window.open(url, "_blank"); } catch (ignorado) {}
     if (janela) { try { janela.opener = null; } catch (ignorado) {} return; }
     window.location.href = url;
+  }
+  function copiarTextoParaArea(texto) {
+    var area = navigator.clipboard;
+    if (area && typeof area.writeText === "function") {
+      try {
+        return Promise.resolve(area.writeText(texto)).then(function () { return true; }, function () { return copiarPorCampo(texto); });
+      } catch (ignorado) {}
+    }
+    return Promise.resolve(copiarPorCampo(texto));
+  }
+  function copiarPorCampo(texto) {
+    if (!document.body || typeof document.execCommand !== "function") return false;
+    var temp = document.createElement("textarea");
+    temp.value = texto;
+    temp.setAttribute("readonly", "");
+    temp.style.position = "fixed";
+    temp.style.opacity = "0";
+    document.body.appendChild(temp);
+    var copiou = false;
+    try {
+      if (typeof temp.select === "function") temp.select();
+      copiou = Boolean(document.execCommand("copy"));
+    } catch (ignorado) {}
+    document.body.removeChild(temp);
+    return copiou;
+  }
+  function copiarMensagem() {
+    var botao = $("copiar-mensagem");
+    if (!mensagem || !botao || botao.disabled) return;
+    erroDaMensagem("");
+    copiarTextoParaArea(mensagem.texto).then(function (ok) {
+      if (!ok) {
+        erroDaMensagem("O navegador não deixou copiar sozinho. Selecione o texto da mensagem acima e copie.");
+        return;
+      }
+      medir(M && M.EVENTOS.enviada);
+      if (vinculo !== "ativo") { registro.modo = "eu-mando"; guardar(); }
+      if ($("copiar-mensagem-texto")) $("copiar-mensagem-texto").textContent = "Mensagem copiada! Cole no grupo";
+      if ($("ir-pronto-copiado")) $("ir-pronto-copiado").hidden = false;
+      if (relogioCopiado && typeof window.clearTimeout === "function") window.clearTimeout(relogioCopiado);
+      relogioCopiado = window.setTimeout(function () {
+        if ($("copiar-mensagem-texto")) $("copiar-mensagem-texto").textContent = "Copiar mensagem";
+      }, 3500);
+      if (relogioCopiado && typeof relogioCopiado.unref === "function") relogioCopiado.unref();
+    });
   }
   /** Abre o WhatsApp com o texto (precisa do toque da pessoa: o texto já está carregado quando o botão liga). */
   function mandar(botao) {
@@ -486,7 +559,12 @@
     relogio = null;
   }
   function voltouParaAba() {
-    if (document.visibilityState === "hidden" || tela !== "pronto") return;
+    if (document.visibilityState === "hidden") return;
+    if (tela === "pendente" && vinculo === "pendente") {
+      if (Date.now() - ultimaConferencia > 4000) colocar({ silencioso: true });
+      return;
+    }
+    if (tela !== "pronto") return;
     if (Date.now() - ultimaLista > 5000) atualizarLista();
   }
 
@@ -632,7 +710,7 @@
       $("entrar-abrir-email").className = "btn primeiro";
       $("entrar-google").className = "btn btn-contorno segundo";
       $("entrar-google-nota").className = "nota segundo-nota";
-      $("entrar-google-nota").textContent = "Dentro do Instagram e do Facebook o Google não deixa entrar. Use o e-mail.";
+      $("entrar-google-nota").textContent = "Neste navegador o Google não deixa entrar. Use o e-mail.";
       $("entrar-google-nota").hidden = false;
       emailAberto = true;
     } else if (C.aparelhoApple(navigator)) {
@@ -647,6 +725,18 @@
       pintarEntrar();
       if (emailAberto) focar($("entrar-email"));
     });
+    if ($("ver-entrar-senha")) {
+      $("ver-entrar-senha").addEventListener("click", function () {
+        var campo = $("entrar-senha");
+        var botao = $("ver-entrar-senha");
+        var mostrarAgora = botao.getAttribute("aria-pressed") !== "true";
+        campo.type = mostrarAgora ? "text" : "password";
+        campo.setAttribute("type", mostrarAgora ? "text" : "password");
+        botao.setAttribute("aria-pressed", String(mostrarAgora));
+        botao.setAttribute("aria-label", mostrarAgora ? "Ocultar senha" : "Mostrar senha");
+        botao.textContent = mostrarAgora ? "Ocultar" : "Mostrar";
+      });
+    }
     $("entrar-form-email").addEventListener("submit", entrarComEmail);
     $("outra-conta-sair").addEventListener("click", function () { if (!entrada.ocupado()) entrada.sair(); });
     // Volta do Google ou da Apple pelo redirecionamento (a janela não abriu): a marca é desta página.
@@ -656,10 +746,11 @@
   // ---------- Início ----------
   function ligar() {
     $("colar").addEventListener("click", colar);
-    $("colocar").addEventListener("click", colocar);
+    $("colocar").addEventListener("click", function () { colocar(); });
     $("link-grupo").addEventListener("input", function () { if (!$("erro-link").hidden) erroDoLink(""); });
     $("link-grupo").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); colocar(); } });
     $("mandar").addEventListener("click", function () { mandar($("mandar")); });
+    if ($("copiar-mensagem")) $("copiar-mensagem").addEventListener("click", copiarMensagem);
     $("eu-mando-de-novo").addEventListener("click", function () { prepararMensagem(); });
     $("mandar-de-novo").addEventListener("click", function () {
       var botao = $("mandar-de-novo");
@@ -712,6 +803,7 @@
         usuario = null;
         contaCarregada = null;
         pararAtualizacao();
+        pararEsperaPendente();
         $("lista-avatar").hidden = true;
         mostrarEntrar();
         return;
