@@ -19,6 +19,7 @@
   var loginPorLink = new URLSearchParams(window.location.search).get("t");
   var redimindoLink = Boolean(loginPorLink);
   // Veio do onboarding da web (/criar/): a assinatura termina com "Voltar e salvar meu jogo", sem mandar baixar o app.
+  var voltaGestao = new URLSearchParams(window.location.search).get("volta") === "gestao";
   var voltaCriar = new URLSearchParams(window.location.search).get("volta") === "criar";
   // Link de campanha (?cupom=CODIGO): o cupom é preenchido e validado ao escolher o plano.
   var cupomDaUrl = (new URLSearchParams(window.location.search).get("cupom") || "")
@@ -116,6 +117,13 @@
     }
   }
   function mostrarBaixarApp(estado) {
+    if (voltaGestao) {
+      $(estado + "-gestao").hidden = false;
+      var mensagem = $(estado + "-sub");
+      if (estado === "assinante") mensagem.textContent = "Sua assinatura está ativa.";
+      else mensagem.textContent = mensagem.textContent.replace(" Volte ao app Saqz e crie seu grupo.", "");
+      return;
+    }
     if (voltaCriar) {
       $(estado + "-criar").hidden = false;
       $(estado + "-sub").textContent = estado === "sucesso"
@@ -150,6 +158,7 @@
     ["carregando", "login", "agendado", "assinante", "planos", "dados", "pix", "cartao", "sucesso", "erro"].forEach(function (nome) {
       $("estado-" + nome).hidden = nome !== estado;
     });
+    $("voltar-gestao").hidden = !voltaGestao || estado === "sucesso" || estado === "assinante";
     $("voltar-criar").hidden = !voltaCriar || estado === "sucesso" || estado === "assinante";
     if (estado === "sucesso" || estado === "assinante") mostrarBaixarApp(estado);
     var user = auth.currentUser;
@@ -716,7 +725,7 @@
             return;
           }
           if (problema.code === "DOWNGRADE_BLOCKED") {
-            mostrarErro("dados-erro", "Este plano não comporta seus grupos ou jogos. Nenhuma cobrança foi gerada. Volte e escolha um plano compatível. Durante o teste ativo, você também pode ajustar os grupos e jogos no app. Seus dados não serão excluídos automaticamente.");
+            mostrarErro("dados-erro", "Este plano não comporta seus grupos ou jogos. Nenhuma cobrança foi gerada. Volte e escolha um plano compatível. Durante o teste ativo, você também pode ajustar os grupos e jogos no Saqz. Seus dados não serão excluídos automaticamente.");
             return;
           }
           if (problema.code === "COUPON_NOT_FOUND" || problema.code === "COUPON_EXPIRED" ||

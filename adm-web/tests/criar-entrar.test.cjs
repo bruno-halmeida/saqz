@@ -82,7 +82,7 @@ function backend({ vinculo = null, papel = { dono: 'OWNER', atleta: 'ATHLETE' },
   return { api, pedidos };
 }
 
-function abrir({ gestao = false, guia = '', clipboard, local = memoria(), sessao = memoria(), hash = '', srv = backend(), contas = { 'ana@exemplo.test': { senha: 'certa-123', uid: 'dono' } }, logado = null, userAgent, janela }) {
+function abrir({ gestao = false, track = () => {}, guia = '', clipboard, local = memoria(), sessao = memoria(), hash = '', srv = backend(), contas = { 'ana@exemplo.test': { senha: 'certa-123', uid: 'dono' } }, logado = null, userAgent, janela }) {
   const els = new Map();
   const $ = (id) => { if (!els.has(id)) els.set(id, elemento()); return els.get(id); };
   const location = { pathname: '/criar/lista/', search: gestao ? '?gestao' : `?grupo=${GRUPO}&jogo=${JOGO}&guia=${guia}`, hash, href: '' };
@@ -100,7 +100,7 @@ function abrir({ gestao = false, guia = '', clipboard, local = memoria(), sessao
     localStorage: local, sessionStorage: sessao, location,
     SAQZ_FIREBASE_CONFIG: { apiKey: 'k', apiBaseUrl: 'https://api.saqz.test' },
     firebase: fb.firebase,
-    saqzTrack: () => {},
+    saqzTrack: track,
     addEventListener() {},
     scrollTo() {}, setInterval: () => 1, clearInterval() {}, matchMedia: () => ({ matches: false }), open: () => null,
     fetch: async (url, opcoes = {}) => {
@@ -247,7 +247,7 @@ test('a página da Lista: a tela de entrar no HTML, o conta.js antes da lista e 
   }
   assert.match(lista, /id="entrar-senha" type="password" autocomplete="current-password"/);
   assert.match(lista, /<a class="btn btn-contorno" href="\.\.\/#jogo">Criar um grupo<\/a>/);
-  assert.match(lista, /<script src="\.\.\/conta\.js\?v=5" defer><\/script>[\s\S]*<script src="lista\.js\?v=14" defer><\/script>/);
+  assert.match(lista, /<script src="\.\.\/conta\.js\?v=5" defer><\/script>[\s\S]*<script src="lista\.js\?v=15" defer><\/script>/);
   // O logo leva à raiz do site: no saqz.app é a landing, que não carrega o login do Firebase (a sessão fica).
   for (const pagina of [lista, criar]) assert.match(pagina, /<a href="\/" aria-label="Saqz, página inicial">/);
   const landing = ler('../landing-page/index.html');
@@ -323,6 +323,23 @@ test('guia visual só lê no toque, preserva a confirmação e permite colagem m
   assert.deepEqual(p.telaAberta(), ['lista']);
   await p.tocar('colocar');
   assert.equal(enviou(), true);
+});
+
+test('Gerenciar pelo navegador abre o mesmo grupo no aplicativo web', async () => {
+  const p = abrir({ logado: 'dono', srv: backend({ vinculo: { status: 'ACTIVE', bound: true } }) });
+  await esperar();
+  assert.deepEqual(p.telaAberta(), ['pronto']);
+  assert.equal(p.$('gerenciar-grupo').href, '/gestao/?grupo=' + GRUPO);
+});
+
+test('a escolha no Pronto mede o destino sem enviar identificadores', async () => {
+  const eventos = [];
+  const p = abrir({ logado: 'dono', srv: backend({ vinculo: { status: 'ACTIVE', bound: true } }),
+    track: (nome, params) => { if (nome === 'group_access_click') eventos.push({ ...params }); } });
+  await esperar();
+  await p.tocar('gerenciar-grupo');
+  await p.tocar('baixar-app');
+  assert.deepEqual(eventos, [{ destination: 'web' }, { destination: 'app' }]);
 });
 
 // O lembrete de teste pode ser aberto em outro celular, sem o armazenamento do cadastro.

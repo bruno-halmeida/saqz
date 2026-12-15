@@ -374,11 +374,6 @@ body:has(.saqz-consent:not([hidden])) .rodape { padding-bottom: 120px; }
 .confirmados-nota { margin-top: 2px; }
 .eu-mando-de-novo { gap: 10px; }
 .eu-mando-de-novo .link { align-self: center; }
-.linha-app { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 4px; border-radius: 12px; color: var(--tinta); text-decoration: none; }
-.linha-app svg { flex: none; color: var(--icone); }
-.linha-app-texto { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; color: var(--apoio); }
-.linha-app-acao { flex: none; font-size: 15px; font-weight: 600; color: var(--azul); }
-.linha-app:focus-visible { outline: 3px solid rgba(6, 56, 223, 0.35); }
 .outro-grupo { align-self: center; font-size: 14px; }
 
 /* No computador o painel azul acompanha todas as etapas do cadastro. */
@@ -537,7 +532,6 @@ body, .app, .topo { background: var(--branco); }
 .btn:not(:disabled):active, .horas button:active, .segmentado input:active + span { transform: scale(.97); }
 .btn:focus-visible, .segmentado input:focus-visible + span, .horas button:focus-visible, .entrada:focus-within { outline: 2px solid var(--azul); outline-offset: 2px; }
 .voltar { font-size: 14px; font-weight: 600; padding: 8px 0; align-self: start; }
-.concluido { color: var(--lima); display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
 .placar .bola-fundo { opacity: .12; }
 @media (hover: hover) {
   .horas button:hover, .sete label:hover span { border-color: var(--azul); background: var(--azul-claro); }
@@ -592,7 +586,7 @@ body, .app, .topo { background: var(--branco); }
   .ingresso, .cartao-jogo, .resumo-nome { view-transition-name: jogo; }
   ::view-transition-group(jogo) { animation-duration: .36s; animation-timing-function: var(--curva); }
   ::view-transition-group(root) { animation-duration: .18s; }
-  .painel > .conteudo, .pronto-corpo, .formulario, .folha[open], .concluido { animation: subir .36s var(--curva) both; }
+  .painel > .conteudo, .pronto-corpo, .formulario, .folha[open] { animation: subir .36s var(--curva) both; }
   .barras .on { transform-origin: left; animation: avancar .45s var(--curva) both; }
   .saque::after { animation: girar .95s var(--curva); }
   .ingresso { animation: entregar .6s .12s var(--curva) both; transition: rotate .36s var(--curva); }
@@ -850,5 +844,18 @@ html:has(#agenda[open]) { overflow: hidden; }
 .passos-nota { margin: 0; padding-top: 12px; border-top: 1px solid var(--linha); font-size: 14px; line-height: 20px; color: var(--apoio); }
 .passos-nota strong { color: var(--tinta); }
 #ir-eu-mando { font-size: 14px; font-weight: 500; color: var(--apoio); }
-/* Depois da lista: completar o grupo no app (foto e cobrança), opcional. */
-.linha-app-texto strong { display: block; font-size: 15px; line-height: 20px; font-weight: 600; color: var(--tinta); }
+
+/* Pronto e acesso do organizador */
+.acesso-grupo { display: grid; gap: 12px; min-width: 0; }
+.convite-app { position: relative; overflow: hidden; padding: 20px; border-radius: 18px; background: #102769; color: white; }
+.convite-app h2 { position: relative; z-index: 1; margin: 0; font-size: 17px; line-height: 22px; color: inherit; }
+.convite-app p { max-width: min(26ch, 66%); margin: 8px 0 14px; font-size: 14px; line-height: 20px; color: #e1e8ff; }
+.convite-app a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 12px; background: var(--lima); color: var(--tinta); font-size: 15px; font-weight: 700; text-decoration: none; }
+.convite-app a:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+.mini-app { position: absolute; width: 25%; max-width: 104px; top: 50px; right: 7%; height: 200px; transform: rotate(12deg); border: 4px solid #091436; border-radius: 16px; background: white; box-shadow: 0 0 0 1px #97a8e2; overflow: hidden; pointer-events: none; }
+.mini-app::before { content: ""; position: absolute; left: 35%; width: 30%; top: 4px; height: 6px; border-radius: 6px; background: #091436; }
+.mini-app img { display: block; width: 100%; padding: 18px 33% 10px 10%; background: var(--azul); }
+.mini-app strong { display: block; padding: 0 8px 10px; font-size: 9px; line-height: 12px; background: var(--azul); white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.mini-app i { display: block; margin: 10px 8px; background: #e6edff; border-radius: 8px; height: 10px; border-left: 11px solid #bacaff; border-right: 7px solid #97d038; }
+.acesso-grupo .btn { border-radius: 12px; min-height: 48px; font-size: 15px; }
+@media (max-width: 360px) { .mini-app { top: 68px; } }

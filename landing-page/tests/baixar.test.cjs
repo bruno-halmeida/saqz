@@ -27,7 +27,7 @@ test("criar o grupo leva ao onboarding na web (/criar/); baixar continua indo à
   }
   const hero = home.slice(home.indexOf('<section class="hero"'), home.indexOf("</section>"));
   assert.doesNotMatch(hero, /href="\/(baixar|assinar|indicar)/);
-  assert.ok(home.includes('href="/assinar/"'), "assinar pela web continua na tabela de planos");
+  assert.ok(home.includes('href="/assinar/?volta=gestao"'), "assinar pela web continua na tabela de planos");
 });
 
 test("/criar/ é servido do adm-web pela landing, como /comecar/ e /assinar/", () => {
@@ -66,4 +66,8 @@ test("/indicar abre o WhatsApp com o texto pronto e a home marca a origem", () =
 test("a campanha vai ao /baixar sem levar o fbclid", () => {
   assert.ok(analytics.includes("['utm_source', 'utm_medium', 'utm_campaign', 'utm_content']"));
   assert.ok(!/campaign\.get\('fbclid'\)/.test(analytics));
+});
+
+test("Entrar fica fora do menu recolhido e abre a gestão sem exigir um jogo salvo", () => {
+  assert.match(home, /<\/div>\s*<a class="nav-login" href="\/gestao\/">Entrar<\/a>\s*<a class="nav-cta"/);
 });

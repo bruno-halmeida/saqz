@@ -1,5 +1,5 @@
 // Onboarding do organizador: quatro perguntas, prévia e conta. Cada pergunta tem sua própria âncora.
-// A cobrança não é perguntada: o grupo nasce sem cobrança e o Pronto (lista/) sugere completá-la no app.
+// A cobrança não é perguntada: o grupo nasce sem cobrança.
 // O rascunho fica no localStorage (rascunho.js) até a conta existir; a gravação é do conta.js.
 (function () {
   "use strict";

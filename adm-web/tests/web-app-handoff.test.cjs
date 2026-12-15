@@ -94,7 +94,7 @@ test('cadastro: o botão "Continuar no Saqz" e a consulta ao web app não existe
   assert.match(html, /id="app-link"/);
 });
 
-function assinar(userAgent, storeConfig) {
+function assinar(userAgent, storeConfig, search = '') {
   const html = fs.readFileSync(require.resolve('../assinar/index.html'), 'utf8');
   const source = fs.readFileSync(require.resolve('../assinar/assinar.js'), 'utf8');
   const elements = elementsOf(html);
@@ -103,7 +103,7 @@ function assinar(userAgent, storeConfig) {
   const auth = { currentUser: null, useEmulator() {}, onAuthStateChanged() {} };
   ctx.firebase = { initializeApp() {}, auth: Object.assign(() => auth, { GoogleAuthProvider: function () {} }) };
   ctx.history = { replaceState() {} };
-  ctx.window.location = { search: '', pathname: '/assinar/', hash: '' };
+  ctx.window.location = { search, pathname: '/assinar/', hash: '' };
   // O resto da página (planos, formulários) liga eventos na carga: aqui só importam os estados finais.
   ctx.document.querySelectorAll = () => [];
   ctx.window.SaqzCartao = new Proxy({}, { get: () => () => '' });
@@ -195,4 +195,20 @@ test('cartão final: só uma ação principal visível e o resto atrás de "Mais
   assert.match(details, /Conhecer os planos pagos/);
   assert.ok(!card.slice(0, card.indexOf('<details')).includes('id="logout"'));
   assert.doesNotMatch(card, /Experimentar o Organizador|iphone-web|Use pelo navegador|enroll-trial/);
+});
+
+test('assinatura iniciada na gestão oferece retorno ao navegador em qualquer dispositivo', () => {
+  for (const device of [DESKTOP, ANDROID, IPHONE]) {
+    const page = assinar(device, undefined, '?volta=gestao');
+    page.mostrar('planos');
+    assert.equal(page.el('voltar-gestao').hidden, false);
+    for (const estado of ['sucesso', 'assinante']) {
+      page.el(estado + '-sub').textContent = 'Pagamento confirmado. Volte ao app Saqz e crie seu grupo.';
+      page.mostrar(estado);
+      assert.equal(page.el(estado + '-gestao').hidden, false);
+      assert.equal(page.el(estado + '-baixar').hidden, true);
+      assert.equal(page.el('voltar-gestao').hidden, true);
+      assert.doesNotMatch(page.el(estado + '-sub').textContent, /ao app|Baixe/);
+    }
+  }
 });

@@ -57,8 +57,7 @@ test('a cobrança não é perguntada no onboarding: nem pergunta, nem editor; fi
   assert.doesNotMatch(html, /Como a galera paga|Mensalidade|Diária/);
   assert.doesNotMatch(js, /ligarCobranca|pintarCobranca|"valor"/);
   assert.doesNotMatch(css, /#passo-valor|\.cobrancas|\.precos|\.vencimento/);
-  // Depois da lista, o Pronto sugere completar o grupo no app: foto e cobrança, sem travar nada.
-  assert.ok(lista.includes('<strong>Complete o seu grupo no app</strong>Foto do grupo e cobrança (por mês ou por jogo). É opcional: a lista já funciona sem isso.'));
+  assert.doesNotMatch(lista, /Complete o seu grupo no app/);
 });
 
 test('a marca usa os SVGs oficiais da landing, inclusive na prévia e na lista', () => {
@@ -249,12 +248,12 @@ test('Eu mando a lista (Nova-lista-eu-mando): texto do backend, compartilhar do 
 
 test('Pronto (Nova-pronto): placar, quem confirmou e o app, sem repetir o cadastro', () => {
   const tela = secaoDaLista('tela-pronto');
-  assert.ok(tela.includes('Sua lista está no grupo'));
+  assert.ok(tela.includes('Seu grupo está pronto!'));
   for (const rotulo of ['<dt>Vão</dt>', '<dt>Espera</dt>', '<dt>Não vai</dt>']) assert.ok(tela.includes(rotulo), rotulo);
   assert.doesNotMatch(tela, /form-avisos|Receber os avisos|id="telefone"|type="tel"|pular-avisos|avisos-ok/);
   assert.doesNotMatch(listaJs, /\/api\/session\/profile|salvarTelefone|pintarAvisos/);
   assert.ok(tela.includes('<h2>Quem confirmou</h2>'));
-  assert.ok(tela.includes('Complete o seu grupo no app'));
+  assert.match(tela, /Seu vôlei na palma da mão[\s\S]*Baixar o app[\s\S]*Gerenciar pelo navegador/);
   // A sugestão de completar fica depois de quem confirmou, sem disputar com a lista.
   assert.ok(tela.indexOf('id="baixar-app"') > tela.indexOf('<h2>Quem confirmou</h2>'));
   assert.match(listaJs, /api\("GET", rotaDoJogo\(\) \+ "\/attendance\/roster"\)/);
@@ -266,7 +265,7 @@ test('Pronto (Nova-pronto): placar, quem confirmou e o app, sem repetir o cadast
 
 test('quem volta outro dia cai no Pronto: o grupo fica guardado e o /criar/ sem rascunho manda para lá', () => {
   assert.match(lista, /😍 Vou, me confirma!<\/span>\s*<span class="bolha-botao">😢 Não conseguirei ir!<\/span>\s*<span class="bolha-botao">👥 Chamar convidado<\/span>/);
-  assert.match(lista, /<script src="\.\.\/conta\.js\?v=5" defer><\/script>\s*<script src="logica\.js\?v=5" defer><\/script>\s*<script src="lista\.js\?v=14" defer><\/script>/);
+  assert.match(lista, /<script src="\.\.\/conta\.js\?v=5" defer><\/script>\s*<script src="logica\.js\?v=5" defer><\/script>\s*<script src="lista\.js\?v=15" defer><\/script>/);
   assert.match(listaJs, /var guardado = L\.lerGrupo\(local\);/);
   assert.match(js, /var GRUPO_CRIADO = "saqz-criar-grupo";/);
   assert.match(js, /if \(grupoJaCriado\(params\)\) \{ window\.location\.replace\("lista\/"\); return; \}/);

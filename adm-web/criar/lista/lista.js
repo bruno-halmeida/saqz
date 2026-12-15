@@ -326,7 +326,7 @@
     var nomeZap = grupoDoWhatsApp ? " " + grupoDoWhatsApp : "";
     var avisoVinculo = "";
     if (vinculo === "quebrado") avisoVinculo = "O Saqz saiu do grupo do WhatsApp" + nomeZap + ". Cole o link do grupo de novo para ele voltar.";
-    if (vinculo === "desligado") avisoVinculo = "A lista no grupo do WhatsApp" + nomeZap + " está desligada no app. Cole o link para ligar de novo.";
+    if (vinculo === "desligado") avisoVinculo = "A lista no grupo do WhatsApp" + nomeZap + " está pausada. Cole o link para ligar de novo.";
     $("lista-vinculo-texto").textContent = avisoVinculo;
     $("lista-vinculo").hidden = !avisoVinculo;
     $("pendente-sub").textContent = "O Saqz pediu para entrar no " + (grupoDoWhatsApp || (grupo && grupo.name) || "grupo") + ".";
@@ -567,14 +567,15 @@
   // ---------- Pronto ----------
   function pintarPronto() {
     var emMaos = vinculo !== "ativo";
-    // No envio manual sabemos que o WhatsApp abriu, mas não se a pessoa enviou a mensagem.
-    $("pronto-titulo").textContent = emMaos ? "Sua lista está pronta" : "Sua lista está no grupo";
+    $("pronto-titulo").textContent = "Seu grupo está pronto!";
+    $("gerenciar-grupo").href = "/gestao/?grupo=" + encodeURIComponent(registro.groupId);
     document.title = $("pronto-titulo").textContent + " · Saqz";
     $("pronto-grupo").textContent = (grupo && grupo.name) || "Seu grupo";
     $("pronto-quando").textContent = L.quandoNoPronto(jogo.localDate, jogo.localTime);
     $("pronto-local").textContent = jogo.venue && jogo.venue.name ? " · " + jogo.venue.name : "";
     $("placar-vagas").textContent = "/" + jogo.capacity;
     $("pronto-eu-mando").hidden = !emMaos;
+    $("mini-grupo").textContent = $("pronto-grupo").textContent;
     $("baixar-app").href = L.lojaDoApp(navigator.userAgent, config);
     atualizarLista();
     iniciarAtualizacao();
@@ -624,7 +625,7 @@
       $("oferta-rateio").textContent = "Com 18 mensalistas, dá cerca de " +
         (u.monthlyPriceCents / 1800).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) + " por pessoa.";
       $("oferta-prazo").textContent = fim + ". Você só paga depois do teste se autorizar a assinatura.";
-      $("oferta-continuar").href = "/assinar/?plano=" + encodeURIComponent(u.recommendedPlan);
+      $("oferta-continuar").href = "/assinar/?plano=" + encodeURIComponent(u.recommendedPlan) + "&volta=gestao";
       $("oferta-depois").onclick = function () { modal.close(); };
       var seguiu = false;
       $("oferta-continuar").onclick = function () {
@@ -828,6 +829,13 @@
 
   // ---------- Início ----------
   function ligar() {
+    ["baixar-app", "gerenciar-grupo"].forEach(function (id) {
+      $(id).addEventListener("click", function () {
+        try {
+          if (window.saqzTrack) window.saqzTrack("group_access_click", { destination: id === "baixar-app" ? "app" : "web" });
+        } catch (ignorado) {}
+      });
+    });
     $("colar").addEventListener("click", colar);
     $("colocar").addEventListener("click", function () { colocar(); });
     $("link-grupo").addEventListener("input", function () { if (!$("erro-link").hidden) erroDoLink(""); });
