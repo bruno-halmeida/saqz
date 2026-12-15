@@ -16,7 +16,7 @@ internal fun ComposeContentTestRule.captureDetails(
     state: GroupDetailsState,
     directory: String,
     photoFailed: Boolean = false,
-    onboardingGroup: Boolean = false,
+    onlyOwnedGroup: Boolean = false,
 ) {
     setContent {
         SaqzTheme {
@@ -30,7 +30,7 @@ internal fun ComposeContentTestRule.captureDetails(
                     onBack = {},
                     onIntent = {},
                     photoFailed = photoFailed,
-                    onboardingGroup = onboardingGroup,
+                    onlyOwnedGroup = onlyOwnedGroup,
                 )
             }
         }

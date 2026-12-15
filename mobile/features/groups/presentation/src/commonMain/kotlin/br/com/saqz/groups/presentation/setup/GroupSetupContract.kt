@@ -133,7 +133,7 @@ data class GroupSetupState(
     /** Sugestões de endereço do Google; indisponível quando o backend desliga a busca. */
     val venueSearch: VenueSearchState = VenueSearchState(),
     /**
-     * Algum mensalista tem mensalidade própria (a mesma regra do "Mensalistas" da checklist da Início).
+     * Algum mensalista tem mensalidade própria.
      * Chega depois do formulário, em uma busca à parte, e só na edição.
      */
     val rosterHasMensalista: Boolean = false,
@@ -174,7 +174,7 @@ data class GroupSetupState(
     /**
      * O seletor de "quem vira mensalista depois do vencimento" só existe na edição, para quem gere o
      * grupo, se o backend mandou o campo e o grupo cobra mensalidade: tem mensalidade padrão **ou** algum
-     * mensalista com valor próprio, como o item "Mensalistas" da checklist da Início.
+     * mensalista com valor próprio.
      */
     /** Modo da lista no grupo do WhatsApp: só o OWNER troca, como excluir o grupo. */
     val canChangeAttendanceUpdates: Boolean get() = canDelete

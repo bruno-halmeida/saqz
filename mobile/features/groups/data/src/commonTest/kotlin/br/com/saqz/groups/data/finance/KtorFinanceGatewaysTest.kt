@@ -271,6 +271,29 @@ class KtorFinanceGatewaysTest {
         assertEquals(2026, value.period.year)
         assertEquals(2, value.groups.single().status.pendingMonthlyCount)
         assertEquals(FinanceDirection.In, value.recentTransactions.single().direction)
+        // Servidor antigo: sem os números do período por grupo.
+        assertEquals(null, value.groups.single().inCents)
+        assertEquals(null, value.groups.single().periodBalanceCents)
+    }
+
+    @Test
+    fun `overview maps period numbers of each group`() = runTest {
+        val value = success(
+            KtorFinanceOverviewGateway(auth(Tokens()) { request ->
+                assertEquals("/api/me/finance/overview", request.url.encodedPath)
+                assertEquals("2026-12", request.url.parameters["month"])
+                assertEquals(null, request.url.parameters["year"])
+                json(OVERVIEW_WITH_GROUP_PERIOD)
+            }, retryDelay = {}).overview(FinanceOverviewQuery(month = "2026-12")),
+        )
+        val group = value.groups.single()
+        assertEquals("group-1", group.id)
+        assertEquals(60_000L, group.inCents)
+        assertEquals(18_000L, group.outCents)
+        assertEquals(12_000L, group.pendingCents)
+        assertEquals(42_000L, group.periodBalanceCents)
+        assertEquals(99_000L, group.balanceCents)
+        assertEquals(80_000L, value.totals.periodBalanceCents)
     }
 
     @Test
@@ -530,5 +553,6 @@ class KtorFinanceGatewaysTest {
         const val TOTALS = """{"pendingChargeCents":2500,"paidChargeCents":5000,"waivedChargeCents":1000,"cancelledChargeCents":7000,"activeExpenseCents":12345}"""
         const val STATEMENT = """{"month":"2026-08","items":[{"id":"expense-1","type":"EXPENSE","direction":"OUT","title":"Aluguel","category":"VENUE","paidMethod":"CASH","occurredAt":"2026-08-19T03:00:00Z","amountCents":-700}],"summary":{"totalInCents":3000,"totalOutCents":700,"periodBalanceCents":2300,"accumulatedBalanceCents":1800},"limit":5,"offset":2,"hasMore":false}"""
         const val OVERVIEW = """{"period":{"month":null,"year":2026},"totals":{"balanceCents":6000,"inCents":12000,"outCents":6000,"pendingCents":4000},"groups":[{"id":"group-1","name":"Grupo","balanceCents":12000,"pendingMonthlyCount":2,"hasBillingConfigured":true}],"recentTransactions":[{"id":"launch-1","groupId":"group-1","groupName":"Grupo","kind":"LAUNCH","direction":"IN","memberName":null,"description":"Racha","amountCents":1200,"occurredAt":"2026-08-02T10:00:00Z"}]}"""
+        const val OVERVIEW_WITH_GROUP_PERIOD = """{"period":{"month":"2026-12","year":null},"totals":{"balanceCents":150000,"inCents":124000,"outCents":44000,"pendingCents":22000},"groups":[{"id":"group-1","name":"Vôlei dos Cria","balanceCents":99000,"pendingMonthlyCount":2,"hasBillingConfigured":true,"inCents":60000,"outCents":18000,"pendingCents":12000}],"recentTransactions":[]}"""
     }
 }

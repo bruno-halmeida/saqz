@@ -392,6 +392,95 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `the match card calendar says today with the day and short month in the game timezone`() = runTest {
+        // `now` do teste é 2026-07-28T12:00Z (9h em São Paulo): o jogo das 19h30 é hoje.
+        val game = nextGameWith()
+
+        assertEquals("28", game?.calendarDay)
+        assertEquals("JUL", game?.calendarMonth)
+        assertEquals("Hoje", game?.dayLabel)
+    }
+
+    @Test
+    fun `the match card calendar says tomorrow for the next civil day`() = runTest {
+        val game = nextGameWith(confirmationDeadline = "2026-07-29T10:00:00-03:00", startsAt = "2026-07-29T19:30:00-03:00")
+
+        assertEquals("29", game?.calendarDay)
+        assertEquals("Amanhã", game?.dayLabel)
+    }
+
+    @Test
+    fun `the match card calendar uses the weekday and the civil date of the game timezone`() = runTest {
+        // 22h30 UTC do dia 12 ainda é dia 12 em São Paulo (19h30): o calendário não pode virar 13.
+        val game = viewModel(
+            homeGateway = SequenceHomeGateway(
+                SaqzResult.Success(
+                    sampleHome(
+                        nextGame = sampleNextGame(
+                            startsAt = "2026-08-12T22:30:00Z",
+                            confirmationDeadline = "2026-08-12T21:00:00Z",
+                            zoneId = "America/Sao_Paulo",
+                        ),
+                    ),
+                ),
+            ),
+        ).state.value.member?.nextGame
+
+        assertEquals("12", game?.calendarDay)
+        assertEquals("AGO", game?.calendarMonth)
+        assertEquals("Quarta", game?.dayLabel)
+    }
+
+    @Test
+    fun `the match card carries the photo of the game group only when it has one`() = runTest {
+        val withoutPhoto = nextGameWith()
+        val home = sampleHome(nextGame = sampleNextGame())
+        val withPhoto = viewModel(
+            homeGateway = SequenceHomeGateway(
+                SaqzResult.Success(
+                    home.copy(member = home.member.copy(groups = home.member.groups.map { it.copy(photoVersion = 7) })),
+                ),
+            ),
+        ).state.value.member?.nextGame
+
+        assertEquals(null, withoutPhoto?.photoUrl)
+        assertEquals("/api/groups/group-1/photo?v=7", withPhoto?.photoUrl)
+    }
+
+    @Test
+    fun `tapping the venue opens the map with the next game address`() = runTest {
+        val viewModel = viewModel(homeGateway = SequenceHomeGateway(SaqzResult.Success(sampleHome(nextGame = sampleNextGame()))))
+        val effects = mutableListOf<HomeEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.effects.toList(effects) }
+
+        viewModel.onIntent(HomeIntent.OpenVenueMap)
+
+        assertEquals(listOf<HomeEffect>(HomeEffect.OpenMap("CERET — Quadra 2 · Tatuapé")), effects)
+        assertEquals(null, viewModel.state.value.toast)
+    }
+
+    @Test
+    fun `a map the system could not open warns with the map toast`() = runTest {
+        val viewModel = viewModel(homeGateway = SequenceHomeGateway(SaqzResult.Success(sampleHome(nextGame = sampleNextGame()))))
+
+        viewModel.onIntent(HomeIntent.MapOpenFailed)
+
+        assertEquals(HomeToast.MapOpenFailed, viewModel.state.value.toast)
+    }
+
+    @Test
+    fun `without a next game the venue map opens nothing and warns`() = runTest {
+        val viewModel = viewModel(homeGateway = SequenceHomeGateway(SaqzResult.Success(sampleHome())))
+        val effects = mutableListOf<HomeEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.effects.toList(effects) }
+
+        viewModel.onIntent(HomeIntent.OpenVenueMap)
+
+        assertTrue(effects.isEmpty())
+        assertEquals(HomeToast.MapOpenFailed, viewModel.state.value.toast)
+    }
+
+    @Test
     fun `closed confirmation deadline formats the closed labels for athlete and admin`() = runTest {
         // `now` do teste é 2026-07-28T12:00Z; o prazo abaixo já passou.
         val viewModel = viewModel(

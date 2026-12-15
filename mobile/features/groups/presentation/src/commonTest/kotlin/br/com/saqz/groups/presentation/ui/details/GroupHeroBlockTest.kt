@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -25,7 +26,6 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import br.com.saqz.designsystem.theme.SaqzTheme
 import br.com.saqz.groups.domain.attendance.AttendanceIntent
 import br.com.saqz.groups.presentation.details.GroupDetailsIntent
-import br.com.saqz.groups.presentation.ui.home.HomeAdminTags
 import br.com.saqz.groups.presentation.ui.home.HomeWaitlistTags
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -54,8 +54,9 @@ class GroupHeroBlockTest {
     fun confirmedShowsThePanelWithChangeAndNoButtons() = runComposeUiTest {
         setDetailsScreen(GroupHeroPreviewData.confirmed)
 
-        onNodeWithText("Sua presença está confirmada.").assertExists()
-        onNodeWithTag(GroupGameResponseTags.Change).assertExists()
+        // A resposta é o selo "Você vai" ao lado de "Próximo jogo", que abre a troca.
+        onNodeWithTag(GroupGameResponseTags.Change).assertTextEquals("Você vai")
+        onAllNodesWithText("Sua presença está confirmada.").assertCountEquals(0)
         onAllNodesWithTag(GroupGameResponseTags.Going).assertCountEquals(0)
         onAllNodesWithTag(GroupGameResponseTags.NotGoing).assertCountEquals(0)
     }
@@ -77,7 +78,7 @@ class GroupHeroBlockTest {
     fun declinedShowsTheDeclinedPanel() = runComposeUiTest {
         setDetailsScreen(GroupHeroPreviewData.declined)
 
-        onNodeWithText("Você não vai jogar.").assertExists()
+        onNodeWithTag(GroupGameResponseTags.Change).assertTextEquals("Não vou")
         onAllNodesWithTag(GroupGameResponseTags.Going).assertCountEquals(0)
     }
 
@@ -110,7 +111,7 @@ class GroupHeroBlockTest {
     fun aDeadlineRefusedByTheServerAlsoClosesChangeForWhoAnswered() = runComposeUiTest {
         setDetailsScreen(GroupHeroPreviewData.closedByDeadline)
 
-        onNodeWithText("Sua presença está confirmada.").assertExists()
+        onNodeWithTag(GroupGameResponseTags.Change).assertTextEquals("Você vai")
         onNodeWithText("As confirmações deste jogo encerraram. Fale com o organizador.").assertExists()
         onNodeWithTag(GroupGameResponseTags.Change).assertIsNotEnabled()
     }
@@ -129,7 +130,7 @@ class GroupHeroBlockTest {
     fun afterTheDeadlineChangeStaysEnabledForWhoAnswered() = runComposeUiTest {
         setDetailsScreen(GroupHeroPreviewData.closed)
 
-        onNodeWithText("Sua presença está confirmada.").assertExists()
+        onNodeWithTag(GroupGameResponseTags.Change).assertTextEquals("Você vai")
         onNodeWithTag(GroupGameResponseTags.Change).assertIsEnabled()
     }
 
@@ -137,7 +138,7 @@ class GroupHeroBlockTest {
     fun onceTheGameStartedChangeIsDisabledForWhoAnswered() = runComposeUiTest {
         setDetailsScreen(GroupHeroPreviewData.started)
 
-        onNodeWithText("Sua presença está confirmada.").assertExists()
+        onNodeWithTag(GroupGameResponseTags.Change).assertTextEquals("Você vai")
         onNodeWithTag(GroupGameResponseTags.Change).assertIsNotEnabled()
     }
 
@@ -191,15 +192,17 @@ class GroupHeroBlockTest {
     }
 
     @Test
-    fun adminSeesTheScoreBoardAndNoRosterRow() = runComposeUiTest {
+    fun adminSeesTheScoreBoardAndNoScarcity() = runComposeUiTest {
         val intents = mutableListOf<GroupDetailsIntent>()
         setDetailsScreen(GroupHeroPreviewData.adminPending) { intents += it }
 
-        onAllNodesWithText("9 de 12 confirmados").assertCountEquals(0)
+        // O gestor tem o placar; a escassez ("Restam N vagas") é do atleta que ainda não respondeu.
+        onAllNodesWithText("Restam 3 vagas").assertCountEquals(0)
+        onNodeWithText("2 sem resposta", useUnmergedTree = true).assertExists()
         // Dono e admin também jogam: o seletor é o mesmo do atleta.
         onNodeWithTag(GroupGameResponseTags.Going).assertExists()
-        onNodeWithTag(HomeAdminTags.ScorePending, useUnmergedTree = true).assertExists()
-        onNodeWithTag(HomeAdminTags.ScoreGoing, useUnmergedTree = true).performScrollTo().performClick()
+        onNodeWithTag(GroupDetailsTags.ScorePending, useUnmergedTree = true).assertExists()
+        onNodeWithTag(GroupDetailsTags.ScoreGoing, useUnmergedTree = true).performScrollTo().performClick()
 
         assertEquals(GroupDetailsIntent.ViewGame, intents.single())
     }
@@ -217,7 +220,7 @@ class GroupHeroBlockTest {
         onNodeWithText("1 Não vão", useUnmergedTree = true).assertExists()
         onNodeWithText("1 Na espera", useUnmergedTree = true).assertExists()
         // Sai o placar de 4 colunas, com o "Sem resposta".
-        onAllNodesWithTag(HomeAdminTags.ScorePending, useUnmergedTree = true).assertCountEquals(0)
+        onAllNodesWithTag(GroupDetailsTags.ScorePending, useUnmergedTree = true).assertCountEquals(0)
         // Cada lugar com uma frase só para o leitor de tela (frente: 0..2, fundo: 3..5).
         val spots = listOf(
             "Ponteiro(a): completo", "Central: 3 de 4, falta 1", "Oposto(a): 1 de 2, falta 1",
@@ -265,7 +268,7 @@ class GroupHeroBlockTest {
 
         onNodeWithText("9 de 12 confirmados").assertExists()
         onNodeWithText("Restam 3 vagas").assertExists()
-        onAllNodesWithTag(HomeAdminTags.ScoreGoing, useUnmergedTree = true).assertCountEquals(0)
+        onAllNodesWithTag(GroupDetailsTags.ScoreGoing, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test
@@ -291,7 +294,6 @@ class GroupHeroBlockTest {
         val intents = mutableListOf<GroupDetailsIntent>()
         setDetailsScreen(GroupHeroPreviewData.confirmed) { intents += it }
 
-        onNodeWithText("R. Canuto Abreu, s/n · Tatuapé").assertExists()
         onNodeWithTag(GroupDetailsTags.HeroMap).performScrollTo().performClick()
 
         assertEquals(GroupDetailsIntent.OpenVenueMap, intents.single())
@@ -340,7 +342,6 @@ class GroupHeroBlockTest {
         onNodeWithTag(HomeWaitlistTags.ConfirmedSection).assertExists()
         onNodeWithText("Se você subir, sua presença aparece aqui. Confira antes do jogo.").assertExists()
         onAllNodesWithTag(GroupGameResponseTags.Going).assertCountEquals(0)
-        onAllNodesWithText("12 de 12 confirmados").assertCountEquals(0)
         onNodeWithTag(HomeWaitlistTags.ReservaLeave).performScrollTo().performClick()
 
         assertEquals(GroupDetailsIntent.Respond(AttendanceIntent.Decline), intents.single())
@@ -383,31 +384,21 @@ class GroupHeroBlockTest {
     }
 
     @Test
-    fun firstGameHeroReplacesTheCreateGuideInTheOnboardingGroup() = runComposeUiTest {
+    fun emptyFirstGroupOffersOnlyTheGameActionInTheHero() = runComposeUiTest {
         val intents = mutableListOf<GroupDetailsIntent>()
-        setDetailsScreen(GroupHeroPreviewData.adminFirstGame, onboardingGroup = true) { intents += it }
+        setDetailsScreen(GroupHeroPreviewData.adminFirstGame, onlyOwnedGroup = true) { intents += it }
 
         onNodeWithText("Grupo criado!").assertExists()
         onNodeWithText("Marcar primeiro jogo").assertExists()
         inHero(GroupDetailsTags.HeroInvite).assertCountEquals(0)
-        onAllNodesWithTag(GroupOnboardingTags.Card).assertCountEquals(0)
-        // A lista continua a da Início: grupo feito, jogo é o passo de agora, convite espera.
-        onNodeWithTag(GroupOnboardingStepsTags.Steps).assertExists()
-        onNodeWithText("Feito").assertExists()
-        onNodeWithText("Agora").assertExists()
+        onAllNodesWithText("Como funciona").assertCountEquals(0)
         inHero(GroupDetailsTags.CreateNextGame)[0].performScrollTo().performClick()
-        onNodeWithTag(GroupOnboardingStepsTags.step(2)).performScrollTo().performClick()
-        onNodeWithTag(GroupOnboardingStepsTags.step(3)).performScrollTo().performClick()
-
-        assertEquals(
-            listOf(GroupDetailsIntent.CreateNextGame, GroupDetailsIntent.CreateNextGame, GroupDetailsIntent.InviteByLink),
-            intents,
-        )
+        assertEquals(GroupDetailsIntent.CreateNextGame, intents.single())
     }
 
     @Test
     fun firstGameHeroSaysTheTrialHasStarted() = runComposeUiTest {
-        setDetailsScreen(GroupHeroPreviewData.adminFirstGame.copy(trialDays = 14), onboardingGroup = true)
+        setDetailsScreen(GroupHeroPreviewData.adminFirstGame.copy(trialDays = 14), onlyOwnedGroup = true)
 
         onNodeWithText("Grupo criado!").assertExists()
         onNodeWithText("Seus 14 dias grátis começaram.", substring = true).assertExists()
@@ -420,45 +411,6 @@ class GroupHeroBlockTest {
         onAllNodesWithText("Grupo criado!").assertCountEquals(0)
         onNodeWithText("Sem jogo marcado").assertExists()
         inHero(GroupDetailsTags.HeroInvite).assertCountEquals(1)
-        onAllNodesWithTag(GroupOnboardingStepsTags.Steps).assertCountEquals(0)
-        onAllNodesWithTag(GroupOnboardingTags.Card).assertCountEquals(0)
-    }
-
-    @Test
-    fun gameMarkedMovesTheGuideToTheInviteStepWithoutTheOldCard() = runComposeUiTest {
-        val intents = mutableListOf<GroupDetailsIntent>()
-        setDetailsScreen(GroupHeroPreviewData.adminInviteGuide, onboardingGroup = true) { intents += it }
-
-        onAllNodesWithTag(GroupOnboardingTags.Card).assertCountEquals(0)
-        onNodeWithTag(GroupOnboardingStepsTags.Steps).assertExists()
-        onNodeWithTag(GroupOnboardingStepsTags.step(3)).performScrollTo().performClick()
-
-        assertEquals(GroupDetailsIntent.InviteByLink, intents.single())
-    }
-
-    @Test
-    fun stepsDisappearOnceTheGameIsMarkedAndSomeoneJoined() = runComposeUiTest {
-        setDetailsScreen(GroupHeroPreviewData.adminInviteGuide.copy(memberCount = 2), onboardingGroup = true)
-
-        onAllNodesWithTag(GroupOnboardingStepsTags.Steps).assertCountEquals(0)
-    }
-
-    @Test
-    fun financeGuideStaysAsACardInTheOnboardingGroup() = runComposeUiTest {
-        setDetailsScreen(GroupHeroPreviewData.adminFinanceGuide, onboardingGroup = true)
-
-        onNodeWithTag(GroupOnboardingTags.Card).assertExists()
-        onNodeWithText("Ver acerto do primeiro jogo").assertExists()
-    }
-
-    @Test
-    fun guideNeverShowsForAMember() = runComposeUiTest {
-        setDetailsScreen(
-            GroupHeroPreviewData.adminFinanceGuide.copy(isAdmin = false, isOwner = false),
-            onboardingGroup = true,
-        )
-        onAllNodesWithTag(GroupOnboardingTags.Card).assertCountEquals(0)
-        onAllNodesWithTag(GroupOnboardingStepsTags.Steps).assertCountEquals(0)
     }
 
     @Test

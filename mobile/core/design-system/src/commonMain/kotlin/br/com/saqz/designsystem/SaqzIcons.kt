@@ -48,6 +48,7 @@ import com.composables.icons.lucide.Minus
 import com.composables.icons.lucide.Phone
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.Settings
 import com.composables.icons.lucide.Star
 import com.composables.icons.lucide.Timer
 import com.composables.icons.lucide.Trash
@@ -80,6 +81,7 @@ object SaqzIcons {
     val User = Lucide.User
     val Bell = Lucide.Bell
     val Search = Lucide.Search
+    val Settings = Lucide.Settings
     val Megaphone = Lucide.Megaphone
     val Pin = Lucide.MapPin
     val Mail = Lucide.Mail

@@ -13,20 +13,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import br.com.saqz.designsystem.SaqzButton
-import br.com.saqz.designsystem.SaqzButtonSize
-import br.com.saqz.designsystem.SaqzButtonVariant
 import br.com.saqz.designsystem.SaqzCard
 import br.com.saqz.designsystem.SaqzDivider
+import br.com.saqz.designsystem.SaqzHeaderAction
+import br.com.saqz.designsystem.SaqzIcons
+import br.com.saqz.designsystem.SaqzOrganizerHeader
 import br.com.saqz.designsystem.SaqzSkeleton
-import br.com.saqz.designsystem.SaqzTopAppBar
 import br.com.saqz.designsystem.theme.SaqzTheme
+import br.com.saqz.groups.domain.group.GroupRole
 import br.com.saqz.groups.presentation.details.GroupDetailsIntent
 import br.com.saqz.groups.presentation.details.GroupDetailsState
 import br.com.saqz.groups.resources.Res
 import br.com.saqz.groups.resources.group_details_created_photo_failed
 import br.com.saqz.groups.resources.group_details_created_photo_failed_title
-import br.com.saqz.groups.resources.group_details_venue_edit
+import br.com.saqz.groups.presentation.ui.list.roleLine
+import br.com.saqz.groups.resources.group_org_back
+import br.com.saqz.groups.resources.group_org_settings
 import org.jetbrains.compose.resources.stringResource
 
 // Medidas do skeleton que a grade não nomeia (mock `skeleton()` do _mock-grupo/build.mjs).
@@ -37,8 +39,9 @@ private val SkeletonMetaHeight = 12.dp
 private val SkeletonLineGap = 6.dp
 
 /**
- * A barra: o nome do grupo (uma vez só na tela) e "Editar" para o gestor. A ação some enquanto
- * carrega e na falha de carga — não há grupo para editar.
+ * A barra azul do organizador: voltar, o nome do grupo (uma vez só na tela), "Organizador · 20 pessoas" e a
+ * engrenagem dos ajustes para o gestor. A engrenagem some enquanto carrega e na falha de carga — não há grupo para
+ * editar.
  */
 @Composable
 internal fun GroupTopBar(
@@ -48,19 +51,24 @@ internal fun GroupTopBar(
     modifier: Modifier = Modifier,
 ) {
     val canEdit = state.isAdmin && !state.isLoading && !state.loadFailed
-    SaqzTopAppBar(
-        modifier = modifier,
-        title = state.header?.name,
+    val role = when {
+        state.isOwner -> GroupRole.OWNER
+        state.isAdmin -> GroupRole.ADMIN
+        else -> GroupRole.ATHLETE
+    }
+    SaqzOrganizerHeader(
+        title = state.header?.name.orEmpty(),
+        subtitle = if (state.header != null) roleLine(role, state.memberCount) else null,
         onBack = onBack,
-        actions = {
+        backLabel = stringResource(Res.string.group_org_back),
+        modifier = modifier,
+        action = {
             if (canEdit) {
-                SaqzButton(
-                    label = stringResource(Res.string.group_details_venue_edit),
+                SaqzHeaderAction(
+                    icon = SaqzIcons.Settings,
+                    contentDescription = stringResource(Res.string.group_org_settings),
                     onClick = { onIntent(GroupDetailsIntent.EditGroup) },
                     modifier = Modifier.testTag(GroupDetailsTags.EditGroup),
-                    variant = SaqzButtonVariant.Ghost,
-                    size = SaqzButtonSize.Sm,
-                    labelStyle = SaqzTheme.typography.label,
                 )
             }
         },
@@ -74,7 +82,7 @@ internal fun GroupDetailsLoading(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = metrics.horizontalPadding, vertical = metrics.blockGap)
+            .padding(start = metrics.horizontalPadding, end = metrics.horizontalPadding, bottom = metrics.blockGap)
             .testTag(GroupDetailsTags.Skeleton),
         verticalArrangement = Arrangement.spacedBy(metrics.sectionGap),
     ) {

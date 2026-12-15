@@ -145,8 +145,11 @@ class KtorSubscriptionGatewayTest {
         assertEquals(3, value.size)
         assertEquals(Plan.Titular, value.first().id)
         assertEquals(3_990L, value.first().monthlyPriceCents)
-        assertEquals(listOf(35_910L, 53_910L, 80_910L), value.map { it.annualPriceCents })
+        assertEquals(listOf(35_910L, 53_910L, 89_910L), value.map { it.annualPriceCents })
         assertEquals(1, value.first().maxGroups)
+        assertEquals(1, value.first().maxGamesPerWeek)
+        assertNull(value.first().maxAthletes)
+        assertEquals(9_990L, value.last().monthlyPriceCents)
         assertNull(value.last().maxGroups)
         assertTrue(value.last().multiAdmin)
     }
@@ -378,7 +381,7 @@ class KtorSubscriptionGatewayTest {
         const val CANCELED = """{"status":"CANCELED","canceledAt":"2026-08-01T00:00:00Z","currentPeriodEnd":"2026-08-30T00:00:00Z"}"""
         const val REACTIVATED = """{"status":"ACTIVE","currentPeriodEnd":"2026-11-12T12:00:00Z"}"""
         const val RECEIPTS = """{"receipts":[{"asaasEventId":"evt-1","asaasPaymentId":"pay-1","valueCents":4990,"confirmedAt":"2026-07-01T00:00:00Z","processedAt":"2026-07-01T00:05:00Z"}]}"""
-        const val PLANS = """[{"id":"TITULAR","name":"TITULAR","monthlyPriceCents":3990,"annualPriceCents":35910,"maxGroups":1,"maxAthletes":25,"multiAdmin":false,"reports":false,"whatsappSla":false},{"id":"ORGANIZADOR","name":"ORGANIZADOR","monthlyPriceCents":5990,"annualPriceCents":53910,"maxGroups":3,"maxAthletes":null,"multiAdmin":false,"reports":false,"whatsappSla":false},{"id":"ILIMITADO","name":"ILIMITADO","monthlyPriceCents":8990,"annualPriceCents":80910,"maxGroups":null,"maxAthletes":null,"multiAdmin":true,"reports":true,"whatsappSla":true}]"""
+        const val PLANS = """[{"id":"TITULAR","name":"TITULAR","monthlyPriceCents":3990,"annualPriceCents":35910,"maxGroups":1,"maxAthletes":null,"maxGamesPerWeek":1,"multiAdmin":false,"reports":false,"whatsappSla":false},{"id":"ORGANIZADOR","name":"ORGANIZADOR","monthlyPriceCents":5990,"annualPriceCents":53910,"maxGroups":3,"maxAthletes":null,"multiAdmin":false,"reports":false,"whatsappSla":false},{"id":"ILIMITADO","name":"ILIMITADO","monthlyPriceCents":9990,"annualPriceCents":89910,"maxGroups":null,"maxAthletes":null,"multiAdmin":true,"reports":true,"whatsappSla":true}]"""
         const val APP_STORE_SUBSCRIPTION = """{"status":"CANCELED","entitled":true,"plan":"ORGANIZADOR","cycle":"ANNUAL","currentPeriodEnd":"2026-08-30T00:00:00Z","usage":{"groupsUsed":1,"groupsLimit":3},"readOnly":false,"canceledAt":"2026-08-01T00:00:00Z","provider":"APP_STORE","autoRenew":false}"""
         const val PLANS_WITH_GOOGLE_PLAY = """[{"id":"ORGANIZADOR","monthlyPriceCents":5990,"annualPriceCents":53910,"maxGroups":3,"maxAthletes":null,"multiAdmin":false,"reports":false,"whatsappSla":false,"googlePlay":{"productId":"app.saqz.organizador","monthlyBasePlanId":"mensal","annualBasePlanId":"anual"}}]"""
         const val PLANS_WITH_APP_STORE = """[{"id":"ORGANIZADOR","monthlyPriceCents":5990,"annualPriceCents":53910,"maxGroups":3,"maxAthletes":null,"multiAdmin":false,"reports":false,"whatsappSla":false,"appStoreProductIds":{"monthly":"app.saqz.organizador.mensal","annual":"app.saqz.organizador.anual"}}]"""

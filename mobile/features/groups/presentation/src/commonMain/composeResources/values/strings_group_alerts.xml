@@ -1,0 +1,14 @@
+<resources>
+    <string name="group_whatsapp_none">Falta conectar o WhatsApp</string>
+    <string name="group_whatsapp_none_body">O Saqz envia a lista e os lembretes de presença direto no grupo.</string>
+    <string name="group_whatsapp_connect">Conectar WhatsApp</string>
+    <string name="group_whatsapp_broken">WhatsApp desconectado</string>
+    <string name="group_whatsapp_broken_body">O Saqz saiu do grupo. Cole o link de convite de novo para retomar os envios.</string>
+    <string name="group_whatsapp_reconnect">Reconectar WhatsApp</string>
+    <string name="group_whatsapp_pending">Aguardando aprovação no WhatsApp</string>
+    <string name="group_whatsapp_pending_body">Um administrador do grupo precisa aceitar a entrada do Saqz no WhatsApp.</string>
+    <string name="group_whatsapp_check">Conferir aprovação</string>
+    <string name="group_whatsapp_disabled">Envios pelo WhatsApp pausados</string>
+    <string name="group_whatsapp_disabled_body">As listas e os lembretes automáticos estão desativados neste grupo.</string>
+    <string name="group_whatsapp_enable">Ver como reativar</string>
+</resources>

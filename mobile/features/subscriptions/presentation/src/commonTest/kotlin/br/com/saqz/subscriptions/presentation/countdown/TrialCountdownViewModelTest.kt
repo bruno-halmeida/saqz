@@ -30,17 +30,14 @@ class TrialCountdownViewModelTest {
     @AfterTest fun tearDown() { Dispatchers.resetMain() }
 
     @Test
-    fun opensInTheLastThreeDaysWithTheUsageAndTellsTheServer() = runTest {
+    fun legacyCountdownShowsOnlyHelpWithoutAnOffer() = runTest {
         for (days in 0..3) {
-            val fake = FakeGateway().apply { access = active(days) }
-            val vm = TrialCountdownViewModel(fake)
-
+            gateway.access = active(days)
+            val vm = TrialCountdownViewModel(gateway)
             vm.onIntent(TrialCountdownIntent.Check)
-
-            assertTrue(vm.state.value.visible, "faltando $days dias")
-            assertEquals(days, vm.state.value.daysLeft)
-            assertEquals(usage, vm.state.value.usage)
-            assertEquals(1, fake.seen)
+            assertTrue(vm.state.value.showCard)
+            assertFalse(vm.state.value.visible)
+            assertEquals(0, gateway.claims)
         }
     }
 
@@ -93,32 +90,35 @@ class TrialCountdownViewModelTest {
     }
 
     @Test
-    fun notNowClosesAndTheSameDayDoesNotOpenItAgainEvenIfTheServerCallFailed() = runTest {
-        gateway.access = active(2)
-        gateway.seenFails = true
+    fun anotherDeviceClaimedAndTheOfferStaysClosed() = runTest {
+        gateway.access = active(2).copy(offerAvailable = true, usage = usage.copy(automaticGames = 2))
+        gateway.claimFails = true
         val vm = TrialCountdownViewModel(gateway)
         vm.onIntent(TrialCountdownIntent.Check)
-
-        vm.onIntent(TrialCountdownIntent.Dismiss)
-        vm.onIntent(TrialCountdownIntent.Check)
-
         assertFalse(vm.state.value.visible)
-        assertEquals(1, gateway.seen)
+        assertTrue(vm.state.value.showCard)
+        assertEquals(1, gateway.claims)
     }
 
     @Test
-    fun theNextDayOpensItAgain() = runTest {
-        gateway.access = active(3)
+    fun oneAutomaticGameShowsOnlyTheCardAndTwoClaimTheOfferOnce() = runTest {
         val vm = TrialCountdownViewModel(gateway)
+        gateway.access = active(14).copy(offerAvailable = false, usage = usage.copy(automaticGames = 1))
         vm.onIntent(TrialCountdownIntent.Check)
-        vm.onIntent(TrialCountdownIntent.Dismiss)
-
-        gateway.access = active(2)
+        assertTrue(vm.state.value.showCard)
+        assertFalse(vm.state.value.visible)
+        gateway.access = active(7).copy(offerAvailable = true, usage = usage.copy(automaticGames = 2))
         vm.onIntent(TrialCountdownIntent.Check)
-
         assertTrue(vm.state.value.visible)
-        assertEquals(2, vm.state.value.daysLeft)
-        assertEquals(2, gateway.seen)
+        vm.onIntent(TrialCountdownIntent.Dismiss)
+        gateway.access = active(2).copy(offerAvailable = false, usage = usage.copy(automaticGames = 2))
+        vm.onIntent(TrialCountdownIntent.Check)
+        assertFalse(vm.state.value.visible)
+        assertTrue(vm.state.value.showCard)
+        gateway.access = active(1).copy(offerAvailable = false, scheduleActive = true)
+        vm.onIntent(TrialCountdownIntent.Check)
+        assertFalse(vm.state.value.showCard)
+        assertFalse(vm.state.value.visible)
     }
 
     private fun active(daysLeft: Int) = TrialAccess(
@@ -130,7 +130,8 @@ class TrialCountdownViewModelTest {
     private class FakeGateway : TrialGateway {
         var access: TrialAccess? = null
         var offline = false
-        var seenFails = false
+        var claimFails = false
+        var claims = 0
         var seen = 0
 
         override suspend fun ownerTrial(): SaqzResult<TrialAccess, TrialError> =
@@ -138,9 +139,14 @@ class TrialCountdownViewModelTest {
 
         override suspend fun groupTrial(groupId: GroupId) = ownerTrial()
 
+        override suspend fun claimOffer(): SaqzResult<Unit, TrialError> {
+            claims++
+            return if (claimFails) SaqzResult.Failure(TrialError.OfferUnavailable) else SaqzResult.Success(Unit)
+        }
+
         override suspend fun markCountdownSeen(): SaqzResult<Unit, TrialError> {
             seen++
-            return if (seenFails) SaqzResult.Failure(TrialError.Data(DataError.Connectivity)) else SaqzResult.Success(Unit)
+            return SaqzResult.Success(Unit)
         }
     }
 }

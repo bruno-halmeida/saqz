@@ -76,6 +76,24 @@ class KtorGroupWhatsAppGatewayTest {
         }
     }
 
+    @Test fun pendingApprovalOnPutAndGetPreservesInviteWithoutEnablingTheGroup() = runTest {
+        val link = "https://chat.whatsapp.com/AbCd123456"
+        val api = gateway { request ->
+            if (request.method == HttpMethod.Put) {
+                respond("""{"groupJid":"123@g.us","groupName":"Quadra","status":"PENDING_APPROVAL"}""",
+                    HttpStatusCode.Accepted, jsonHeaders)
+            } else {
+                respond("""{"bound":false,"groupName":"Quadra","status":"PENDING_APPROVAL","inviteLink":"$link"}""",
+                    headers = jsonHeaders)
+            }
+        }
+        val id = GroupId("group-1")
+        val pending = api.link(id, link).success()
+        assertEquals(false, pending.bound)
+        assertEquals(GroupWhatsAppStatus.PENDING_APPROVAL, pending.status)
+        assertEquals(link, api.binding(id).success().pendingInviteLink)
+    }
+
     @Test fun unboundGroupHasNoIdentityAndStatusNone() = runTest {
         val result = gateway { respond("""{"bound":false}""", headers = jsonHeaders) }
             .binding(GroupId("group-1")).success()

@@ -14,6 +14,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertCountEquals
@@ -28,6 +29,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import br.com.saqz.designsystem.theme.SaqzTheme
 import br.com.saqz.groups.domain.attendance.AttendanceIntent
 import br.com.saqz.groups.domain.attendance.AttendanceStatus
+import br.com.saqz.groups.domain.group.PromotionMode
 import br.com.saqz.groups.presentation.home.HomeGroupUi
 import br.com.saqz.groups.presentation.home.HomeAdminGroupUi
 import br.com.saqz.groups.presentation.home.HomeAdminReadModelUi
@@ -42,6 +44,7 @@ import br.com.saqz.groups.presentation.home.HomeState
 import br.com.saqz.groups.presentation.home.HomeWaitlistKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
@@ -65,13 +68,55 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `tocar no cartao do proximo jogo abre a tela do jogo`() = runComposeUiTest {
+    fun `ver lista do cartao do proximo jogo abre a tela do jogo`() = runComposeUiTest {
         val intents = mutableListOf<HomeIntent>()
         setScreen(nextGameState(), intents::add)
 
-        onNodeWithText("Terça, 19h30").performClick()
+        onNodeWithTag(HomeTags.NextGameRoster).performClick()
 
         assertEquals(listOf<HomeIntent>(HomeIntent.OpenGame("ceret", "game-1")), intents)
+    }
+
+    @Test
+    fun `tocar no local do cartao pede o mapa`() = runComposeUiTest {
+        val intents = mutableListOf<HomeIntent>()
+        setScreen(nextGameState(), intents::add)
+
+        onNodeWithTag(HomeTags.NextGameVenue).performClick()
+
+        assertEquals(listOf<HomeIntent>(HomeIntent.OpenVenueMap), intents)
+    }
+
+    @Test
+    fun `o rodape some so quando nao ha nada a mostrar`() {
+        // Atleta já respondido, prazo sem frase, sem erro: rodapé vazio.
+        val answered = nextGame(AttendanceStatus.Confirmed).copy(deadline = "")
+        assertFalse(hasCardFooter(answered, isAdmin = false, editing = false, failed = false))
+        // Cada item do rodapé o traz de volta.
+        assertTrue(hasCardFooter(answered, isAdmin = false, editing = true, failed = false))
+        assertTrue(hasCardFooter(answered, isAdmin = false, editing = false, failed = true))
+        assertTrue(hasCardFooter(answered.copy(deadline = "Prioridade até 18h."), isAdmin = false, editing = false, failed = false))
+        assertTrue(hasCardFooter(answered.copy(responseOpen = false, confirmationOpen = false), isAdmin = false, editing = false, failed = false))
+        assertTrue(hasCardFooter(nextGame().copy(deadline = ""), isAdmin = false, editing = false, failed = false))
+        assertTrue(hasCardFooter(nextGame(AttendanceStatus.Waitlisted).copy(deadline = ""), isAdmin = false, editing = false, failed = false))
+        assertTrue(
+            hasCardFooter(
+                nextGame(AttendanceStatus.Declined).copy(deadline = "", confirmationOpen = false),
+                isAdmin = false,
+                editing = false,
+                failed = false,
+            ),
+        )
+        // Gestor: só o placar não-zero ou a fila manual trazem linha própria.
+        assertFalse(hasCardFooter(answered, isAdmin = true, editing = false, failed = false))
+        assertTrue(hasCardFooter(answered.copy(pendingCount = 3), isAdmin = true, editing = false, failed = false))
+    }
+
+    @Test
+    fun `o cartao so pede a foto do grupo quando ela existe`() = runComposeUiTest {
+        setScreen(nextGameState())
+
+        onAllNodesWithTag(HomeTags.NextGamePhoto).assertCountEquals(0)
     }
 
     @Test
@@ -94,9 +139,9 @@ class HomeScreenTest {
             }
         }
 
-        // "Administrador" é uma palavra só: tem que ficar numa linha, e o "PRÓXIMO JOGO" quebra no máximo
-        // entre as palavras (2 linhas), nunca letra a letra.
-        assertTrue(lineCounts("PRÓXIMO JOGO").all { it <= 2 }, "kicker partido: ${lineCounts("PRÓXIMO JOGO")}")
+        // "Você vai?" quebra no máximo entre as palavras (2 linhas), nunca letra a letra.
+        val question = lineCounts("Você vai?")
+        assertTrue(question.isNotEmpty() && question.all { it <= 2 }, "pergunta partida: $question")
     }
 
     @Test
@@ -106,10 +151,8 @@ class HomeScreenTest {
 
         onNodeWithText("Fala, Bruna!").assertIsDisplayed()
         onNodeWithTag(HomeTags.NextGame).assertIsDisplayed()
-        onNodeWithText("PRÓXIMO JOGO").assertIsDisplayed()
-        onNodeWithText("Terça, 19h30").assertIsDisplayed()
-        onNodeWithText("28 de julho · CERET — Quadra 2 · Tatuapé").assertIsDisplayed()
-        onNodeWithText("9 de 12 confirmados").assertIsDisplayed()
+        onNodeWithText("Você vai?").assertIsDisplayed()
+        onNodeWithText("Prioridade dos mensalistas até hoje às 18h.").assertIsDisplayed()
         onNodeWithText("Vou").performClick()
         onNodeWithText("Não vou").performClick()
         onNodeWithTag(HomeTags.Groups).assertIsDisplayed()
@@ -333,7 +376,9 @@ class HomeScreenTest {
         val intents = mutableListOf<HomeIntent>()
         setScreen(nextGameState(nextGame = nextGame(AttendanceStatus.Confirmed)), intents::add)
 
-        onNodeWithText("Presença confirmada.").assertIsDisplayed()
+        onNodeWithTag(HomeTags.ResponseChange)
+            .assert(hasContentDescription("Presença confirmada."))
+            .assert(hasText("Você vai"))
         onAllNodesWithTag(HomeTags.ResponseYes).assertCountEquals(0)
         onAllNodesWithTag(HomeTags.ResponseNo).assertCountEquals(0)
 
@@ -365,8 +410,9 @@ class HomeScreenTest {
             ),
         )
 
-        onNodeWithText("Tudo bem, na próxima. Sua vaga já foi liberada.").assertIsDisplayed()
-        onNodeWithTag(HomeTags.ResponseChange).assertIsNotEnabled()
+        onNodeWithTag(HomeTags.ResponseChange)
+            .assert(hasContentDescription("Tudo bem, na próxima. Sua vaga já foi liberada."))
+            .assertIsNotEnabled()
     }
 
     @Test
@@ -414,13 +460,13 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `admin hero renders the three-way score and the member response actions`() = runComposeUiTest {
-        setScreen(adminState())
+    fun `admin card renders what is missing from the score and the member response actions`() = runComposeUiTest {
+        val state = adminState()
+        val game = checkNotNull(state.member?.nextGame).copy(declinedCount = 2, pendingCount = 5, waitlistCount = 1)
+        setScreen(state.copy(member = state.member?.copy(nextGame = game)))
 
         onNodeWithTag(HomeAdminTags.Hero).assertIsDisplayed()
-        onNodeWithText("Vão").assertIsDisplayed()
-        onNodeWithText("Não vão").assertIsDisplayed()
-        onNodeWithText("Sem resposta").assertIsDisplayed()
+        onNodeWithTag(HomeAdminTags.Score).assert(hasText("2 não vão · 5 sem resposta · 1 na espera"))
         // Dono e admin também jogam: o placar não substitui a resposta deles.
         onNodeWithTag(HomeTags.ResponseYes).assertIsDisplayed()
         onNodeWithTag(HomeTags.ResponseNo).assertIsDisplayed()
@@ -483,16 +529,91 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `admin with next game shows only create game and invite shortcuts`() = runComposeUiTest {
+    fun `admin with next game shows create game and more actions shortcuts`() = runComposeUiTest {
         val intents = mutableListOf<HomeIntent>()
         setScreen(adminState(), intents::add)
 
         onNodeWithTag(HomeAdminTags.ShortcutCreateGame).performClick()
-        onNodeWithTag(HomeAdminTags.ShortcutInvite).performClick()
-        onAllNodesWithText("Caixa").assertCountEquals(0)
-        onAllNodesWithText("Grupos").assertCountEquals(0)
+        onNodeWithTag(HomeAdminTags.ShortcutMore).assert(hasText("Mais ações"))
+        // O convite saiu da linha de atalhos: mora na folha "Mais ações".
+        onAllNodesWithTag(HomeAdminTags.ShortcutInvite).assertCountEquals(0)
 
-        assertEquals(listOf<HomeIntent>(HomeIntent.OpenGameEditor("ceret"), HomeIntent.OpenInvite("ceret")), intents)
+        assertEquals(listOf<HomeIntent>(HomeIntent.OpenGameEditor("ceret")), intents)
+    }
+
+    @Test
+    fun `more actions sheet routes invite roster group and finance of the shortcut group`() = runComposeUiTest {
+        val intents = mutableListOf<HomeIntent>()
+        setScreen(adminState(), intents::add)
+
+        onNodeWithTag(HomeAdminTags.ShortcutMore).performClick()
+        onNodeWithTag(HomeAdminTags.ShortcutInvite).performClick()
+        onNodeWithTag(HomeAdminTags.ShortcutMore).performClick()
+        onNodeWithTag(HomeAdminTags.MoreRoster).performClick()
+        onNodeWithTag(HomeAdminTags.ShortcutMore).performClick()
+        onNodeWithTag(HomeAdminTags.MoreGroup).performClick()
+        onNodeWithTag(HomeAdminTags.ShortcutMore).performClick()
+        onNodeWithTag(HomeAdminTags.MoreFinance).performClick()
+
+        assertEquals(
+            listOf(
+                HomeIntent.OpenInvite("ceret"),
+                HomeIntent.OpenGame("ceret", "game-1"),
+                HomeIntent.OpenGroup("ceret"),
+                HomeIntent.OpenCashbox("ceret"),
+            ),
+            intents,
+        )
+    }
+
+    @Test
+    fun `para resolver shows the real count of pending rows`() = runComposeUiTest {
+        setScreen(adminState(withReview = true))
+
+        onNodeWithText("Para resolver").assertIsDisplayed()
+        // Pedidos de entrada, mensalidades, jogo a acertar e jogo cancelado a revisar: quatro linhas.
+        onNodeWithTag(HomeAdminTags.WaitingCount)
+            .assert(hasText("4"))
+            .assert(hasContentDescription("4 pendências"))
+    }
+
+    @Test
+    fun `manual queue with an open spot lets the admin choose who enters in the game`() = runComposeUiTest {
+        val intents = mutableListOf<HomeIntent>()
+        setScreen(adminState(nextGame = manualQueueGame()), intents::add)
+
+        onNodeWithTag(HomeTags.NextGamePick).assertIsDisplayed()
+        onNodeWithText("Última vaga").assertIsDisplayed()
+        onNodeWithText("Duda e Theo na espera").assertIsDisplayed()
+        onNodeWithTag(HomeTags.NextGamePickAction).performClick()
+
+        assertEquals(listOf<HomeIntent>(HomeIntent.OpenGame("ceret", "game-1")), intents)
+    }
+
+    @Test
+    fun `manual queue with many people counts the real queue size`() = runComposeUiTest {
+        setScreen(adminState(nextGame = manualQueueGame().copy(capacity = 13, waitlistCount = 5)))
+
+        onNodeWithText("2 vagas").assertIsDisplayed()
+        onNodeWithText("5 na espera").assertIsDisplayed()
+    }
+
+    @Test
+    fun `automatic queue full game started game or empty queue never get the choose action`() = runComposeUiTest {
+        assertTrue(canPickFromWaitlist(manualQueueGame()))
+        assertFalse(canPickFromWaitlist(manualQueueGame().copy(promotionMode = PromotionMode.FIFO)))
+        assertFalse(canPickFromWaitlist(manualQueueGame().copy(confirmedCount = 12)))
+        assertFalse(canPickFromWaitlist(manualQueueGame().copy(responseOpen = false, confirmationOpen = false)))
+        assertFalse(canPickFromWaitlist(manualQueueGame().copy(waitlistCount = 0, waitlistedRoster = emptyList())))
+        setScreen(adminState(nextGame = manualQueueGame().copy(promotionMode = PromotionMode.FIFO)))
+        onAllNodesWithTag(HomeTags.NextGamePick).assertCountEquals(0)
+    }
+
+    @Test
+    fun `an athlete never gets the choose action even with a manual queue and an open spot`() = runComposeUiTest {
+        setScreen(nextGameState(nextGame = manualQueueGame()))
+
+        onAllNodesWithTag(HomeTags.NextGamePick).assertCountEquals(0)
     }
 
     @Test
@@ -505,11 +626,13 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `admin subtitle renders under the greeting and the bell is reachable`() = runComposeUiTest {
+    fun `admin header greets and keeps the bell while the count moves to para resolver`() = runComposeUiTest {
         setScreen(adminState())
 
         onNodeWithText("Fala, Bruna!").assertIsDisplayed()
-        onNodeWithText("1 grupos · 3 coisas esperando você").assertIsDisplayed()
+        // O "N coisas esperando você" do subtítulo virou a contagem do "Para resolver": não se repete no topo.
+        onAllNodesWithText("1 grupos · 3 coisas esperando você").assertCountEquals(0)
+        onNodeWithTag(HomeAdminTags.WaitingCount).assert(hasText("3"))
         onNodeWithTag(HomeTags.Notifications).assertIsDisplayed()
     }
 
@@ -719,8 +842,23 @@ private fun nextGame(status: AttendanceStatus? = null) = HomeNextGameUi(
     meta = "28 de julho · CERET — Quadra 2 · Tatuapé",
 )
 
-private fun adminState(withPendingItems: Boolean = true, withReview: Boolean = false) = nextGameState().copy(
-    member = checkNotNull(nextGameState().member).copy(
+private fun manualQueueGame() = nextGame().copy(
+    confirmedCount = 11,
+    confirmedSummary = "11 de 12 confirmados",
+    promotionMode = PromotionMode.MANUAL,
+    waitlistCount = 2,
+    waitlistedRoster = listOf(
+        br.com.saqz.groups.presentation.home.HomeWaitlistRowUi("Duda Lima", 1, false),
+        br.com.saqz.groups.presentation.home.HomeWaitlistRowUi("Theo", 2, false),
+    ),
+)
+
+private fun adminState(
+    withPendingItems: Boolean = true,
+    withReview: Boolean = false,
+    nextGame: HomeNextGameUi? = nextGame(),
+) = nextGameState(nextGame).copy(
+    member = checkNotNull(nextGameState(nextGame).member).copy(
         adminSubtitle = if (withPendingItems) "1 grupos · 3 coisas esperando você" else null,
         admin = HomeAdminReadModelUi(
             groups = listOf(

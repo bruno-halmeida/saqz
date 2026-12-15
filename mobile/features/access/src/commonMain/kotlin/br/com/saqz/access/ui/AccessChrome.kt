@@ -1,5 +1,6 @@
 package br.com.saqz.access.ui
 
+import br.com.saqz.designsystem.saqzViewport
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -262,7 +263,7 @@ fun AccessScaffold(
             )
             // Sobra de altura (tela alta) vai para este espaço; sem sobra ele some e a onda segue o conteúdo.
             Spacer(Modifier.weight(1f))
-            if (!keyboardOpen) AccessWave()
+            if (!keyboardOpen && !saqzViewport().sideMenu) AccessWave()
         }
     }
 }

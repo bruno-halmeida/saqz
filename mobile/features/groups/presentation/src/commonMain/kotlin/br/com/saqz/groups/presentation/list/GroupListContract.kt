@@ -2,6 +2,7 @@ package br.com.saqz.groups.presentation.list
 
 import androidx.compose.runtime.Immutable
 import br.com.saqz.groups.domain.attendance.AttendanceIntent
+import br.com.saqz.groups.domain.group.GroupRole
 import br.com.saqz.groups.presentation.GroupUiError
 
 /**
@@ -44,15 +45,20 @@ data class GroupListState(
 data class GroupCardUi(
     val id: String,
     val name: String,
-    val isAdmin: Boolean,
+    /** O papel de quem olha: "Organizador", "Administrador" ou "Atleta" na linha do cartão; dono e admin marcam jogo. */
+    val role: GroupRole,
     val photoUrl: String? = null,
     /**
      * A linha de onde: "CERET — Quadra 2" do jogo mostrado ou, sem jogo, a cidade do grupo. `null` some com a linha.
      */
     val place: String? = null,
-    /** `null` pinta "Nenhum jogo marcado por enquanto." no lugar do selo e das vagas. */
+    /** `null` pinta "Sem jogo marcado" (e o "Marcar" de quem administra) no lugar do resumo do jogo. */
     val nextGame: GroupCardGameUi? = null,
-)
+    /** Pessoas ativas no grupo; `null` quando o roster não carregou e a linha fica só com o papel. */
+    val memberCount: Int? = null,
+) {
+    val isAdmin: Boolean get() = role != GroupRole.ATHLETE
+}
 
 @Immutable
 data class GroupCardGameUi(
@@ -61,6 +67,9 @@ data class GroupCardGameUi(
     val weekday: String,
     val day: String,
     val time: String,
+    /** O cartão do redesenho: "DEZ" no bloco da data e "Hoje", "Amanhã" ou "Domingo" antes do horário. */
+    val month: String = "",
+    val dayLabel: String = "",
     /** Em andamento (só quando o grupo não tem outro jogo): o selo diz "AGORA". */
     val live: Boolean,
     val confirmedCount: Int,
@@ -81,6 +90,9 @@ sealed interface GroupListIntent {
     data class OpenGroup(val id: String) : GroupListIntent
 
     data object CreateGroup : GroupListIntent
+
+    /** "Marcar" do cartão sem jogo: só dono e admin, abre o editor de jogo daquele grupo. */
+    data class CreateGame(val groupId: String) : GroupListIntent
 
     data object Retry : GroupListIntent
 
@@ -128,6 +140,9 @@ sealed interface GroupListEffect {
 
     /** Plano ativo com vaga de grupo: o "+" de 2n atalha para o formulário 2a. */
     data object OpenCreateGroup : GroupListEffect
+
+    /** "Marcar" do cartão sem jogo: o editor de jogo do grupo. */
+    data class OpenCreateGame(val groupId: String) : GroupListEffect
 
     /** Código lido de um link colado; o fecho entrega ao `GroupInviteCoordinator`, como um deep link. */
     data class AcceptInviteCode(val code: String) : GroupListEffect

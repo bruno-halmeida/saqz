@@ -15,6 +15,18 @@ class TrialCountdownSheetTest {
     private val usage = TrialUsage(games = 3, confirmedAthletes = 12, cashCents = 45_000)
 
     @Test
+    fun secondGameShowsAutomationResultsAndPlanWithoutStartingAPurchase() = runComposeUiTest {
+        val auto = usage.copy(
+            automaticGroup = "Quadra", automaticGames = 2, automaticConfirmations = 34,
+            recommendedPlan = br.com.saqz.subscriptions.domain.subscription.Plan.Titular,
+        )
+        setContent { SaqzTheme { TrialCountdownSheet(7, auto, {}, {}) } }
+        onNodeWithText("Quadra · 34 presenças em 2 jogos com listas automáticas.").assertExists()
+        onNodeWithText("Plano recomendado · Titular").assertExists()
+        onNodeWithText("Ver planos").assertExists()
+    }
+
+    @Test
     fun showsTheCountdownTheUsageAndTheCallToSubscribe() = runComposeUiTest {
         setContent { SaqzTheme { TrialCountdownSheet(3, usage, {}, {}) } }
 
@@ -36,14 +48,14 @@ class TrialCountdownSheetTest {
     }
 
     @Test
-    fun lastDayShowsTheEndTimeInSaoPauloAndTheSubscribeNowButton() = runComposeUiTest {
+    fun lastDayShowsTheEndTimeAndOnlyOffersToViewPlans() = runComposeUiTest {
         // 15h UTC = 12h em São Paulo, qualquer que seja o fuso do aparelho.
         setContent { SaqzTheme { TrialCountdownSheet(0, usage, {}, {}, endsAt = "2026-10-15T15:00:00Z") } }
 
         onNodeWithText("Seu teste termina hoje, às 12h").assertExists()
-        onNodeWithText("Assinar agora").assertExists()
+        onNodeWithText("Assinar agora").assertDoesNotExist()
         onNodeWithText("Agora não").assertExists()
-        onNodeWithText("Ver planos").assertDoesNotExist()
+        onNodeWithText("Ver planos").assertExists()
     }
 
     @Test

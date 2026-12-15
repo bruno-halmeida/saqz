@@ -94,7 +94,9 @@ internal fun MyPlanTrialCard(
                 Text(stringResource(Res.string.myplan_trial_readonly), style = typography.support,
                     color = colors.textSecondary)
             }
-            if (trial.status != TrialStatus.Expired) {
+            if (trial.scheduledCard != null) {
+                br.com.saqz.subscriptions.presentation.ui.countdown.ScheduledTrialSummary(trial.scheduledCard)
+            } else if (trial.status != TrialStatus.Expired) {
                 Text(
                     stringResource(if (hasTrial) Res.string.myplan_trial_no_charge else Res.string.myplan_choose_help),
                     style = typography.support,

@@ -18,7 +18,7 @@ internal class AttendanceE2eTest : InstalledE2e("attendance") {
         openGroup()
         click("group-game-response-going", scroll = true)
         dismissNotificationPrompt()
-        // Em espera os dois botões somem: ficam o chip com a posição e "Sair da lista de espera".
+        // Em espera os dois botões somem: ficam o selo com a posição ao lado de "Próximo jogo" e "Sair da lista de espera".
         waitText("Lista de espera · 1º")
         waitEnabled("home-reserva-leave")
         ui.onNodeWithText("Lista de espera · 1º").performScrollTo().assertIsDisplayed()
@@ -33,12 +33,12 @@ internal class AttendanceE2eTest : InstalledE2e("attendance") {
 
         login("owner")
         openGroup()
-        // O fixture entrega o dono CONFIRMADO: o hero mostra o painel, e os botões só voltam em "Alterar".
+        // O fixture entrega o dono CONFIRMADO: o cartão mostra o selo "Você vai", e os botões só voltam ao tocá-lo.
+        waitAnswer("Você vai")
         click("group-game-response-change", scroll = true)
         click("group-game-response-not-going", scroll = true)
-        waitText("Você não vai jogar.")
+        waitAnswer("Não vou")
         waitEnabled("group-game-response-change")
-        ui.onNodeWithText("Você não vai jogar.").performScrollTo().assertIsDisplayed()
         assertEquals("DECLINED", api("owner", attendancePath).getJSONObject("ownAttendance").getString("status"))
         val promoted = api("athlete", attendancePath)
         assertEquals("CONFIRMED", promoted.getJSONObject("ownAttendance").getString("status"))
@@ -58,7 +58,6 @@ internal class AttendanceE2eTest : InstalledE2e("attendance") {
 
         login("athlete")
         openGroup()
-        waitText("Sua presença está confirmada.")
-        ui.onNodeWithText("Sua presença está confirmada.").performScrollTo().assertIsDisplayed()
+        waitAnswer("Você vai")
     }
 }

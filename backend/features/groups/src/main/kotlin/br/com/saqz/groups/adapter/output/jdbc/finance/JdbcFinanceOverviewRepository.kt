@@ -44,15 +44,7 @@ class JdbcFinanceOverviewRepository(
                 outCents = groups.sumOf { it.outCents },
                 pendingCents = groups.sumOf { it.pendingCents },
             ),
-            groups = groups.map {
-                FinanceOverviewGroup(
-                    id = it.id,
-                    name = it.name,
-                    balanceCents = it.balanceCents,
-                    pendingMonthlyCount = it.pendingMonthlyCount,
-                    hasBillingConfigured = it.hasBillingConfigured,
-                )
-            },
+            groups = groups,
             recentTransactions = recent,
         )
     }
@@ -103,7 +95,7 @@ class JdbcFinanceOverviewRepository(
         }
         .list()
 
-    private fun mapGroup(result: ResultSet, @Suppress("UNUSED_PARAMETER") row: Int): GroupRow = GroupRow(
+    private fun mapGroup(result: ResultSet, @Suppress("UNUSED_PARAMETER") row: Int) = FinanceOverviewGroup(
         id = result.getObject("group_id", UUID::class.java),
         name = result.getString("group_name"),
         balanceCents = result.getLong("balance_cents"),
@@ -112,17 +104,6 @@ class JdbcFinanceOverviewRepository(
         pendingCents = result.getLong("pending_cents"),
         pendingMonthlyCount = result.getInt("pending_monthly_count"),
         hasBillingConfigured = result.getBoolean("has_billing_configured"),
-    )
-
-    private data class GroupRow(
-        val id: UUID,
-        val name: String,
-        val balanceCents: Long,
-        val inCents: Long,
-        val outCents: Long,
-        val pendingCents: Long,
-        val pendingMonthlyCount: Int,
-        val hasBillingConfigured: Boolean,
     )
 
     private companion object {

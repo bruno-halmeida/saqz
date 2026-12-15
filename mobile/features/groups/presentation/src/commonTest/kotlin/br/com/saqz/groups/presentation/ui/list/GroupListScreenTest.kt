@@ -1,6 +1,10 @@
 package br.com.saqz.groups.presentation.ui.list
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
@@ -9,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import br.com.saqz.designsystem.theme.SaqzTheme
+import br.com.saqz.groups.domain.group.GroupRole
 import br.com.saqz.groups.domain.attendance.AttendanceIntent
 import br.com.saqz.groups.presentation.list.GroupCardAttendance
 import br.com.saqz.groups.presentation.list.GroupCardGameUi
@@ -21,10 +26,11 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalTestApi::class)
 class GroupListScreenTest {
     private fun card(id: String, attendance: GroupCardAttendance, admin: Boolean = false) = GroupCardUi(
-        id = id, name = "Grupo $id", isAdmin = admin, place = "CERET — Quadra 2",
+        id = id, name = "Grupo $id", role = if (admin) GroupRole.OWNER else GroupRole.ATHLETE, place = "CERET — Quadra 2",
+        memberCount = 20,
         nextGame = GroupCardGameUi(
-            gameId = "g-$id", weekday = "QUI", day = "29", time = "19h30", live = false, confirmedCount = 14,
-            capacity = 18, attendance = attendance, startsAtEpochSeconds = 1,
+            gameId = "g-$id", weekday = "QUI", day = "29", time = "19h30", month = "OUT", dayLabel = "Hoje", live = false,
+            confirmedCount = 14, capacity = 18, attendance = attendance, startsAtEpochSeconds = 1,
         ),
     )
 
@@ -76,7 +82,7 @@ class GroupListScreenTest {
     }
 
     @Test
-    fun `header counts groups waiting for an answer and each photo shows the answer`() = runComposeUiTest {
+    fun `header counts groups waiting for an answer and the pending card asks for an answer`() = runComposeUiTest {
         val state = GroupListState(
             isLoading = false,
             groups = listOf(
@@ -88,13 +94,36 @@ class GroupListScreenTest {
         )
         setContent { SaqzTheme { GroupListScreen(state = state, onIntent = {}) } }
 
-        onNodeWithTag(GroupListTags.Summary).assertTextEquals("4 grupos · 1 esperando sua resposta")
-        onNodeWithTag(GroupListTags.confirm("a"), useUnmergedTree = true).assertIsDisplayed()
-        onNodeWithTag(GroupListTags.admin("a"), useUnmergedTree = true).assertIsDisplayed()
-        onNodeWithTag(GroupListTags.status("b"), useUnmergedTree = true).assertIsDisplayed()
-        onNodeWithText("Você vai", useUnmergedTree = true).assertIsDisplayed()
-        onNodeWithText("Na espera", useUnmergedTree = true).assertIsDisplayed()
-        onNodeWithText("Não vai", useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithTag(GroupListTags.Summary).assertExists()
+        onNodeWithText("4 grupos · 1 esperando sua resposta", useUnmergedTree = true).assertExists()
+        onNodeWithTag(GroupListTags.confirm("a"), useUnmergedTree = true).assertExists()
+        onNodeWithText("Responder", useUnmergedTree = true).assertExists()
+        onNodeWithTag(GroupListTags.admin("a"), useUnmergedTree = true).assertTextEquals("Organizador · 20 pessoas")
+        onAllNodesWithTag(GroupListTags.admin("b"), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    // Dois cartões por cena: o cartão novo é mais alto e a grade só compõe o que cabe na janela.
+    @Test
+    fun `each answered card shows the answer as a label`() = runComposeUiTest {
+        val state = GroupListState(
+            isLoading = false,
+            groups = listOf(card("b", GroupCardAttendance.Going), card("c", GroupCardAttendance.Waitlisted)),
+        )
+        setContent { SaqzTheme { GroupListScreen(state = state, onIntent = {}) } }
+
+        onNodeWithTag(GroupListTags.status("b"), useUnmergedTree = true).assertExists()
+        onNodeWithText("Você vai", useUnmergedTree = true).assertExists()
+        onNodeWithText("Na espera", useUnmergedTree = true).assertExists()
+        onAllNodesWithTag(GroupListTags.confirm("b"), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a declined card says not going`() = runComposeUiTest {
+        val state = GroupListState(isLoading = false, groups = listOf(card("d", GroupCardAttendance.Out)))
+        setContent { SaqzTheme { GroupListScreen(state = state, onIntent = {}) } }
+
+        onNodeWithTag(GroupListTags.status("d"), useUnmergedTree = true).assertExists()
+        onNodeWithText("Não vou", useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -102,18 +131,73 @@ class GroupListScreenTest {
         val state = GroupListState(isLoading = false, groups = listOf(card("b", GroupCardAttendance.Going)))
         setContent { SaqzTheme { GroupListScreen(state = state, onIntent = {}) } }
 
-        onNodeWithTag(GroupListTags.Summary).assertTextEquals("1 grupo")
+        onNodeWithText("1 grupo", useUnmergedTree = true).assertExists()
+        onAllNodesWithText("1 grupo · ", substring = true, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test
-    fun `spots read as going of total and open spots - or full`() = runComposeUiTest {
+    fun `the card reads confirmed of total and open spots - or a closed game`() = runComposeUiTest {
         val full = card("f", GroupCardAttendance.Going).let { it.copy(nextGame = it.nextGame!!.copy(confirmedCount = 18)) }
         val state = GroupListState(isLoading = false, groups = listOf(card("a", GroupCardAttendance.Going), full))
         setContent { SaqzTheme { GroupListScreen(state = state, onIntent = {}) } }
 
-        onNodeWithText("14 de 18 vão", useUnmergedTree = true).assertIsDisplayed()
-        onNodeWithText("4 vagas abertas", useUnmergedTree = true).assertIsDisplayed()
-        onNodeWithText("Completo", useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithText("14 de 18 confirmados", useUnmergedTree = true).assertExists()
+        onNodeWithText("4 vagas abertas", useUnmergedTree = true).assertExists()
+        onNodeWithText("Jogo fechado!", useUnmergedTree = true).assertExists()
+        onAllNodesWithText("Hoje · 19h30", useUnmergedTree = true).assertCountEquals(2)
+        onAllNodesWithText("OUT", useUnmergedTree = true).assertCountEquals(2)
+    }
+
+    @Test
+    fun `above capacity the card says only the over capacity line`() = runComposeUiTest {
+        val over = card("o", GroupCardAttendance.Going).let {
+            it.copy(nextGame = it.nextGame!!.copy(confirmedCount = 13, capacity = 12, overCapacityLabel = "13 confirmados para 12 vagas"))
+        }
+        setContent { SaqzTheme { GroupListScreen(state = GroupListState(isLoading = false, groups = listOf(over)), onIntent = {}) } }
+
+        onNodeWithText("13 confirmados para 12 vagas", useUnmergedTree = true).assertExists()
+        onAllNodesWithText("Jogo fechado!", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a card without game says so and only managers can schedule from it`() = runComposeUiTest {
+        val intents = mutableListOf<GroupListIntent>()
+        val state = GroupListState(
+            isLoading = false,
+            groups = listOf(
+                GroupCardUi(id = "m", name = "Saque de Quinta", role = GroupRole.ADMIN, memberCount = 14),
+                GroupCardUi(id = "a", name = "Areia", role = GroupRole.ATHLETE),
+            ),
+        )
+        setContent { SaqzTheme { GroupListScreen(state = state, onIntent = intents::add) } }
+
+        onAllNodesWithText("Sem jogo marcado", useUnmergedTree = true).assertCountEquals(2)
+        onNodeWithText("Administrador · 14 pessoas", useUnmergedTree = true).assertExists()
+        onNodeWithText("Atleta", useUnmergedTree = true).assertExists()
+        onAllNodesWithTag(GroupListTags.schedule("a")).assertCountEquals(0)
+        onNodeWithTag(GroupListTags.schedule("m")).performClick()
+
+        assertEquals(listOf<GroupListIntent>(GroupListIntent.CreateGame("m")), intents)
+    }
+
+    @Test
+    fun `new group in the header and the invite link below the cards`() = runComposeUiTest {
+        val intents = mutableListOf<GroupListIntent>()
+        val state = GroupListState(isLoading = false, groups = listOf(card("a", GroupCardAttendance.Going)))
+        setContent { SaqzTheme { GroupListScreen(state = state, onIntent = intents::add) } }
+
+        onNodeWithTag(GroupListTags.Create).performClick()
+        onNodeWithTag(GroupListTags.Invite).performScrollTo().performClick()
+
+        assertEquals(listOf(GroupListIntent.CreateGroup, GroupListIntent.OpenInviteSheet), intents)
+    }
+
+    @Test
+    fun `first access has no new group action in the header`() = runComposeUiTest {
+        setContent { SaqzTheme { GroupListScreen(state = GroupListState(isLoading = false), onIntent = {}) } }
+
+        onAllNodesWithTag(GroupListTags.Create).assertCountEquals(0)
+        onAllNodesWithTag(GroupListTags.Invite).assertCountEquals(0)
     }
 
     @Test
@@ -168,31 +252,24 @@ class GroupListScreenTest {
     }
 
     @Test
-    fun `game in progress says now on the seal`() = runComposeUiTest {
+    fun `game in progress says in game instead of the answer`() = runComposeUiTest {
         val live = card("a", GroupCardAttendance.Out).let { it.copy(nextGame = it.nextGame!!.copy(live = true)) }
         setContent { SaqzTheme { GroupListScreen(state = GroupListState(isLoading = false, groups = listOf(live)), onIntent = {}) } }
 
-        onNodeWithText("AGORA", useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithTag(GroupListTags.status("a"), useUnmergedTree = true).assertExists()
+        onNodeWithText("Em jogo", useUnmergedTree = true).assertExists()
+        onAllNodesWithText("Não vou", useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test
-    fun `a game above 24 spots has a continuous bar and up to 24 one tick per spot`() = runComposeUiTest {
-        val big = card("big", GroupCardAttendance.Going).let {
+    fun `the confirm sheet keeps one tick per spot up to 24 and a continuous bar above`() = runComposeUiTest {
+        val big = card("big", GroupCardAttendance.Pending).let {
             it.copy(nextGame = it.nextGame!!.copy(confirmedCount = 30, capacity = 40))
         }
-        val state = GroupListState(isLoading = false, groups = listOf(big))
+        val state = GroupListState(isLoading = false, groups = listOf(big), confirmGroupId = "big")
         setContent { SaqzTheme { GroupListScreen(state = state, onIntent = {}) } }
 
-        onNodeWithTag(GroupListTags.SpotsTrack, useUnmergedTree = true).assertIsDisplayed()
-        onNodeWithText("30 de 40 vão", useUnmergedTree = true).assertIsDisplayed()
-        onNodeWithText("10 vagas abertas", useUnmergedTree = true).assertIsDisplayed()
-    }
-
-    @Test
-    fun `a game of 18 spots keeps one tick per spot`() = runComposeUiTest {
-        val state = GroupListState(isLoading = false, groups = listOf(card("a", GroupCardAttendance.Going)))
-        setContent { SaqzTheme { GroupListScreen(state = state, onIntent = {}) } }
-
-        onNodeWithTag(GroupListTags.SpotsTrack, useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag(GroupListTags.SpotsTrack, useUnmergedTree = true).assertExists()
+        onNodeWithText("30 de 40 vão", useUnmergedTree = true).assertExists()
     }
 }

@@ -40,7 +40,7 @@ class PlanAnalyticsTest {
         analytics.refresh()
 
         assertEquals(
-            listOf("trial_started" to mapOf("trial_days" to "14", "coupon" to "VOLEI30")),
+            listOf("trial_started" to mapOf("trial_days" to "21", "coupon" to "VOLEI30")),
             events,
         )
         assertEquals("plan_state" to "available", properties.first())

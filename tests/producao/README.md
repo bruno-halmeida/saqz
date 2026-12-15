@@ -71,7 +71,7 @@ dia, mais as checagens e a limpeza do dia seguinte.
 | 2. Monta o grupo | GR01, AS01, GR02, GR03, CV01 | GR03 aplica o contorno do PC-01. Criar já o jogo de JG11, que termina durante a rodada |
 | 3. Galera entra | CV02, NT01, AC04, CV04, MB01 | Aparelho B: ATL pelo link, ATL2 pelo Google e "Tenho um convite" |
 | 4. Primeiro jogo | JG01, JG07, IN02, JG02, JG03, JG04, JG05, JG06, NT02, NT03, NT04 | Jogo de amanhã às 20h, 2 vagas, prazo "6h antes" |
-| 5. Grupo redondo e recorrência | GR04, JG08, IN03, GR05, JG09, JG10, MB05, CV05 | MB05 remove ATL2, e CV05 o traz de volta |
+| 5. Alertas do grupo e recorrência | GR04, JG08, IN03, GR05, JG09, JG10, MB05, CV05 | MB05 remove ATL2, e CV05 o traz de volta |
 | 6. Comunicação | NT05, NT06, NT07 | NT06 e NT07 conferem o e-mail da equipe |
 | 7. Financeiro | MB02, FI02, FI03, FI04, FI05, FI06, FI07, FI08 | FI01 só no dia seguinte |
 | 7b. Mensalistas pelo WhatsApp | CV08, CV09, CV10, CV11 | Só depois da entrega do DEB-106 em produção; usa o WhatsApp de teste do aparelho B (duas mensagens de verdade pelo número do Saqz na rodada, em CV08 e CV10, só para o número de teste) |

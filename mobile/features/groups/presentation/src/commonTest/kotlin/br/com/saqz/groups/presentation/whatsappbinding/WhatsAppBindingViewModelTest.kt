@@ -8,7 +8,6 @@ import br.com.saqz.groups.domain.communication.CommunicationError
 import br.com.saqz.groups.domain.communication.GroupWhatsAppBinding
 import br.com.saqz.groups.domain.communication.GroupWhatsAppGateway
 import br.com.saqz.groups.domain.communication.GroupWhatsAppStatus
-import br.com.saqz.groups.presentation.FakeGroupOnboardingMemory
 import br.com.saqz.groups.presentation.FakeGroupWhatsAppGateway
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -25,6 +24,34 @@ import kotlin.test.assertTrue
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class WhatsAppBindingViewModelTest {
+    @Test
+    fun pastedMessageKeepsOnlyTheWhatsAppInvite() {
+        val url = "https://chat.whatsapp.com/AbCd123456"
+        assertEquals(url, whatsAppInviteFromText("Entre no vôlei $url?mode=abc"))
+        assertEquals(url, whatsAppInviteFromText("chat.whatsapp.com/invite/AbCd123456"))
+        assertEquals(null, whatsAppInviteFromText("https://fakechat.whatsapp.com/AbCd123456"))
+        assertEquals(null, whatsAppInviteFromText("12345678901234"))
+    }
+
+    @Test
+    fun resumeWebApprovalThenConfirmTheActualListSend() = runTest {
+        val link = "https://chat.whatsapp.com/AbCd123456"
+        val pending = GroupWhatsAppBinding(false, "123@g.us", "Quadra", GroupWhatsAppStatus.PENDING_APPROVAL, link)
+        val gateway = FakeGroupWhatsAppGateway(binding = pending)
+        val active = gateway.linked.copy(listSent = true)
+        gateway.linked = pending.copy(pendingInviteLink = null)
+        val vm = WhatsAppBindingViewModel("group-1", gateway)
+        vm.onIntent(WhatsAppBindingIntent.Link)
+        assertFalse(vm.state.value.bound)
+        assertEquals(link, vm.state.value.inviteLink)
+        assertEquals(null, vm.state.value.confirmedGroupName)
+        gateway.linked = active
+        vm.onIntent(WhatsAppBindingIntent.Link)
+        assertTrue(vm.state.value.listSent)
+        assertEquals(listOf(link, link), gateway.linkCalls.map { it.second })
+        assertEquals("", vm.state.value.inviteLink)
+    }
+
     @BeforeTest fun setup() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
 
     @AfterTest fun close() { Dispatchers.resetMain() }
@@ -70,23 +97,12 @@ class WhatsAppBindingViewModelTest {
         assertFalse(state.conflict)
     }
 
-    @Test fun firstVisitOpensHowItWorksAndRemembersIt() = runTest {
-        val memory = FakeGroupOnboardingMemory()
-        val viewModel = WhatsAppBindingViewModel("group-1", FakeGroupWhatsAppGateway(), memory)
-
-        assertTrue(viewModel.state.value.howItWorksOpen)
-        assertTrue("whatsapp-binding" in memory.seenSheets)
-
-        viewModel.onIntent(WhatsAppBindingIntent.CloseHowItWorks)
+    @Test fun helpOpensOnlyOnRequestEvenOnFirstVisit() = runTest {
+        val viewModel = WhatsAppBindingViewModel("group-1", FakeGroupWhatsAppGateway())
         assertFalse(viewModel.state.value.howItWorksOpen)
         viewModel.onIntent(WhatsAppBindingIntent.OpenHowItWorks)
         assertTrue(viewModel.state.value.howItWorksOpen)
-    }
-
-    @Test fun laterVisitsKeepHowItWorksClosed() = runTest {
-        val memory = FakeGroupOnboardingMemory(seen = setOf("whatsapp-binding"))
-        val viewModel = WhatsAppBindingViewModel("group-1", FakeGroupWhatsAppGateway(), memory)
-
+        viewModel.onIntent(WhatsAppBindingIntent.CloseHowItWorks)
         assertFalse(viewModel.state.value.howItWorksOpen)
     }
 

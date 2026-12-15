@@ -27,7 +27,6 @@ import br.com.saqz.groups.domain.attendance.AttendanceRoster
 import br.com.saqz.groups.domain.attendance.AttendanceStatus
 import br.com.saqz.groups.domain.attendance.SelfAttendanceCommand
 import br.com.saqz.groups.domain.communication.GroupWhatsAppGateway
-import br.com.saqz.groups.domain.communication.GroupWhatsAppStatus
 import br.com.saqz.groups.domain.communication.NativeNotificationPort
 import br.com.saqz.groups.presentation.communication.NotificationPromptAudience
 import br.com.saqz.groups.presentation.communication.NotificationPromptOffer
@@ -52,8 +51,6 @@ import br.com.saqz.groups.domain.membership.GroupEntryRequest
 import br.com.saqz.groups.domain.membership.GroupEntryRequestGateway
 import br.com.saqz.groups.domain.communication.CommunicationGateway
 import br.com.saqz.groups.domain.communication.CommunicationChannel
-import br.com.saqz.groups.port.GroupOnboardingMemory
-import br.com.saqz.groups.port.GroupOnboardingMemoryPort
 import br.com.saqz.groups.presentation.GroupUiError
 import br.com.saqz.groups.presentation.game.waitlistBellLabel
 import br.com.saqz.groups.presentation.game.gamePrioritySentence
@@ -61,6 +58,9 @@ import br.com.saqz.groups.presentation.game.gamePriorityShort
 import br.com.saqz.groups.presentation.game.gameHeroDisplay
 import br.com.saqz.groups.presentation.game.gameHeroMeta
 import br.com.saqz.groups.presentation.game.gameTimeZone
+import br.com.saqz.groups.presentation.game.gameShortMonthLabel
+import br.com.saqz.groups.presentation.game.gameTimeLabel
+import br.com.saqz.groups.presentation.list.gameRelativeDayLabel
 import br.com.saqz.groups.presentation.home.HomeWaitlistKind
 import br.com.saqz.groups.presentation.home.HomeWaitlistRowUi
 import br.com.saqz.groups.presentation.photo.groupPhotoUrl
@@ -123,7 +123,6 @@ class GroupDetailsViewModel(
     private val entryRequests: GroupEntryRequestGateway,
     private val notifications: NativeNotificationPort? = null,
     private val whatsApp: GroupWhatsAppGateway? = null,
-    private val onboardingMemory: GroupOnboardingMemoryPort? = null,
     /** Se o servidor está com o WhatsApp ligado; sem ela, o vínculo nem aparece. */
     private val whatsAppAvailability: WhatsAppAvailability? = null,
     /** Dias do teste em curso, para o aviso do grupo recém-criado. */
@@ -173,13 +172,6 @@ class GroupDetailsViewModel(
     private var loadedGroup: Group? = null
     private var reminderRequest: Pair<String, String>? = null
 
-    // Entradas de "Deixe o grupo redondo": chegam de chamadas separadas e se combinam em [recomputeChecklist].
-    private var rosterHasMensalista = false
-    private var whatsAppStatus: GroupWhatsAppStatus? = null
-    private var whatsAppEnabled = false
-    private var pixKeyNotice = false
-    private var memory = GroupOnboardingMemory()
-
     init {
         load()
     }
@@ -193,7 +185,6 @@ class GroupDetailsViewModel(
             GroupDetailsIntent.AthleteShareFailed -> {
                 if (state.value.athleteIntroVisible) update { it.copy(athleteShareFailed = true) }
             }
-            GroupDetailsIntent.OnboardingAction -> onboardingAction()
             GroupDetailsIntent.Retry -> {
                 autoRetry.reset()
                 load()
@@ -204,7 +195,7 @@ class GroupDetailsViewModel(
             }
             GroupDetailsIntent.PullRefresh -> pullRefresh()
             GroupDetailsIntent.CreateNextGame -> emit(
-                GroupDetailsEffect.OpenCreateGame(groupId, firstGame = state.value.onboarding == GroupOnboarding.CreateGame),
+                GroupDetailsEffect.OpenCreateGame(groupId, firstGame = state.value.needsFirstGame),
             )
             GroupDetailsIntent.EditGroup -> emit(GroupDetailsEffect.OpenEdit(groupId))
             GroupDetailsIntent.DefineGameFee -> emit(GroupDetailsEffect.OpenEdit(groupId, focusGameFee = true))
@@ -220,9 +211,9 @@ class GroupDetailsViewModel(
             -> emit(GroupDetailsEffect.OpenInviteLink(groupId))
             GroupDetailsIntent.OpenCashbox -> emit(GroupDetailsEffect.OpenCashbox(groupId))
             GroupDetailsIntent.OpenReports -> if (state.value.reportsEnabled == true) emit(GroupDetailsEffect.OpenReports(groupId))
-            GroupDetailsIntent.OpenWhatsApp -> if (whatsAppEnabled) emit(GroupDetailsEffect.OpenWhatsApp(groupId))
-            is GroupDetailsIntent.ChecklistAction -> checklistAction(intent.item)
-            GroupDetailsIntent.SnoozeChecklist -> snoozeChecklist()
+            GroupDetailsIntent.OpenWhatsApp -> {
+                if (state.value.isAdmin && state.value.whatsApp != null) emit(GroupDetailsEffect.OpenWhatsApp(groupId))
+            }
             GroupDetailsIntent.OpenPixSetup -> emit(GroupDetailsEffect.OpenEdit(groupId))
             GroupDetailsIntent.OpenVenueMap -> openMap()
             GroupDetailsIntent.MapOpenFailed -> update { it.copy(mapFailed = true) }
@@ -259,17 +250,6 @@ class GroupDetailsViewModel(
             ?: current.venue?.address?.takeIf(String::isNotBlank)
         update { it.copy(mapFailed = address == null) }
         if (address != null) emit(GroupDetailsEffect.OpenMap(address))
-    }
-
-    private fun onboardingAction() {
-        val current = state.value
-        if (current.isLoading || current.loadFailed || !current.isAdmin) return
-        when (val guide = current.onboarding) {
-            GroupOnboarding.CreateGame -> emit(GroupDetailsEffect.OpenCreateGame(groupId, firstGame = true))
-            is GroupOnboarding.InviteAthletes -> emit(GroupDetailsEffect.OpenInviteLink(groupId))
-            is GroupOnboarding.ReviewFinances -> emit(GroupDetailsEffect.OpenSettlement(groupId, guide.gameId))
-            null -> Unit
-        }
     }
 
     private fun shareSaqz() {
@@ -364,8 +344,8 @@ class GroupDetailsViewModel(
     }
 
     /**
-     * Recarga por baixo ([GroupDetailsIntent.Refresh]): mantém tudo o que está na tela — guia,
-     * checklist, toast, "chave copiada" — e só troca o conteúdo quando o servidor responde; falha
+     * Recarga por baixo ([GroupDetailsIntent.Refresh]): mantém tudo o que está na tela —
+     * avisos, toast, "chave copiada" — e só troca o conteúdo quando o servidor responde; falha
      * não mostra nada. Com uma escrita em voo (resposta, auto-confirmação, saída, lembrete, roster)
      * não recarrega: a guarda de geração das escritas descartaria o resultado delas e deixaria o
      * botão travado em "enviando".
@@ -410,6 +390,7 @@ class GroupDetailsViewModel(
                 is SaqzResult.Success -> {
                     val group = groupResult.value.group
                     if (generation == loadGeneration) loadedGroup = group
+                    launch { loadWhatsApp(generation, group) }
                     when (val gamesResult = gameGateway.list(GroupId(groupId))) {
                         is SaqzResult.Failure -> showFailure(generation, gamesResult.error.toUiError(), softRefresh)
                         is SaqzResult.Success -> {
@@ -419,9 +400,7 @@ class GroupDetailsViewModel(
                             loadAdminCashbox(generation, group, games, softRefresh)
                             loadOwnCharges(generation, group, softRefresh)
                             loadPeople(generation)
-                            loadWhatsApp(generation, group)
                             loadReports(generation, group)
-                            loadMemory(generation)
                             loadLatestNotice(generation, softRefresh)
                             if (!softRefresh) loadTrial(generation)
                         }
@@ -447,12 +426,9 @@ class GroupDetailsViewModel(
         ownChargesGeneration++
         pixCopiedGeneration++
         loadedGroup = null
-        rosterHasMensalista = false
-        whatsAppStatus = null
-        memory = GroupOnboardingMemory()
         update { it.copy(
             isLoading = true, loadFailed = false, error = null,
-            onboarding = null, checklist = null, whatsApp = null, reportsEnabled = null,
+            needsFirstGame = false, pixKeyNotice = false, whatsApp = null, reportsEnabled = null,
             athleteIntroVisible = false, athleteShareFailed = false,
             notifying = false, notificationFailed = false, notificationRefused = false, notifiedCount = null,
             pixCopied = false,
@@ -482,7 +458,6 @@ class GroupDetailsViewModel(
         val result = athleteGateway.roster(GroupId(groupId), AthleteRosterFilter())
         if (generation != loadGeneration) return
         val roster = (result as? SaqzResult.Success)?.value ?: return
-        rosterHasMensalista = roster.hasMensalista()
         update {
             it.copy(
                 memberCount = roster.size,
@@ -496,26 +471,21 @@ class GroupDetailsViewModel(
                 },
             )
         }
-        recomputeChecklist(generation)
     }
 
-    /** Status do vínculo, só para quem administra: alimenta a linha de Gestão e a checklist. Falha cala. */
+    /** Uma falha de leitura não significa que o grupo está desconectado. */
     private suspend fun loadWhatsApp(generation: Int, group: Group) {
-        val availability = whatsAppAvailability
-        val gateway = whatsApp
-        if (availability == null || gateway == null || group.role == GroupRole.ATHLETE) return
-        // Pergunta ao servidor a cada carga: ligar ou desligar lá aparece aqui sem versão nova.
+        val gateway = whatsApp ?: return
+        val availability = whatsAppAvailability ?: return
+        if (generation != loadGeneration || group.role == GroupRole.ATHLETE) return
         val enabled = availability.refresh()
         if (generation != loadGeneration) return
-        whatsAppEnabled = enabled
-        whatsAppStatus = if (enabled) {
-            val result = gateway.binding(GroupId(groupId))
-            if (generation != loadGeneration) return
-            (result as? SaqzResult.Success)?.value?.status
+        val status = if (enabled) {
+            (gateway.binding(GroupId(groupId)) as? SaqzResult.Success)?.value?.status
         } else {
             null
         }
-        recomputeChecklist(generation)
+        if (generation == loadGeneration) update { it.copy(whatsApp = status) }
     }
 
     private suspend fun loadTrial(generation: Int) {
@@ -532,54 +502,6 @@ class GroupDetailsViewModel(
         val result = gateway.availability(GroupId(groupId))
         if (generation != loadGeneration) return
         update { it.copy(reportsEnabled = (result as? SaqzResult.Success)?.value) }
-    }
-
-    private fun loadMemory(generation: Int) {
-        val port = onboardingMemory ?: return
-        port.readMemory(groupId) { read ->
-            if (generation != loadGeneration) return@readMemory
-            memory = read
-            recomputeChecklist(generation)
-        }
-    }
-
-    private fun recomputeChecklist(generation: Int) {
-        if (generation != loadGeneration) return
-        val group = loadedGroup ?: return
-        val checklist = if (group.role == GroupRole.ATHLETE) {
-            null
-        } else {
-            groupChecklist(
-                group, rosterHasMensalista, whatsAppStatus, memory, now.now().toEpochMilliseconds(),
-                whatsAppBinding = whatsAppEnabled,
-                pixKeyNotice = pixKeyNotice,
-            )
-        }
-        update { it.copy(checklist = checklist, whatsApp = whatsAppStatus, pixKeyNotice = pixKeyNotice) }
-    }
-
-    private fun checklistAction(item: GroupChecklistItem) {
-        when (item) {
-            GroupChecklistItem.WhatsApp -> if (whatsAppEnabled) emit(GroupDetailsEffect.OpenWhatsApp(groupId))
-            GroupChecklistItem.Mensalistas -> emit(GroupDetailsEffect.OpenMembers(groupId))
-            GroupChecklistItem.Pix -> emit(GroupDetailsEffect.OpenEdit(groupId))
-            GroupChecklistItem.Rules -> {
-                // Abrir as regras uma vez é o que conta: não dá para ler isso do grupo.
-                remember(memory.copy(rulesOpened = true))
-                emit(GroupDetailsEffect.OpenEdit(groupId))
-            }
-            GroupChecklistItem.Recurrence -> emit(GroupDetailsEffect.OpenSchedule(groupId))
-        }
-    }
-
-    private fun snoozeChecklist() {
-        remember(memory.copy(snoozedUntilEpochMillis = now.now().toEpochMilliseconds() + CHECKLIST_SNOOZE_MILLIS))
-    }
-
-    private fun remember(next: GroupOnboardingMemory) {
-        memory = next
-        recomputeChecklist(loadGeneration)
-        onboardingMemory?.writeMemory(groupId, next) {}
     }
 
     private suspend fun loadLatestNotice(generation: Int, softRefresh: Boolean = false) {
@@ -707,7 +629,6 @@ class GroupDetailsViewModel(
     private suspend fun loadAdminCashbox(generation: Int, group: Group, games: List<Game>, softRefresh: Boolean) {
         if (generation != loadGeneration) return
         if (group.role == GroupRole.ATHLETE) {
-            pixKeyNotice = false
             update { it.copy(cashbox = null, waiting = null, pixKeyNotice = false) }
             return
         }
@@ -733,16 +654,13 @@ class GroupDetailsViewModel(
             cashbox = CashboxUi()
             charges = emptyList()
         }
-        // O guia `ReviewFinances` desta geração já foi publicado por `loadNextGame`.
-        val reviewingGameId = (state.value.onboarding as? GroupOnboarding.ReviewFinances)?.gameId
-        val waiting = groupWaiting(charges, games, requests, monthKey, reviewingGameId)
+        val waiting = groupWaiting(charges, games, requests, monthKey)
         // Formatar suspende (`getString`): a guarda é re-checada depois, não antes.
         if (generation != loadGeneration) return
         // Sem leitura de cobranças (`charges` vazio) não há pendência a cobrar: o aviso fica de fora.
-        pixKeyNotice = charges.any { it.status == ChargeStatus.Pending } &&
+        val pixKeyNotice = charges.any { it.status == ChargeStatus.Pending } &&
             group.profile?.pixKey.isNullOrBlank()
-        update { it.copy(cashbox = cashbox, waiting = waiting) }
-        recomputeChecklist(generation)
+        update { it.copy(cashbox = cashbox, waiting = waiting, pixKeyNotice = pixKeyNotice) }
     }
 
     /** Pedido só existe em grupo com aprovação. Falha vira lista vazia: nunca derruba a tela. */
@@ -755,7 +673,6 @@ class GroupDetailsViewModel(
     private suspend fun loadNextGame(generation: Int, group: Group, games: List<Game>, softRefresh: Boolean) {
         if (generation != loadGeneration) return
         val game = games.nextPublishedGame(now.now())
-        val onboarding = groupOnboarding(group.role, games, game?.id)
         if (game == null) {
             update {
                 it.copy(
@@ -763,7 +680,7 @@ class GroupDetailsViewModel(
                     loadFailed = false,
                     error = null,
                     nextGame = null,
-                    onboarding = onboarding,
+                    needsFirstGame = games.isEmpty() && group.role != GroupRole.ATHLETE,
                     attendance = null,
                     memberResponse = null,
                     membershipType = null,
@@ -799,7 +716,7 @@ class GroupDetailsViewModel(
                         loadFailed = false,
                         error = null,
                         nextGame = nextGame,
-                        onboarding = onboarding,
+                        needsFirstGame = false,
                         attendance = detail.toAttendance(),
                         memberResponse = response,
                         waitlist = response.toWaitlist(roster, emptyList(), membershipType),
@@ -1009,6 +926,10 @@ class GroupDetailsViewModel(
             startsAt = startsAt,
             hasGameFee = gameFeeCents != null,
             display = startsAtLocal?.gameHeroDisplay() ?: displayDate(),
+            day = startsAtLocal?.day?.toString().orEmpty(),
+            month = startsAtLocal?.let { gameShortMonthLabel(it.month.ordinal + 1) }.orEmpty(),
+            weekday = startsAtLocal?.date?.gameRelativeDayLabel(today = now.now().toLocalDateTime(zone).date).orEmpty(),
+            time = startsAtLocal?.gameTimeLabel().orEmpty(),
             meta = startsAtLocal?.gameHeroMeta(place) ?: place,
             address = venue.address,
             deadlineLine = deadlineLocal?.takeIf { priority }
@@ -1172,8 +1093,6 @@ class GroupDetailsViewModel(
 private const val MONTHS_IN_YEAR = 12
 private const val OWN_CHARGES_HISTORY_LIMIT = 6
 private const val PIX_COPIED_DWELL_MILLIS = 2_000L
-/** "Deixar para depois" esconde a checklist por uma semana. */
-private const val CHECKLIST_SNOOZE_MILLIS = 7L * 24 * 60 * 60 * 1000
 private const val MEMBER_PREVIEW_LIMIT = 4
 
 // Os nomes de mês já existem no módulo (fluxo 5, caixa geral). Reusar é o que evita uma
@@ -1210,6 +1129,7 @@ private fun GroupDetailsState.from(group: Group): GroupDetailsState {
     val profile = group.profile
     return copy(
         isAdmin = group.role != GroupRole.ATHLETE,
+        whatsApp = whatsApp.takeIf { group.role != GroupRole.ATHLETE },
         isOwner = group.role == GroupRole.OWNER,
         hasPastGames = group.role != GroupRole.ATHLETE && group.hasPastGames,
         header = GroupHeaderUi(

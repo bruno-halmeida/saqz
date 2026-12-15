@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lista de grupos e detalhe do grupo no redesenho do organizador (organizador-topbar.html). -->
+<resources>
+    <string name="groups_org_new_group">Novo grupo</string>
+    <string name="groups_org_pair">%1$s · %2$s</string>
+    <string name="groups_org_role_owner">Organizador</string>
+    <string name="groups_org_role_admin">Administrador</string>
+    <string name="groups_org_role_athlete">Atleta</string>
+    <string name="groups_org_today">Hoje</string>
+    <string name="groups_org_tomorrow">Amanhã</string>
+    <string name="groups_org_schedule">Marcar</string>
+    <string name="groups_org_schedule_description">Marcar jogo em %1$s</string>
+    <string name="groups_org_answer">Responder</string>
+    <string name="groups_org_answer_out">Não vou</string>
+    <string name="groups_org_live">Em jogo</string>
+    <string name="groups_org_closed">Jogo fechado!</string>
+    <string name="groups_org_open_group">Abrir %1$s</string>
+    <string name="groups_org_open_game">Abrir o jogo de %1$s</string>
+    <string name="group_org_back">Voltar aos grupos</string>
+    <string name="group_org_settings">Ajustes do grupo</string>
+    <string name="group_org_next_game">Próximo jogo</string>
+    <string name="group_org_change_answer">Alterar resposta: %1$s</string>
+    <string name="group_org_manage_title">Gerenciar grupo</string>
+    <string name="group_org_members">Membros</string>
+    <string name="group_org_notices">Mural de avisos</string>
+    <string name="group_org_whatsapp">WhatsApp</string>
+    <string name="group_org_whatsapp_connected">Conectado</string>
+    <string name="group_org_invite_people">Convidar pessoas</string>
+    <string name="group_org_score_going">%1$d vão</string>
+    <string name="group_org_score_out">%1$d não vão</string>
+    <string name="group_org_score_waiting">%1$d na espera</string>
+    <string name="group_org_score_pending">%1$d sem resposta</string>
+</resources>

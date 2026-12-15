@@ -3,18 +3,15 @@ package br.com.saqz.groups.presentation.ui.list
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,7 +30,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -48,26 +44,22 @@ import androidx.compose.ui.unit.sp
 import br.com.saqz.designsystem.SaqzBottomSheet
 import br.com.saqz.designsystem.SaqzButton
 import br.com.saqz.designsystem.SaqzButtonVariant
+import br.com.saqz.designsystem.SaqzCard
 import br.com.saqz.designsystem.SaqzDashedRow
-import br.com.saqz.designsystem.SaqzHeroCard
+import br.com.saqz.groups.presentation.ui.components.GroupWelcomeCard
 import br.com.saqz.designsystem.SaqzIcon
-import br.com.saqz.designsystem.SaqzIconButton
 import br.com.saqz.designsystem.SaqzIcons
-import br.com.saqz.designsystem.SaqzPhotoButton
-import br.com.saqz.designsystem.SaqzPhotoTag
 import br.com.saqz.designsystem.SaqzSkeleton
 import br.com.saqz.designsystem.resources.saqz_volleyball
 import br.com.saqz.designsystem.saqzInitials
 import br.com.saqz.designsystem.theme.SaqzTheme
 import br.com.saqz.groups.domain.attendance.AttendanceIntent
 import br.com.saqz.groups.presentation.GroupUiError
-import br.com.saqz.groups.presentation.list.GroupCardAttendance
 import br.com.saqz.groups.presentation.list.GroupCardGameUi
 import br.com.saqz.groups.presentation.list.GroupCardUi
 import br.com.saqz.groups.presentation.photo.GroupRemotePhotoRoot
 import br.com.saqz.groups.presentation.ui.GroupLoadFailure
 import br.com.saqz.groups.resources.Res
-import br.com.saqz.groups.resources.groups_confirm
 import br.com.saqz.groups.resources.groups_confirm_sheet_no
 import br.com.saqz.groups.resources.groups_confirm_sheet_title
 import br.com.saqz.groups.resources.groups_confirm_sheet_yes
@@ -83,20 +75,11 @@ import br.com.saqz.groups.resources.groups_first_access_kicker
 import br.com.saqz.groups.resources.groups_first_access_paste
 import br.com.saqz.groups.resources.groups_first_access_title
 import br.com.saqz.groups.resources.groups_game_live
-import br.com.saqz.groups.resources.groups_no_game
 import br.com.saqz.groups.resources.groups_open_spots
-import br.com.saqz.groups.resources.groups_role_admin
 import br.com.saqz.groups.resources.groups_spots_full
 import br.com.saqz.groups.resources.groups_spots_going
-import br.com.saqz.groups.resources.groups_summary_awaiting
-import br.com.saqz.groups.resources.groups_summary_count
-import br.com.saqz.groups.resources.groups_summary_count_one
-import br.com.saqz.groups.resources.groups_title
 import br.com.saqz.groups.resources.home_response_error
 import br.com.saqz.groups.resources.home_response_offline
-import br.com.saqz.groups.resources.home_upcoming_status_going
-import br.com.saqz.groups.resources.home_upcoming_status_out
-import br.com.saqz.groups.resources.home_upcoming_status_waitlisted
 import br.com.saqz.groups.resources.subscription_paused_athlete
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -104,14 +87,7 @@ import org.jetbrains.compose.resources.stringResource
 import br.com.saqz.designsystem.resources.Res as DesignRes
 
 // Medidas da linha H do desenho (gerar.py: h_row, g_media, h_when, h_vagas_section) que não são token do fluxo 10.
-private val HeaderTopPadding = 14.dp
-private val HeaderBottomPadding = 10.dp
-private val TitleSize = 26.sp
 private val TightGap = 2.dp
-private val CreateGlyph = 20.dp
-private val PhotoWidth = 112.dp
-private val RowMinHeight = 96.dp
-private val PhotoTextGap = 14.dp
 private val InitialsSize = 26.sp
 private val BallSize = 124.dp
 private val BallOffsetX = 42.dp
@@ -145,200 +121,11 @@ private val SkeletonTitleWidth = 150.dp
 private val SkeletonMetaWidth = 110.dp
 private val SkeletonMetaHeight = 12.dp
 private const val SKELETON_ROWS = 3
+private val SkeletonThumb = 42.dp
 
 /** Até aqui, um traço por vaga; acima, barra contínua (GER-003). O jogo aceita até 100 vagas. */
 private const val MAX_SLOT_TICKS = 24
 private val NameLine = 22.sp
-
-/** Cabeçalho de 2n. [onCreate] nulo esconde o "+", que é como 2o se desenha. */
-@Composable
-internal fun GroupListHeader(
-    groupCount: Int,
-    awaitingConfirmation: Int,
-    onCreate: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-) {
-    val colors = SaqzTheme.colors
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(
-                start = SaqzTheme.metrics.horizontalPadding,
-                end = SaqzTheme.metrics.horizontalPadding,
-                top = HeaderTopPadding,
-                bottom = HeaderBottomPadding,
-            ),
-        verticalArrangement = Arrangement.spacedBy(TightGap),
-    ) {
-        // O "+" fica na linha do título e o resumo embaixo, na largura toda: ao lado do botão ele quebrava.
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = SaqzTheme.metrics.iconButtonSize),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(SaqzTheme.metrics.blockGap),
-        ) {
-            Text(
-                text = stringResource(Res.string.groups_title),
-                // headline já carrega o letter-spacing de -0.03em do export.
-                style = SaqzTheme.typography.headline.copy(fontSize = TitleSize, fontWeight = FontWeight(800)),
-                color = colors.textPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            if (onCreate != null) {
-                SaqzIconButton(
-                    onClick = onCreate,
-                    contentDescription = stringResource(Res.string.groups_empty_create),
-                    outlined = true,
-                    modifier = Modifier.testTag(GroupListTags.Create),
-                ) {
-                    SaqzIcon(SaqzIcons.Plus, tint = colors.primary, size = CreateGlyph)
-                }
-            }
-        }
-        if (groupCount > 0) {
-            val count = stringResource(
-                if (groupCount == 1) Res.string.groups_summary_count_one else Res.string.groups_summary_count,
-                groupCount,
-            )
-            Text(
-                text = if (awaitingConfirmation > 0) {
-                    stringResource(Res.string.groups_summary_awaiting, count, awaitingConfirmation)
-                } else {
-                    count
-                },
-                style = SaqzTheme.typography.support,
-                color = colors.textSecondary,
-                modifier = Modifier.testTag(GroupListTags.Summary),
-            )
-        }
-    }
-}
-
-/**
- * Um grupo: faixa branca de ponta a ponta com a foto sangrada à esquerda (etiquetas por cima) e, à direita, nome, onde,
- * o selo do dia e as vagas. A faixa inteira abre o grupo; o "Confirmar" da foto abre a folha.
- */
-@Composable
-internal fun GroupRow(
-    group: GroupCardUi,
-    onOpen: () -> Unit,
-    onConfirm: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = SaqzTheme.colors
-    val metrics = SaqzTheme.metrics
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(colors.surface)
-            .groupRowRules(colors.border)
-            .clickable(onClickLabel = group.name, role = Role.Button, onClick = onOpen)
-            .testTag(GroupListTags.group(group.id)),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = RowMinHeight)
-                .padding(
-                    start = PhotoWidth + PhotoTextGap,
-                    end = metrics.horizontalPadding,
-                    top = metrics.horizontalPadding,
-                    bottom = metrics.horizontalPadding,
-                ),
-            verticalArrangement = Arrangement.spacedBy(metrics.horizontalPadding),
-        ) {
-            val game = group.nextGame
-            Row(horizontalArrangement = Arrangement.spacedBy(metrics.blockGap)) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TightGap)) {
-                    Text(
-                        text = group.name,
-                        style = SaqzTheme.typography.body.copy(fontWeight = FontWeight.SemiBold, lineHeight = NameLine),
-                        color = colors.textPrimary,
-                    )
-                    group.place?.let { GroupPlaceLine(it) }
-                }
-                if (game != null) GroupCalendarBadge(game)
-            }
-            if (game != null) {
-                GroupSpots(game)
-            } else {
-                Text(
-                    text = stringResource(Res.string.groups_no_game),
-                    style = SaqzTheme.typography.support,
-                    color = colors.textSecondary,
-                )
-            }
-        }
-        // Depois do texto: a foto e as etiquetas desenham por cima e o "Confirmar" recebe o toque antes da faixa.
-        Box(Modifier.matchParentSize()) {
-            GroupRowPhoto(
-                group = group,
-                onConfirm = onConfirm,
-                modifier = Modifier.width(PhotoWidth).fillMaxHeight(),
-            )
-        }
-    }
-}
-
-/** Fio em cima e embaixo da faixa, por cima da foto (no desenho a borda é do contêiner). */
-internal fun Modifier.groupRowRules(color: Color): Modifier = drawWithContent {
-    drawContent()
-    val stroke = 1.dp.toPx()
-    drawLine(color, Offset(0f, stroke / 2), Offset(size.width, stroke / 2), stroke)
-    drawLine(color, Offset(0f, size.height - stroke / 2), Offset(size.width, size.height - stroke / 2), stroke)
-}
-
-@Composable
-private fun GroupRowPhoto(group: GroupCardUi, onConfirm: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = SaqzTheme.colors
-    val inset = SaqzTheme.metrics.grid
-    Box(modifier = modifier) {
-        GroupRemotePhotoRoot(photoUrl = group.photoUrl, modifier = Modifier.fillMaxSize()) {
-            GroupInitialsTile(name = group.name, modifier = Modifier.fillMaxSize())
-        }
-        if (group.isAdmin) {
-            SaqzPhotoTag(
-                text = stringResource(Res.string.groups_role_admin),
-                color = colors.textPrimary,
-                modifier = Modifier.align(Alignment.TopStart).padding(inset).testTag(GroupListTags.admin(group.id)),
-            )
-        }
-        val game = group.nextGame ?: return@Box
-        when (game.attendance) {
-            // A pílula visível fica a 8 da base; os 8 que sobram do alvo de 44 são o respiro transparente embaixo.
-            GroupCardAttendance.Pending -> SaqzPhotoButton(
-                label = stringResource(Res.string.groups_confirm),
-                onClick = onConfirm,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = inset)
-                    .testTag(GroupListTags.confirm(group.id)),
-            )
-            else -> GroupAttendanceTag(
-                attendance = game.attendance,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(inset)
-                    .testTag(GroupListTags.status(group.id)),
-            )
-        }
-    }
-}
-
-@Composable
-private fun GroupAttendanceTag(attendance: GroupCardAttendance, modifier: Modifier = Modifier) {
-    val colors = SaqzTheme.colors
-    // Mesmos rótulos da lista "Próximos jogos" da Início.
-    val (text, color, dot) = when (attendance) {
-        GroupCardAttendance.Going -> Triple(Res.string.home_upcoming_status_going, colors.successForeground, colors.success)
-        GroupCardAttendance.Waitlisted ->
-            Triple(Res.string.home_upcoming_status_waitlisted, colors.warningForeground, colors.warning)
-        GroupCardAttendance.Out, GroupCardAttendance.Pending ->
-            Triple(Res.string.home_upcoming_status_out, colors.textSecondary, colors.textPlaceholder)
-    }
-    SaqzPhotoTag(text = stringResource(text), color = color, dot = dot, modifier = modifier)
-}
 
 /** Sem foto: fundo claro, as iniciais em Anybody e a bola do Saqz ao fundo; o fio à direita separa do texto. */
 @Composable
@@ -628,7 +415,7 @@ internal fun groupResponseErrorText(failed: Boolean, planPaused: Boolean, offlin
 
 /**
  * 2o — primeiro acesso. Atleta: o azul é entrar pelo convite e a linha tracejada é criar um grupo. Dono com plano
- * ativo ([isPlanOwner]): o inverso. Destaque é o azul da marca com o botão branco; nada de botão lima.
+ * ativo ([isPlanOwner]): o inverso. O destaque fica no botão azul da ação principal.
  */
 @Composable
 internal fun GroupListEmpty(
@@ -641,12 +428,12 @@ internal fun GroupListEmpty(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = metrics.horizontalPadding, end = metrics.horizontalPadding, top = metrics.grid)
+            .padding(horizontal = metrics.horizontalPadding)
             .testTag(GroupListTags.Empty),
         verticalArrangement = Arrangement.spacedBy(metrics.horizontalPadding),
     ) {
         if (isPlanOwner) {
-            SaqzHeroCard(
+            GroupWelcomeCard(
                 kicker = null,
                 title = stringResource(Res.string.groups_empty_owner_title),
                 meta = stringResource(Res.string.groups_empty_owner_body),
@@ -654,7 +441,7 @@ internal fun GroupListEmpty(
                 SaqzButton(
                     label = stringResource(Res.string.groups_empty_create),
                     onClick = onCreate,
-                    variant = SaqzButtonVariant.Inverse,
+                    variant = SaqzButtonVariant.Primary,
                     fullWidth = true,
                     modifier = Modifier.padding(top = metrics.subGrid).testTag(GroupListTags.EmptyCreate),
                 )
@@ -667,7 +454,7 @@ internal fun GroupListEmpty(
                 modifier = Modifier.testTag(GroupListTags.EmptyInvite),
             )
         } else {
-            SaqzHeroCard(
+            GroupWelcomeCard(
                 kicker = stringResource(Res.string.groups_first_access_kicker),
                 title = stringResource(Res.string.groups_first_access_title),
                 meta = stringResource(Res.string.groups_first_access_body),
@@ -675,7 +462,7 @@ internal fun GroupListEmpty(
                 SaqzButton(
                     label = stringResource(Res.string.groups_first_access_paste),
                     onClick = onInvite,
-                    variant = SaqzButtonVariant.Inverse,
+                    variant = SaqzButtonVariant.Primary,
                     fullWidth = true,
                     modifier = Modifier.padding(top = metrics.subGrid).testTag(GroupListTags.EmptyInvite),
                 )
@@ -701,28 +488,27 @@ internal fun GroupListFailure(
     GroupLoadFailure(error, onRetry, modifier.fillMaxSize(), GroupListTags.Failure)
 }
 
-/** Carregando: três faixas na forma da linha nova (foto sangrada e duas linhas de texto). */
+/** Carregando: três cartões na forma do cartão novo (miniatura, duas linhas e o resumo do jogo). */
 @Composable
 internal fun GroupListSkeleton(modifier: Modifier = Modifier) {
-    val colors = SaqzTheme.colors
     val metrics = SaqzTheme.metrics
     Column(
-        modifier = modifier.fillMaxWidth().padding(top = metrics.subGrid),
-        verticalArrangement = Arrangement.spacedBy(metrics.grid),
+        modifier = modifier.fillMaxWidth().padding(horizontal = metrics.horizontalPadding),
+        verticalArrangement = Arrangement.spacedBy(metrics.blockGap),
     ) {
         repeat(SKELETON_ROWS) {
-            Row(
-                modifier = Modifier.fillMaxWidth().background(colors.surface).groupRowRules(colors.border),
-                horizontalArrangement = Arrangement.spacedBy(PhotoTextGap),
-            ) {
-                SaqzSkeleton(width = PhotoWidth, height = RowMinHeight + metrics.sectionGap, radius = 0.dp)
-                Column(
-                    modifier = Modifier.padding(vertical = metrics.horizontalPadding),
-                    verticalArrangement = Arrangement.spacedBy(metrics.grid),
+            SaqzCard {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(metrics.blockGap),
                 ) {
-                    SaqzSkeleton(width = SkeletonTitleWidth)
-                    SaqzSkeleton(width = SkeletonMetaWidth, height = SkeletonMetaHeight)
+                    SaqzSkeleton(width = SkeletonThumb, height = SkeletonThumb, radius = metrics.inputRadius)
+                    Column(verticalArrangement = Arrangement.spacedBy(metrics.grid)) {
+                        SaqzSkeleton(width = SkeletonTitleWidth)
+                        SaqzSkeleton(width = SkeletonMetaWidth, height = SkeletonMetaHeight)
+                    }
                 }
+                SaqzSkeleton(height = SkeletonMetaHeight)
             }
         }
     }

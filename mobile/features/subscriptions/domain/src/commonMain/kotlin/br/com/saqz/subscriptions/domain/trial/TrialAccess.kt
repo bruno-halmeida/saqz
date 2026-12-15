@@ -1,5 +1,6 @@
 package br.com.saqz.subscriptions.domain.trial
 
+import br.com.saqz.subscriptions.domain.subscription.Plan
 import br.com.saqz.domain.DataError
 import br.com.saqz.domain.GroupId
 import br.com.saqz.domain.SaqzError
@@ -28,19 +29,32 @@ data class TrialAccess(
     val offerMode: String = "ON",
     val canRedeemCoupon: Boolean = false,
     val selectedCouponCode: String? = null,
-    val trialDays: Int = 14,
+    val trialDays: Int = 21,
     val preauthorized: Boolean = false,
     /** Dias de calendário até o fim do teste (0 no último dia); só no teste ativo do dono. */
     val daysLeft: Int? = null,
     /** O que o dono já fez no teste; só no teste ativo do dono. */
     val usage: TrialUsage? = null,
-    /** A folha de contagem já abriu hoje em algum aparelho do dono. */
+    /** Disponibilidade da oferta única, confirmada no servidor antes de abrir. */
+    val offerAvailable: Boolean? = null,
+    val scheduleActive: Boolean = false,
+    val scheduledCard: TrialSchedule? = null,
     val countdownSeenToday: Boolean = false,
     /** Primeiro instante em que um jogo do grupo já não pode começar; só na rota do grupo, para dono e admins. */
     val gamesUntil: String? = null,
 )
 
-data class TrialUsage(val games: Int, val confirmedAthletes: Int, val cashCents: Long) {
+data class TrialSchedule(val firstDue: String, val priceCents: Long, val plan: String, val cycle: String)
+
+data class TrialUsage(
+    val games: Int,
+    val confirmedAthletes: Int,
+    val cashCents: Long,
+    val automaticGames: Int = 0,
+    val automaticConfirmations: Int = 0,
+    val automaticGroup: String? = null,
+    val recommendedPlan: Plan? = null,
+) {
     val isEmpty: Boolean get() = games == 0 && confirmedAthletes == 0 && cashCents == 0L
 }
 
@@ -56,7 +70,9 @@ interface TrialGateway {
 
     suspend fun ownerTrial(): SaqzResult<TrialAccess, TrialError>
 
-    /** Avisa o servidor de que a folha de contagem abriu hoje, para não abrir de novo no mesmo dia. */
+    /** Reserva a oferta para este aparelho após o segundo jogo automático. */
+    suspend fun claimOffer(): SaqzResult<Unit, TrialError> = SaqzResult.Failure(TrialError.OfferUnavailable)
+
     suspend fun markCountdownSeen(): SaqzResult<Unit, TrialError> = SaqzResult.Success(Unit)
 
     suspend fun groupTrial(groupId: GroupId): SaqzResult<TrialAccess, TrialError>

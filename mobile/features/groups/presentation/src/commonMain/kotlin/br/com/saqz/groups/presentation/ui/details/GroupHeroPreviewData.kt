@@ -5,7 +5,6 @@ import br.com.saqz.groups.presentation.details.AttendanceSummaryUi
 import br.com.saqz.groups.presentation.details.GroupDetailsResponseStatus
 import br.com.saqz.groups.presentation.details.GroupDetailsResponseUi
 import br.com.saqz.groups.presentation.details.GroupDetailsToast
-import br.com.saqz.groups.presentation.details.GroupOnboarding
 import br.com.saqz.groups.presentation.details.GroupWaitlistUi
 import br.com.saqz.groups.presentation.home.HomeWaitlistKind
 import br.com.saqz.groups.presentation.home.HomeWaitlistRowUi
@@ -95,11 +94,5 @@ internal object GroupHeroPreviewData {
     )
     val adminNoGame = GroupDetailsPreviewData.adminNoGame
     // Primeiro grupo da conta: só o dono está nele até o convite sair.
-    val adminFirstGame = adminNoGame.copy(onboarding = GroupOnboarding.CreateGame, memberCount = 1)
-    val adminInviteGuide = adminPending.copy(
-        onboarding = GroupOnboarding.InviteAthletes("game-1"),
-        memberCount = 1,
-        attendance = AttendanceSummaryUi(confirmedCount = 0, capacity = 12, going = 0, notGoing = 0, pending = 1, availableSpots = 12),
-    )
-    val adminFinanceGuide = adminNoGame.copy(onboarding = GroupOnboarding.ReviewFinances("game-0"))
+    val adminFirstGame = adminNoGame.copy(needsFirstGame = true, memberCount = 1)
 }

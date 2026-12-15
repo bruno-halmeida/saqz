@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
+import br.com.saqz.groups.domain.communication.GroupWhatsAppStatus
 import br.com.saqz.groups.presentation.details.CashboxUi
 import br.com.saqz.groups.presentation.details.GroupDetailsIntent
 import br.com.saqz.groups.presentation.details.GroupDetailsState
@@ -31,10 +32,10 @@ class GroupShellBlocksTest {
         GroupDetailsTags.Cashbox,
     )
 
-    private val memberOnly = listOf(GroupDetailsTags.ViewAllMembers)
+    // O gestor lê os avisos numa linha de "Gerenciar grupo"; a seção "Mural" é só de quem não administra.
+    private val memberOnly = listOf(GroupDetailsTags.ViewAllMembers, GroupDetailsTags.Mural)
 
     private val everyone = listOf(
-        GroupDetailsTags.Mural,
         GroupDetailsTags.ShortcutNotices,
         GroupDetailsTags.People,
     )
@@ -280,18 +281,22 @@ class GroupShellBlocksTest {
     fun manageRowsShowCountScheduleInviteAndBalance() = runComposeUiTest {
         setDetailsScreen(GroupShellPreviewData.manager)
 
-        onNodeWithText("Gestão").assertExists()
+        onNodeWithText("Gerenciar grupo").assertExists()
+        onNodeWithText("Membros").assertExists()
         onNodeWithText("26 pessoas").assertExists()
         onNodeWithText("Terça e Quinta · 19h30").assertExists()
-        onNodeWithText("Link, QR e pedidos de entrada").assertExists()
         onNodeWithText("Saldo R$ 380,00").assertExists()
+        onNodeWithText("Mural de avisos").assertExists()
+        // O convite saiu da lista: é o "Convidar" ao lado de "Marcar jogo".
+        onAllNodesWithText("Link, QR e pedidos de entrada").assertCountEquals(0)
+        onAllNodesWithText("Mural").assertCountEquals(0)
     }
 
     @Test
     fun manageRowsSurviveEmptyMetas() = runComposeUiTest {
         setDetailsScreen(GroupShellPreviewData.manager.copy(memberCount = 0, scheduleSummary = null))
 
-        onNodeWithText("Membros e permissões").assertExists()
+        onNodeWithText("Membros").assertExists()
         onNodeWithText("Jogos e horários").assertExists()
         onAllNodesWithText("26 pessoas").assertCountEquals(0)
     }
@@ -323,6 +328,85 @@ class GroupShellBlocksTest {
         onAllNodesWithTag(GroupDetailsTags.Cashbox).assertCountEquals(0)
         onAllNodesWithText("Caixa do grupo").assertCountEquals(0)
         onAllNodesWithText("Saldo R$ 380,00").assertCountEquals(0)
+    }
+
+    @Test
+    fun managerReadsTheNoticesInsideManageGroup() = runComposeUiTest {
+        val intents = mutableListOf<GroupDetailsIntent>()
+        setDetailsScreen(GroupShellPreviewData.manager) { intents += it }
+
+        onNode(hasTestTag(GroupDetailsTags.ShortcutNotices) and hasAnyAncestor(hasTestTag(GroupDetailsTags.Manage)))
+            .performScrollTo().performClick()
+
+        assertEquals(listOf<GroupDetailsIntent>(GroupDetailsIntent.OpenNotices), intents)
+    }
+
+    @Test
+    fun connectedWhatsAppIsAManageRow() = runComposeUiTest {
+        setDetailsScreen(GroupShellPreviewData.manager.copy(whatsApp = GroupWhatsAppStatus.ACTIVE))
+
+        onNodeWithTag(GroupDetailsTags.ManageWhatsApp).performScrollTo()
+        onNodeWithText("Conectado", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun brokenWhatsAppHasOnlyTheAlertAsItsDoor() = runComposeUiTest {
+        setDetailsScreen(GroupShellPreviewData.manager.copy(whatsApp = GroupWhatsAppStatus.BROKEN))
+
+        onAllNodesWithTag(GroupDetailsTags.ManageWhatsApp).assertCountEquals(0)
+        onAllNodesWithTag(GroupDetailsTags.WhatsAppAlert).assertCountEquals(1)
+    }
+
+    @Test
+    fun managerWithAGameAndNoAgendaSchedulesAndInvitesBelowTheList() = runComposeUiTest {
+        val intents = mutableListOf<GroupDetailsIntent>()
+        setDetailsScreen(GroupShellPreviewData.manager.copy(agenda = emptyList(), hasPastGames = false)) { intents += it }
+
+        onNodeWithTag(GroupDetailsTags.CreateNextGame).performScrollTo().performClick()
+        onNodeWithTag(GroupDetailsTags.ManageInviteLink).performScrollTo().performClick()
+
+        assertEquals(listOf(GroupDetailsIntent.CreateNextGame, GroupDetailsIntent.InviteByLink), intents)
+    }
+
+    @Test
+    fun scheduleLeavesTheManageActionsWhenTheAgendaAlreadyOffersIt() = runComposeUiTest {
+        setDetailsScreen(GroupShellPreviewData.manager.copy(hasPastGames = true))
+
+        onAllNodesWithTag(GroupDetailsTags.CreateNextGame).assertCountEquals(0)
+        onNodeWithTag(GroupDetailsTags.AgendaCreate).assertExists()
+        onNodeWithTag(GroupDetailsTags.ManageInviteLink).assertExists()
+    }
+
+    @Test
+    fun managerWithoutGameInvitesOnlyFromTheEmptyCard() = runComposeUiTest {
+        setDetailsScreen(GroupShellPreviewData.managerNewGroup)
+
+        onAllNodesWithTag(GroupDetailsTags.HeroInvite).assertCountEquals(1)
+        onAllNodesWithTag(GroupDetailsTags.ManageInviteLink).assertCountEquals(0)
+    }
+
+    @Test
+    fun firstGroupKeepsTheInviteInManageGroup() = runComposeUiTest {
+        setDetailsScreen(GroupShellPreviewData.managerNewGroup.copy(needsFirstGame = true), onlyOwnedGroup = true)
+
+        onAllNodesWithTag(GroupDetailsTags.HeroInvite).assertCountEquals(0)
+        onNodeWithTag(GroupDetailsTags.ManageInviteLink).assertExists()
+    }
+
+    @Test
+    fun headerShowsRoleAndPeopleAndSettingsForTheManager() = runComposeUiTest {
+        setDetailsScreen(GroupShellPreviewData.manager)
+
+        onNodeWithText("Organizador · 26 pessoas").assertExists()
+        onNodeWithTag(GroupDetailsTags.EditGroup).assertExists()
+    }
+
+    @Test
+    fun memberHeaderSaysAthleteWithoutSettings() = runComposeUiTest {
+        setDetailsScreen(GroupShellPreviewData.member)
+
+        onNodeWithText("Atleta · 26 pessoas").assertExists()
+        onAllNodesWithTag(GroupDetailsTags.EditGroup).assertCountEquals(0)
     }
 
     // ---- quadra ----

@@ -1,7 +1,5 @@
 package br.com.saqz.groups.presentation.ui.details
 
-import br.com.saqz.groups.presentation.details.GroupChecklistItem
-
 /**
  * Todas as tags do detalhe do grupo. Várias são CONTRATO do e2e Android
  * (`mobile/android-app/src/e2e`): `group-details`, `-leave`, `-shortcut-chat`,
@@ -30,6 +28,12 @@ internal object GroupDetailsTags {
     const val HeroRosterRetry = "group-details-hero-roster-retry"
     const val HeroFeeNote = "group-details-hero-fee-note"
     const val CreateNextGame = "group-details-create-next-game"
+
+    // placar de quem administra, no rodapé do cartão do jogo
+    const val ScoreGoing = "group-details-score-going"
+    const val ScoreOut = "group-details-score-out"
+    const val ScoreWaiting = "group-details-score-waiting"
+    const val ScorePending = "group-details-score-pending"
     const val HeroInvite = "group-details-hero-invite"
     const val ViewGame = "group-details-view-game"
     const val ConfirmAttendance = "group-details-confirm-attendance"
@@ -65,13 +69,11 @@ internal object GroupDetailsTags {
     const val AgendaPast = "group-details-agenda-past"
     const val ManageWhatsApp = "group-details-manage-whatsapp"
     const val ManageReports = "group-details-manage-reports"
-    const val Checklist = "group-details-checklist"
-    const val ChecklistSnooze = "group-details-checklist-snooze"
+    const val WhatsAppAlert = "group-details-whatsapp-alert"
+    const val WhatsAppAlertAction = "group-details-whatsapp-alert-action"
     const val PixKeyNotice = "group-details-pix-key-notice"
     const val GroupPix = "group-details-group-pix"
     const val GroupPixCopy = "group-details-group-pix-copy"
-
-    fun checklistItem(item: GroupChecklistItem) = "group-details-checklist-${item.name.lowercase()}"
 
     // mural
     const val Mural = "group-details-mural"

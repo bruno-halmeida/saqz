@@ -54,8 +54,8 @@ fun GroupDetailsRoot(
     ),
     refreshVersion: Int = 0,
     photoFailed: Boolean = false,
-    /** Este é o primeiro grupo que a conta criou: o único que mostra o guia de organizador. */
-    onboardingGroup: Boolean = false,
+    /** O primeiro grupo vazio oferece o atalho “Marcar primeiro jogo”. */
+    onlyOwnedGroup: Boolean = false,
     /** Voltou de um jogo recém-criado: mostra a confirmação e avisa o host para não repetir. */
     gameCreatedToast: Boolean = false,
     onConsumeGameCreatedToast: () -> Unit = {},
@@ -110,7 +110,7 @@ fun GroupDetailsRoot(
             onBack = onBack,
             onIntent = viewModel::onIntent,
             photoFailed = photoFailed,
-            onboardingGroup = onboardingGroup,
+            onlyOwnedGroup = onlyOwnedGroup,
         )
         ModerationOverlay(state = moderationState, onIntent = moderation::onIntent)
     }

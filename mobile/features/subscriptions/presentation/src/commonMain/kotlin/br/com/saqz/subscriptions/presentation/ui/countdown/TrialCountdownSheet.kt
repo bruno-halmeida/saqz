@@ -1,7 +1,14 @@
 package br.com.saqz.subscriptions.presentation.ui.countdown
 
+import br.com.saqz.subscriptions.domain.trial.TrialSchedule
+import br.com.saqz.subscriptions.resources.trial_scheduled_title
+import br.com.saqz.subscriptions.resources.trial_scheduled_detail
+import br.com.saqz.subscriptions.resources.trial_auto_plan
+import br.com.saqz.subscriptions.resources.trial_auto_consent
+import br.com.saqz.core.common.formatting.formatLocalDatePtBrString
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -18,7 +25,6 @@ import br.com.saqz.subscriptions.resources.trial_countdown_description
 import br.com.saqz.subscriptions.resources.trial_countdown_last_day
 import br.com.saqz.subscriptions.resources.trial_countdown_last_day_at
 import br.com.saqz.subscriptions.resources.trial_countdown_not_now
-import br.com.saqz.subscriptions.resources.trial_countdown_subscribe_now
 import br.com.saqz.subscriptions.resources.trial_countdown_title
 import br.com.saqz.subscriptions.resources.trial_countdown_view_plans
 import br.com.saqz.subscriptions.resources.trial_usage_athletes
@@ -28,6 +34,13 @@ import br.com.saqz.subscriptions.resources.trial_usage_title
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
+import br.com.saqz.designsystem.SaqzCard
+import br.com.saqz.subscriptions.resources.trial_first_match
+import br.com.saqz.subscriptions.resources.trial_auto_title
+import br.com.saqz.subscriptions.resources.trial_auto_hint
+import br.com.saqz.subscriptions.resources.trial_auto_results
+import br.com.saqz.subscriptions.resources.trial_first_results
+
 object TrialCountdownTags {
     const val Sheet = "trial-countdown-sheet"
     const val ViewPlans = "trial-countdown-view-plans"
@@ -35,11 +48,7 @@ object TrialCountdownTags {
     const val Usage = "trial-countdown-usage"
 }
 
-/**
- * "Faltam N dias do seu teste" com o que o organizador já fez. "Ver planos" fecha a folha e abre a mesma tela de
- * planos do diálogo de assinatura ([onViewPlans] vem do host de navegação); "Agora não" só fecha. No último dia o
- * título traz a hora do fim (de [endsAt], no fuso de São Paulo) e o botão vira "Assinar agora".
- */
+/** A consulta dos preços da loja não inicia uma assinatura. */
 @Composable
 fun TrialCountdownSheet(
     daysLeft: Int,
@@ -51,17 +60,20 @@ fun TrialCountdownSheet(
 ) {
     val lastDay = daysLeft <= 0
     val clock = formatInstantClockSaoPaulo(endsAt)
+    val automated = (usage?.automaticGames ?: 0) >= 2
     SaqzBottomSheet(
         open = true,
         onClose = onDismiss,
         modifier = modifier.testTag(TrialCountdownTags.Sheet),
-        title = if (lastDay) {
+        title = if (automated) stringResource(Res.string.trial_auto_title) else if (lastDay) {
             if (clock != null) stringResource(Res.string.trial_countdown_last_day_at, clock)
             else stringResource(Res.string.trial_countdown_last_day)
         } else {
             pluralStringResource(Res.plurals.trial_countdown_title, daysLeft, daysLeft)
         },
-        description = stringResource(Res.string.trial_countdown_description),
+        description = if (!automated) stringResource(Res.string.trial_countdown_description)
+            else if (lastDay) stringResource(Res.string.trial_countdown_last_day)
+            else pluralStringResource(Res.plurals.trial_countdown_title, daysLeft, daysLeft),
         splitFooter = {
             SaqzButton(
                 stringResource(Res.string.trial_countdown_not_now),
@@ -70,7 +82,7 @@ fun TrialCountdownSheet(
                 SaqzButtonVariant.Secondary,
             )
             SaqzButton(
-                stringResource(if (lastDay) Res.string.trial_countdown_subscribe_now else Res.string.trial_countdown_view_plans),
+                stringResource(Res.string.trial_countdown_view_plans),
                 {
                     onDismiss()
                     onViewPlans()
@@ -78,7 +90,16 @@ fun TrialCountdownSheet(
                 Modifier.weight(1f).testTag(TrialCountdownTags.ViewPlans),
             )
         },
-        content = { if (usage != null && !usage.isEmpty) TrialUsageSummary(usage) },
+        content = {
+            if (automated) {
+                TrialResults(usage)
+                Text(
+                    stringResource(Res.string.trial_auto_consent),
+                    style = SaqzTheme.typography.support,
+                    color = SaqzTheme.colors.textSecondary,
+                )
+            } else if (usage != null && !usage.isEmpty) TrialUsageSummary(usage)
+        },
     )
 }
 
@@ -95,5 +116,64 @@ internal fun TrialUsageSummary(usage: TrialUsage, modifier: Modifier = Modifier)
             style = typography.support, color = colors.textSecondary)
         Text(stringResource(Res.string.trial_usage_cash, formatBrl(usage.cashCents)),
             style = typography.support, color = colors.textSecondary)
+    }
+}
+
+@Composable
+private fun ColumnScope.TrialResults(usage: TrialUsage?) {
+    val label = when (usage?.automaticGames) {
+        null, 0 -> stringResource(Res.string.trial_auto_hint)
+        1 -> stringResource(Res.string.trial_first_results, usage.automaticGroup.orEmpty(), usage.automaticConfirmations)
+        else -> stringResource(
+            Res.string.trial_auto_results,
+            usage.automaticGroup.orEmpty(),
+            usage.automaticGames,
+            usage.automaticConfirmations,
+        )
+    }
+    Text(label, style = SaqzTheme.typography.support, color = SaqzTheme.colors.textSecondary)
+    if (usage != null && usage.automaticGames >= 2) {
+        usage.recommendedPlan?.let { plan ->
+            Text(
+                stringResource(Res.string.trial_auto_plan, plan.name),
+                style = SaqzTheme.typography.subtitle,
+                color = SaqzTheme.colors.textPrimary,
+            )
+        }
+    }
+}
+
+@Composable
+fun ScheduledTrialSummary(schedule: TrialSchedule, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(SaqzTheme.metrics.subGrid)) {
+        Text(stringResource(Res.string.trial_scheduled_title), style = SaqzTheme.typography.subtitle, color = SaqzTheme.colors.textPrimary)
+        Text(
+            stringResource(Res.string.trial_scheduled_detail, formatBrl(schedule.priceCents), formatLocalDatePtBrString(schedule.firstDue)),
+            style = SaqzTheme.typography.support,
+            color = SaqzTheme.colors.textSecondary,
+        )
+    }
+}
+
+@Composable
+fun TrialProgressCard(
+    daysLeft: Int,
+    usage: TrialUsage?,
+    onViewPlans: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SaqzCard(modifier = modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(SaqzTheme.metrics.subGrid)) {
+            val title = when {
+                daysLeft <= 0 -> stringResource(Res.string.trial_countdown_last_day)
+                daysLeft <= 3 -> pluralStringResource(Res.plurals.trial_countdown_title, daysLeft, daysLeft)
+                else -> stringResource(Res.string.trial_first_match)
+            }
+            Text(title, style = SaqzTheme.typography.subtitle, color = SaqzTheme.colors.textPrimary)
+            TrialResults(usage)
+            if ((usage?.automaticGames ?: 0) >= 2) {
+                SaqzButton(label = stringResource(Res.string.trial_countdown_view_plans), onClick = onViewPlans)
+            }
+        }
     }
 }

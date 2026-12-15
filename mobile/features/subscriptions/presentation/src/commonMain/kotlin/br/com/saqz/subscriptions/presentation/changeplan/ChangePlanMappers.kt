@@ -1,5 +1,7 @@
 package br.com.saqz.subscriptions.presentation.changeplan
 
+import br.com.saqz.subscriptions.resources.changeplan_weekly_game
+import br.com.saqz.subscriptions.resources.changeplan_weekly_games
 import br.com.saqz.designsystem.UiText
 import br.com.saqz.subscriptions.domain.subscription.MySubscription
 import br.com.saqz.subscriptions.domain.subscription.Plan
@@ -60,6 +62,10 @@ internal fun PlanCatalogItem.benefits(): List<UiText> = buildList {
             else -> UiText.Res(Res.string.changeplan_benefit_groups, listOf(groups))
         },
     )
+    maxGamesPerWeek?.let { count ->
+        add(if (count == 1) UiText.Res(Res.string.changeplan_weekly_game)
+            else UiText.Res(Res.string.changeplan_weekly_games, listOf(count)))
+    }
     val athletes = maxAthletes
     add(
         if (athletes == null) {

@@ -91,6 +91,9 @@ class HomeUpcomingScreenshotTest {
         ownAttendance = status,
         weekday = "terça",
         time = "19h30",
+        calendarDay = "28",
+        calendarMonth = "JUL",
+        dayLabel = "Terça",
         display = "Terça, 19h30",
         meta = "28 de julho · CERET — Quadra 2 · Tatuapé",
     )

@@ -49,7 +49,7 @@ class MyFinanceOverviewControllerTest {
         assertEquals(FinanceOverviewPeriodResponse("2026-08", null), response.period)
         assertEquals(FinanceOverviewTotalsResponse(12000, 18000, 6000, 4000), response.totals)
         assertEquals(
-            listOf(FinanceOverviewGroupResponse(group, "Grupo Praia", 12000, 2, true)),
+            listOf(FinanceOverviewGroupResponse(group, "Grupo Praia", 12000, 2, true, 18000, 6000, 4000)),
             response.groups,
         )
         assertEquals(
@@ -120,7 +120,7 @@ class MyFinanceOverviewControllerTest {
             FinanceOverviewReadModel(
                 period = period,
                 totals = FinanceOverviewTotals(12000, 18000, 6000, 4000),
-                groups = listOf(FinanceOverviewGroup(group, "Grupo Praia", 12000, 2, true)),
+                groups = listOf(FinanceOverviewGroup(group, "Grupo Praia", 12000, 2, true, 18000, 6000, 4000)),
                 recentTransactions = listOf(
                     FinanceOverviewTransaction(
                         recentTransactionId,

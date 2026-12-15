@@ -205,6 +205,23 @@ class KtorTrialGatewayTest {
     }
 
     @Test
+    fun automaticGamesAndSingleClaimAreMapped() = runTest {
+        val value = success(gateway {
+            json(ACTIVE_OWNER.trim().dropLast(1) + ""","offerAvailable":true,"usage":{"games":4,"confirmedAthletes":12,"cashCents":0,"automaticGames":2,"automaticConfirmations":18,"automaticGroup":"Quadra","recommendedPlan":"TITULAR"}}""")
+        }.ownerTrial())
+        assertEquals(true, value.offerAvailable)
+        assertEquals(2, value.usage?.automaticGames)
+        assertEquals(18, value.usage?.automaticConfirmations)
+        assertEquals(br.com.saqz.subscriptions.domain.subscription.Plan.Titular, value.usage?.recommendedPlan)
+        val claim = gateway { request ->
+            assertEquals(HttpMethod.Post, request.method)
+            assertEquals("/subscriptions/trial/offer", request.url.encodedPath)
+            respond("", HttpStatusCode.NoContent)
+        }.claimOffer()
+        assertEquals(SaqzResult.Success(Unit), claim)
+    }
+
+    @Test
     fun countdownSeenPostsWithoutBodyAndReportsConflictWithoutTrial() = runTest {
         val posted = gateway { request ->
             assertEquals(HttpMethod.Post, request.method)
@@ -223,6 +240,16 @@ class KtorTrialGatewayTest {
         assertEquals(SaqzResult.Failure(TrialError.CouponUnavailable), invalid)
         val changed = gateway { problemResponse(HttpStatusCode.Conflict, "UNAVAILABLE") }.applyCoupon("ARENA")
         assertEquals(SaqzResult.Failure(TrialError.OfferUnavailable), changed)
+    }
+
+    @Test
+    fun pendingWebScheduleProtectsStorePurchase() = runTest {
+        val value = success(gateway {
+            json(ACTIVE_OWNER.trim().dropLast(1) + ""","scheduledCard":{"firstDue":"2026-09-27","priceCents":3990,"plan":"TITULAR","cycle":"MONTHLY"}}""")
+        }.ownerTrial())
+        assertEquals(true, value.scheduleActive)
+        assertEquals("2026-09-27", value.scheduledCard?.firstDue)
+        assertEquals(3990L, value.scheduledCard?.priceCents)
     }
 
     private companion object {

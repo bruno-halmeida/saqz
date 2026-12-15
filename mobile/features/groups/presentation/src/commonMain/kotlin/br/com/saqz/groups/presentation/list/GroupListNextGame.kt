@@ -4,7 +4,12 @@ import br.com.saqz.groups.domain.attendance.AttendanceStatus
 import br.com.saqz.groups.domain.game.Game
 import br.com.saqz.groups.domain.game.GameStatus
 import br.com.saqz.groups.presentation.details.overCapacityLabel
+import br.com.saqz.groups.presentation.game.gameShortMonthLabel
+import br.com.saqz.groups.presentation.game.gameTimeZone
+import br.com.saqz.groups.presentation.game.gameWeekdayLabel
 import br.com.saqz.groups.resources.Res
+import br.com.saqz.groups.resources.groups_org_today
+import br.com.saqz.groups.resources.groups_org_tomorrow
 import br.com.saqz.groups.resources.group_weekday_short_friday
 import br.com.saqz.groups.resources.group_weekday_short_monday
 import br.com.saqz.groups.resources.group_weekday_short_saturday
@@ -12,8 +17,10 @@ import br.com.saqz.groups.resources.group_weekday_short_sunday
 import br.com.saqz.groups.resources.group_weekday_short_thursday
 import br.com.saqz.groups.resources.group_weekday_short_tuesday
 import br.com.saqz.groups.resources.group_weekday_short_wednesday
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
@@ -36,13 +43,16 @@ internal fun List<Game>.shownGame(now: Instant): Pair<Game, Instant>? {
 
 internal suspend fun List<Game>.nextGroupCardGame(now: Instant): GroupCardGameUi? {
     val (game, start) = shownGame(now) ?: return null
-    val local = start.toLocalDateTime(TimeZone.of(game.zoneId))
+    val zone = gameTimeZone(game.zoneId)
+    val local = start.toLocalDateTime(zone)
     val live = start <= now
     return GroupCardGameUi(
         gameId = game.id,
         weekday = getString(local.date.dayOfWeek.shortResource()).uppercase(),
         day = local.day.twoDigits(),
         time = "${local.hour.twoDigits()}h${local.minute.twoDigits()}",
+        month = gameShortMonthLabel(local.month.ordinal + 1),
+        dayLabel = local.date.gameRelativeDayLabel(today = now.toLocalDateTime(zone).date),
         live = live,
         confirmedCount = game.confirmedCount,
         capacity = game.capacity,
@@ -55,6 +65,16 @@ internal suspend fun List<Game>.nextGroupCardGame(now: Instant): GroupCardGameUi
         attendance = game.cardAttendance(live),
         startsAtEpochSeconds = start.epochSeconds,
     )
+}
+
+/**
+ * "Hoje", "Amanhã" ou o dia da semana ("Domingo"), no fuso do jogo: o rótulo antes do horário no cartão da lista e no
+ * cartão do próximo jogo do detalhe.
+ */
+internal suspend fun LocalDate.gameRelativeDayLabel(today: LocalDate): String = when (this) {
+    today -> getString(Res.string.groups_org_today)
+    today.plus(DatePeriod(days = 1)) -> getString(Res.string.groups_org_tomorrow)
+    else -> dayOfWeek.gameWeekdayLabel()
 }
 
 /** "CERET — Quadra 2"; sem quadra, só o nome do local. */

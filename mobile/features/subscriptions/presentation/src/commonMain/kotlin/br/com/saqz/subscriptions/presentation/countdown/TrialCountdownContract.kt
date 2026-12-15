@@ -3,10 +3,12 @@ package br.com.saqz.subscriptions.presentation.countdown
 import androidx.compose.runtime.Immutable
 import br.com.saqz.subscriptions.domain.trial.TrialUsage
 
-/** A folha "Faltam N dias do seu teste": só visível nos últimos 3 dias do teste, no máximo uma vez por dia. */
+/** Resultado da automação, oferta única e agendamento já autorizado pelo dono. */
 @Immutable
 data class TrialCountdownState(
     val visible: Boolean = false,
+    val showCard: Boolean = false,
+    val scheduledCard: br.com.saqz.subscriptions.domain.trial.TrialSchedule? = null,
     val daysLeft: Int = 0,
     val usage: TrialUsage? = null,
     /** Instante do fim do teste (ISO), para a hora do último dia. */
@@ -19,5 +21,5 @@ sealed interface TrialCountdownIntent {
     data object Dismiss : TrialCountdownIntent
 }
 
-/** Últimos dias em que a folha aparece: faltam 3, 2, 1 ou é o último dia. */
+/** Últimos dias em que o cartão aparece: faltam 3, 2, 1 ou é o último dia. */
 const val TRIAL_COUNTDOWN_DAYS = 3

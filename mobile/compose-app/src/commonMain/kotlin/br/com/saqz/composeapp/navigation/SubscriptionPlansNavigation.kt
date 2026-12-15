@@ -26,14 +26,15 @@ internal fun MutableList<NavKey>.openSubscriptionPlans(
     subscription: SaqzResult<MySubscription, SubscriptionError>,
     entry: PlansEntry = PlansEntry.Default,
 ) {
-    val neverSubscribed = when (subscription) {
-        is SaqzResult.Failure -> subscription.error == SubscriptionError.NotFound
-        is SaqzResult.Success -> subscription.value.provider == SubscriptionProvider.Asaas && !subscription.value.paymentConfirmed
-    }
-    if (neverSubscribed) {
+    if (subscription.needsCheckout()) {
         val plans: NavKey = if (entry == PlansEntry.GroupCreation) SubscriptionRequired else SubscribeForAccess
         if (lastOrNull() != plans) add(plans)
     } else if (lastOrNull() != SubscriptionsRoute.MyPlan) {
         add(SubscriptionsRoute.MyPlan)
     }
+}
+
+internal fun SaqzResult<MySubscription, SubscriptionError>.needsCheckout(): Boolean = when (this) {
+    is SaqzResult.Failure -> error == SubscriptionError.NotFound
+    is SaqzResult.Success -> value.provider == SubscriptionProvider.Asaas && !value.paymentConfirmed
 }

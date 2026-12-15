@@ -16,7 +16,8 @@ import org.koin.compose.viewmodel.koinViewModel
  * há plano ativo com vaga de grupo; [onOpenPlans] é o Fluxo 8 · Planos, o destino quando
  * não há plano entitulador. [isPlanOwner] muda o vazio do 2o: quem já paga o plano é
  * owner, mesmo sem grupo criado. [onPickPosition] é a escolha da posição do "Vou" da folha do
- * Confirmar em jogo com vagas por posição, o mesmo destino da Início.
+ * Confirmar em jogo com vagas por posição, o mesmo destino da Início. [onCreateGame] é o editor de jogo do "Marcar"
+ * do cartão sem jogo; sem ligação no fecho, abre o grupo, onde o mesmo "Marcar jogo" está no cartão vazio.
  */
 @Composable
 fun GroupListRoot(
@@ -26,6 +27,7 @@ fun GroupListRoot(
     isPlanOwner: Boolean = false,
     onAcceptInviteCode: (String) -> Unit = {},
     onPickPosition: (groupId: String, gameId: String) -> Unit = { _, _ -> },
+    onCreateGame: (groupId: String) -> Unit = onOpenGroup,
     viewModel: GroupListViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -44,6 +46,7 @@ fun GroupListRoot(
             GroupListEffect.OpenPlans -> onOpenPlans()
             is GroupListEffect.AcceptInviteCode -> onAcceptInviteCode(effect.code)
             is GroupListEffect.PickPosition -> onPickPosition(effect.groupId, effect.gameId)
+            is GroupListEffect.OpenCreateGame -> onCreateGame(effect.groupId)
         }
     }
     GroupListScreen(state = state, onIntent = viewModel::onIntent, isPlanOwner = isPlanOwner)

@@ -1,5 +1,6 @@
 package br.com.saqz.profile.presentation.own.ui
 
+import br.com.saqz.designsystem.SaqzPaneLists
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.Text
@@ -165,87 +165,90 @@ fun OwnProfileScreen(
                 .fillMaxWidth()
                 .weight(1f),
         ) {
-            LazyColumn(
+            SaqzPaneLists(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     horizontal = metrics.horizontalPadding,
                     vertical = metrics.blockGap,
                 ),
-                verticalArrangement = Arrangement.spacedBy(metrics.blockGap),
-            ) {
-                when {
-                    state.isLoading -> Unit // A bola do gesto de atualizar indica a carga.
+                primary = {
+                    when {
+                        state.isLoading -> Unit // A bola do gesto de atualizar indica a carga.
 
-                    state.loadError -> item(key = "error") {
-                        OwnProfileFailure(onRetry = { onIntent(OwnProfileIntent.Refresh) })
+                        state.loadError -> item(key = "error") {
+                            OwnProfileFailure(onRetry = { onIntent(OwnProfileIntent.Refresh) })
+                        }
+
+                        else -> {
+                            state.user?.let { user ->
+                                item(key = "profile-card") {
+                                    OwnProfileCard(
+                                        user = user,
+                                        stats = state.stats,
+                                        imageLoader = imageLoader,
+                                        onEdit = { onIntent(OwnProfileIntent.EditData) },
+                                    )
+                                }
+                            }
+                            item(key = "play-style-header") {
+                                SaqzSectionHeader(title = stringResource(Res.string.profile_play_style))
+                            }
+                            if (state.isEmpty) {
+                                item(key = "groups-empty") {
+                                    SaqzEmptyState(
+                                        title = stringResource(
+                                            if (isPlanOwner) {
+                                                Res.string.profile_empty_owner_groups
+                                            } else {
+                                                Res.string.profile_empty_groups
+                                            },
+                                        ),
+                                        icon = SaqzIcons.Users,
+                                        modifier = Modifier.testTag(OwnProfileTags.GroupsEmpty),
+                                    )
+                                }
+                            } else {
+                                itemsIndexed(
+                                    items = state.groups,
+                                    key = { _, group -> group.id },
+                                ) { _, group ->
+                                    OwnProfileGroupRow(
+                                        group = group,
+                                        imageLoader = imageLoader,
+                                        onClick = { onIntent(OwnProfileIntent.OpenGroup(group.id)) },
+                                        modifier = Modifier.testTag(OwnProfileTags.group(group.id)),
+                                    )
+                                }
+                            }
+                        }
                     }
-
-                    else -> {
-                        state.user?.let { user ->
-                            item(key = "profile-card") {
-                                OwnProfileCard(
-                                    user = user,
-                                    stats = state.stats,
-                                    imageLoader = imageLoader,
-                                    onEdit = { onIntent(OwnProfileIntent.EditData) },
-                                )
-                            }
+                },
+            ) {
+                if (!state.isLoading && !state.loadError) {
+                    if (isPlanOwner) {
+                        item(key = "owner-header") {
+                            SaqzSectionHeader(title = stringResource(Res.string.profile_owner_section))
                         }
-                        item(key = "play-style-header") {
-                            SaqzSectionHeader(title = stringResource(Res.string.profile_play_style))
+                        item(key = "owner-card") {
+                            OwnProfileOwnerCard(onIntent = onIntent)
                         }
-                        if (state.isEmpty) {
-                            item(key = "groups-empty") {
-                                SaqzEmptyState(
-                                    title = stringResource(
-                                        if (isPlanOwner) {
-                                            Res.string.profile_empty_owner_groups
-                                        } else {
-                                            Res.string.profile_empty_groups
-                                        },
-                                    ),
-                                    icon = SaqzIcons.Users,
-                                    modifier = Modifier.testTag(OwnProfileTags.GroupsEmpty),
-                                )
-                            }
-                        } else {
-                            itemsIndexed(
-                                items = state.groups,
-                                key = { _, group -> group.id },
-                            ) { _, group ->
-                                OwnProfileGroupRow(
-                                    group = group,
-                                    imageLoader = imageLoader,
-                                    onClick = { onIntent(OwnProfileIntent.OpenGroup(group.id)) },
-                                    modifier = Modifier.testTag(OwnProfileTags.group(group.id)),
-                                )
-                            }
-                        }
-                        if (isPlanOwner) {
-                            item(key = "owner-header") {
-                                SaqzSectionHeader(title = stringResource(Res.string.profile_owner_section))
-                            }
-                            item(key = "owner-card") {
-                                OwnProfileOwnerCard(onIntent = onIntent)
-                            }
-                        }
-                        item(key = "account-header") {
-                            SaqzSectionHeader(title = stringResource(Res.string.profile_account))
-                        }
-                        item(key = "account-card") {
-                            OwnProfileAccountCard(onIntent = onIntent, receiptsVisible = receiptsVisible)
-                        }
-                        // Rodapé discreto: é o que o suporte pede num print quando algo dá errado.
-                        appVersion?.takeIf(String::isNotBlank)?.let { version ->
-                            item(key = "app-version") {
-                                Text(
-                                    text = stringResource(Res.string.profile_app_version, version),
-                                    style = SaqzTheme.typography.caption,
-                                    color = colors.textSecondary,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth().testTag(OwnProfileTags.AppVersion),
-                                )
-                            }
+                    }
+                    item(key = "account-header") {
+                        SaqzSectionHeader(title = stringResource(Res.string.profile_account))
+                    }
+                    item(key = "account-card") {
+                        OwnProfileAccountCard(onIntent = onIntent, receiptsVisible = receiptsVisible)
+                    }
+                    // Rodapé discreto: é o que o suporte pede num print quando algo dá errado.
+                    appVersion?.takeIf(String::isNotBlank)?.let { version ->
+                        item(key = "app-version") {
+                            Text(
+                                text = stringResource(Res.string.profile_app_version, version),
+                                style = SaqzTheme.typography.caption,
+                                color = colors.textSecondary,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().testTag(OwnProfileTags.AppVersion),
+                            )
                         }
                     }
                 }

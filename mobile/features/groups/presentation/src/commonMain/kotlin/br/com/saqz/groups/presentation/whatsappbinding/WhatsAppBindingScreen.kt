@@ -1,5 +1,16 @@
 package br.com.saqz.groups.presentation.whatsappbinding
 
+import br.com.saqz.groups.resources.whatsapp_binding_pending_help
+import br.com.saqz.groups.resources.whatsapp_binding_check
+import br.com.saqz.groups.resources.whatsapp_binding_list_sent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalClipboardManager
+import br.com.saqz.groups.resources.whatsapp_binding_paste
+import br.com.saqz.groups.resources.whatsapp_binding_paste_failed
+import br.com.saqz.groups.resources.whatsapp_binding_copy_steps
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,6 +78,7 @@ internal object WhatsAppBindingTags {
     const val Retry = "whatsapp-binding-retry"
     const val Empty = "whatsapp-binding-empty"
     const val Relink = "whatsapp-binding-relink"
+    const val Paste = "whatsapp-binding-paste"
     const val InviteLink = "whatsapp-binding-invite-link"
     const val Link = "whatsapp-binding-link"
     const val GroupName = "whatsapp-binding-group-name"
@@ -111,7 +123,19 @@ fun WhatsAppBindingScreen(
                 ) {
                     if (state.error) WhatsAppBindingError(state, onRetry = { onIntent(WhatsAppBindingIntent.Load) })
                     state.confirmedGroupName?.let { WhatsAppBindingConfirmation(it) }
-                    if (state.bound) WhatsAppBindingBound(state, onIntent) else WhatsAppBindingEmpty(state, onIntent)
+                    if (state.listSent) {
+                        Text(stringResource(Res.string.whatsapp_binding_list_sent), color = SaqzTheme.colors.successForeground)
+                    }
+                    when {
+                        state.status == GroupWhatsAppStatus.PENDING_APPROVAL -> WhatsAppBindingLinkForm(
+                            state, onIntent,
+                            stringResource(Res.string.whatsapp_how_status_pending),
+                            stringResource(Res.string.whatsapp_binding_pending_help, state.groupName.orEmpty()),
+                            WhatsAppBindingTags.Empty,
+                        )
+                        state.bound -> WhatsAppBindingBound(state, onIntent)
+                        else -> WhatsAppBindingEmpty(state, onIntent)
+                    }
                     // O número do Saqz saiu do grupo: reabilitar não traz de volta, colar o link sim.
                     if (state.bound && state.status == GroupWhatsAppStatus.BROKEN) WhatsAppBindingRelink(state, onIntent)
                     SaqzButton(
@@ -209,6 +233,7 @@ private fun WhatsAppBindingRelink(state: WhatsAppBindingState, onIntent: (WhatsA
         tag = WhatsAppBindingTags.Relink,
     )
 
+@Suppress("DEPRECATION")
 @Composable
 private fun WhatsAppBindingLinkForm(
     state: WhatsAppBindingState,
@@ -222,6 +247,43 @@ private fun WhatsAppBindingLinkForm(
         hint = hint,
         modifier = Modifier.testTag(tag),
     ) {
+        if (state.status == GroupWhatsAppStatus.PENDING_APPROVAL && state.inviteLink.isNotBlank() && !state.invalidLink) {
+            SaqzButton(
+                label = stringResource(Res.string.whatsapp_binding_check),
+                onClick = { onIntent(WhatsAppBindingIntent.Link) },
+                enabled = !state.saving,
+                loading = state.saving,
+                fullWidth = true,
+                modifier = Modifier.testTag(WhatsAppBindingTags.Link),
+            )
+            return@GroupFormCard
+        }
+        val clipboard = LocalClipboardManager.current
+        var pasteFailed by remember(state.inviteLink) { mutableStateOf(false) }
+        Text(
+            stringResource(Res.string.whatsapp_binding_copy_steps),
+            style = SaqzTheme.typography.support,
+            color = SaqzTheme.colors.textSecondary,
+        )
+        SaqzButton(
+            label = stringResource(Res.string.whatsapp_binding_paste),
+            onClick = {
+                val invite = runCatching { whatsAppInviteFromText(clipboard.getText()?.text.orEmpty()) }.getOrNull()
+                pasteFailed = invite == null
+                if (invite != null) onIntent(WhatsAppBindingIntent.ChangeInviteLink(invite))
+            },
+            enabled = !state.saving,
+            fullWidth = true,
+            variant = SaqzButtonVariant.Secondary,
+            modifier = Modifier.testTag(WhatsAppBindingTags.Paste),
+        )
+        if (pasteFailed) {
+            Text(
+                stringResource(Res.string.whatsapp_binding_paste_failed),
+                style = SaqzTheme.typography.support,
+                color = SaqzTheme.colors.errorForeground,
+            )
+        }
         SaqzInput(
             value = state.inviteLink,
             onValueChange = { onIntent(WhatsAppBindingIntent.ChangeInviteLink(it)) },
@@ -272,6 +334,7 @@ private fun WhatsAppBindingBound(state: WhatsAppBindingState, onIntent: (WhatsAp
 }
 
 private fun GroupWhatsAppStatus.label(): StringResource = when (this) {
+    GroupWhatsAppStatus.PENDING_APPROVAL -> Res.string.whatsapp_how_status_pending
     GroupWhatsAppStatus.ACTIVE -> Res.string.whatsapp_binding_status_active
     GroupWhatsAppStatus.DISABLED -> Res.string.whatsapp_binding_status_disabled
     GroupWhatsAppStatus.BROKEN -> Res.string.whatsapp_binding_status_broken

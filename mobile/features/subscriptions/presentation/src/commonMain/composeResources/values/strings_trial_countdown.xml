@@ -3,7 +3,6 @@
     <!-- Folha de contagem do teste do Organizador e o resumo de uso (também no cartão do teste em Meu plano) -->
     <string name="trial_countdown_last_day">Hoje é o último dia do seu teste</string>
     <string name="trial_countdown_last_day_at">Seu teste termina hoje, às %1$s</string>
-    <string name="trial_countdown_subscribe_now">Assinar agora</string>
     <plurals name="trial_countdown_title">
         <item quantity="one">Falta %1$d dia do seu teste</item>
         <item quantity="other">Faltam %1$d dias do seu teste</item>
@@ -21,4 +20,13 @@
         <item quantity="other">%1$d atletas confirmados</item>
     </plurals>
     <string name="trial_usage_cash">%1$s no caixa</string>
+    <string name="trial_first_match">Seu primeiro jogo com o Saqz</string>
+    <string name="trial_auto_title">Seu vôlei no automático</string>
+    <string name="trial_auto_hint">Confira a conexão com o WhatsApp para enviar a primeira lista.</string>
+    <string name="trial_auto_results">%1$s · %3$d presenças em %2$d jogos com listas automáticas.</string>
+    <string name="trial_first_results">%1$s · %2$d presenças em 1 jogo com lista automática. Confira o próximo jogo.</string>
+    <string name="trial_auto_plan">Plano recomendado · %1$s</string>
+    <string name="trial_auto_consent">Você pode comparar os planos agora e decidir quando o teste terminar. Não há cobrança automática.</string>
+    <string name="trial_scheduled_title">Assinatura programada</string>
+    <string name="trial_scheduled_detail">Primeira cobrança de %1$s em %2$s. Você pode gerenciar o agendamento na web.</string>
 </resources>

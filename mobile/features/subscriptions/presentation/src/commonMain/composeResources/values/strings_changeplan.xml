@@ -30,4 +30,6 @@
     <string name="changeplan_pix_invoice">Abrir fatura</string>
     <string name="changeplan_back_catalog">Ver planos</string>
     <string name="changeplan_retry">Tentar novamente</string>
+    <string name="changeplan_weekly_game">1 jogo por semana</string>
+    <string name="changeplan_weekly_games">Até %1$d jogos por semana</string>
 </resources>

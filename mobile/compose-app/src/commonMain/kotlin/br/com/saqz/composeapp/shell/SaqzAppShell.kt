@@ -1,5 +1,6 @@
 package br.com.saqz.composeapp.shell
 
+import br.com.saqz.designsystem.saqzViewport
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import br.com.saqz.composeapp.resources.shell_nav_profile
 import br.com.saqz.core.common.analytics.SaqzAnalytics
 import br.com.saqz.designsystem.SaqzBottomNav
 import br.com.saqz.designsystem.SaqzIcons
+import br.com.saqz.designsystem.SaqzOrganizerTheme
 import br.com.saqz.designsystem.SaqzNavItem
 import br.com.saqz.designsystem.theme.SaqzTheme
 import org.jetbrains.compose.resources.stringResource
@@ -78,6 +80,8 @@ internal fun SaqzAppShell(
     catalogEnabled: Boolean = false,
     initialCatalogOpen: Boolean = false,
     initialTab: String = SaqzShellHomeTab,
+    currentTab: String? = null,
+    onSelectTab: ((String) -> Unit)? = null,
     financeTabVisible: Boolean = false,
     groupsTab: @Composable () -> Unit = {},
     homeTab: @Composable (onOpenGroups: () -> Unit) -> Unit = {},
@@ -103,7 +107,9 @@ internal fun SaqzAppShell(
     // contrato, só [initialCatalogOpen] liga — é o que os testes de back usam. Upgrade: o
     // gesto chama `catalogOpen = true` aqui, ainda atrás de [catalogEnabled].
     var catalogOpen by rememberSaveable { mutableStateOf(initialCatalogOpen) }
-    var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
+    var savedTab by rememberSaveable { mutableStateOf(initialTab) }
+    val selectedTab = currentTab ?: savedTab
+    val selectTab: (String) -> Unit = onSelectTab ?: { savedTab = it }
     val navItems = shellNavItems(financeTabVisible)
     // VUL-200: a aba ativa é sempre uma aba que a barra desenha; a que não está lá cai na
     // Início. Dois casos são reais hoje — um `initialTab` desconhecido, e o `"jogos"` que
@@ -137,7 +143,7 @@ internal fun SaqzAppShell(
     ) {
         // Acima do conteúdo e fora do `Box` com peso: a faixa empurra a aba para baixo em
         // vez de flutuar sobre ela — nada do que a pessoa ia tocar fica coberto.
-        banner { selectedTab = SaqzShellHomeTab }
+        banner { selectTab(SaqzShellHomeTab) }
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -151,7 +157,7 @@ internal fun SaqzAppShell(
             ) {
                 when (activeTab) {
                     SaqzShellGroupsTab -> groupsTab()
-                    SaqzShellHomeTab -> homeTab { selectedTab = SaqzShellGroupsTab }
+                    SaqzShellHomeTab -> homeTab { selectTab(SaqzShellGroupsTab) }
                     SaqzShellProfileTab -> profileTab()
                     SaqzShellFinanceTab -> financeTab()
                     // Inalcançável: [activeTab] só assume id que [shellNavItems] desenha, e
@@ -162,21 +168,22 @@ internal fun SaqzAppShell(
                 }
             }
         }
-        SaqzBottomNav(
-            // Sem `when`: a barra só emite id que ela mesma desenha, e todo item da barra
-            // tem tela. O despacho é a atribuição.
-            items = navItems,
-            activeId = activeTab,
-            onSelect = { selectedTab = it },
-        )
+        ShellTabBar(navItems, activeTab, selectTab)
     }
 }
 
 @Composable
-private fun shellNavItems(financeTabVisible: Boolean) = listOfNotNull(
+internal fun ShellTabBar(items: List<SaqzNavItem>, activeTab: String, onSelect: (String) -> Unit) {
+    if (!saqzViewport().sideMenu) SaqzOrganizerTheme {
+        SaqzBottomNav(items, activeTab, onSelect)
+    }
+}
+
+@Composable
+internal fun shellNavItems(financeTabVisible: Boolean) = listOfNotNull(
     SaqzNavItem(SaqzShellHomeTab, stringResource(Res.string.shell_nav_home), SaqzIcons.Home),
     SaqzNavItem(SaqzShellGroupsTab, stringResource(Res.string.shell_nav_groups), SaqzIcons.Users),
-    SaqzNavItem(SaqzShellFinanceTab, stringResource(Res.string.shell_nav_finance), SaqzIcons.CreditCard)
+    SaqzNavItem(SaqzShellFinanceTab, stringResource(Res.string.shell_nav_finance), SaqzIcons.Wallet)
         .takeIf { financeTabVisible },
     SaqzNavItem(SaqzShellProfileTab, stringResource(Res.string.shell_nav_profile), SaqzIcons.User),
 )

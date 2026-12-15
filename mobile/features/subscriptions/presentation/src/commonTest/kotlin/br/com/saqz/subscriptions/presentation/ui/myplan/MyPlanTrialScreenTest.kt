@@ -68,7 +68,7 @@ class MyPlanTrialScreenTest {
     @Test
     fun availableTrialHasNotStartedYet() = runComposeUiTest {
         setContent { SaqzTheme { MyPlanScreen(trialState(TrialStatus.Available), {}, {}) } }
-        onNodeWithText("Teste o Organizador por 14 dias. O prazo começa ao criar o primeiro grupo.").assertExists()
+        onNodeWithText("Teste o Organizador por 21 dias. O prazo começa ao criar o primeiro grupo.").assertExists()
     }
 
     @Test

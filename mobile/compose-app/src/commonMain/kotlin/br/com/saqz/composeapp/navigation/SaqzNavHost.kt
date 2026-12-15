@@ -1,5 +1,7 @@
 package br.com.saqz.composeapp.navigation
 
+import br.com.saqz.composeapp.shell.SaqzShellGroupsTab
+import br.com.saqz.composeapp.shell.SaqzShellHomeTab
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -183,6 +185,8 @@ internal fun SaqzNavHost(
     ) { defaultAccessBackStack() },
     modifier: Modifier = Modifier,
     catalogEnabled: Boolean = false,
+    initialGroupId: String? = null,
+    openWebCheckout: ((() -> Unit) -> Unit)? = null,
 ) {
     // A primeira passagem depois de uma recriação do host não é transição de sessão: o
     // `LaunchedEffect` roda de novo com o mesmo `SignedOut` de sempre, e canonicalizar ali
@@ -294,6 +298,15 @@ internal fun SaqzNavHost(
     }
     // Uma linha para as ~45 rotas: rota nova entra sozinha. Só o nome da classe, nunca os campos.
     val topRoute = backStack.lastOrNull()
+    // Depois da autenticação, o botão do onboarding abre o grupo uma única vez.
+    var pendingGroup by rememberSaveable { mutableStateOf(initialGroupId) }
+    LaunchedEffect(sessionReady, topRoute, pendingGroup) {
+        val groupId = pendingGroup ?: return@LaunchedEffect
+        if (sessionReady && topRoute is SaqzShellDestination) {
+            pendingGroup = null
+            backStack.add(GroupsRoute.Details(groupId))
+        }
+    }
     val launchStack = backStack.filter { it.isAvailableAtLaunch() }.ifEmpty { listOf(AccessRoute.Starting) }
     LaunchedEffect(backStack.toList()) { backStack.removeAll { !it.isAvailableAtLaunch() } }
     // Voltar de qualquer tela (botão do app, gesto ou tecla do sistema) deixa Início e grupo com dado
@@ -428,9 +441,7 @@ internal fun SaqzNavHost(
         }
     }
     val onboardingCoordinator = koinInject<br.com.saqz.access.presentation.appaccess.AppOnboardingAuthCoordinator>()
-    // Onboarding é uma vez por conta e só no primeiro grupo criado: o guia aparece enquanto este
-    // for o único grupo de que a conta é dona. Com um segundo grupo, ou em grupo em que a pessoa
-    // só entrou, não há guia.
+    // O primeiro jogo do único grupo da conta tem um atalho para o convite.
     val isOnlyOwnedGroup: (String) -> Boolean = { groupId ->
         (state.session as? SessionAccessState.Ready)?.session?.isOnlyOwnedGroup(groupId) == true
     }
@@ -448,6 +459,12 @@ internal fun SaqzNavHost(
     // (SubscriptionPlansNavigation.kt). Ao voltar, o plano e o acesso se atualizam.
     val subscriptionGateway = koinInject<br.com.saqz.subscriptions.domain.subscription.SubscriptionGateway>()
     var openingPlans by remember { mutableStateOf(false) }
+    val checkoutReturn: () -> Unit = {
+        myPlanRefreshVersion++
+        groupDetailsRefreshVersion++
+        homeRefreshVersion++
+        onIntent(AccessIntent.Session(SessionIntent.RefreshAccess))
+    }
     val openPlans: (PlansEntry) -> Unit = { entry ->
         // Toques repetidos (push, folha, central) enquanto a consulta roda abrem uma tela só.
         if (!openingPlans) {
@@ -458,11 +475,28 @@ internal fun SaqzNavHost(
                 } finally {
                     openingPlans = false
                 }
-                backStack.openSubscriptionPlans(subscription, entry)
+                if (openWebCheckout != null && subscription.needsCheckout()) {
+                    openWebCheckout(checkoutReturn)
+                } else {
+                    backStack.openSubscriptionPlans(subscription, entry)
+                }
             }
         }
     }
+    val trialGateway = koinInject<br.com.saqz.subscriptions.domain.trial.TrialGateway>()
     val openSubscriptionPlans: () -> Unit = { openPlans(PlansEntry.Default) }
+    suspend fun openTrialNotice(groupId: String?) {
+        val trial = (trialGateway.ownerTrial() as? SaqzResult.Success)?.value
+        when {
+            trial == null || trial.scheduleActive -> backStack.add(SubscriptionsRoute.MyPlan)
+            trial.status == br.com.saqz.subscriptions.domain.trial.TrialStatus.Active &&
+                (trial.usage?.automaticGames ?: 0) < 2 -> {
+                if (groupId != null) backStack.add(GroupsRoute.Details(groupId))
+                else if (backStack.none { it is GroupsRoute.Notifications }) backStack.add(GroupsRoute.Notifications())
+            }
+            else -> openSubscriptionPlans()
+        }
+    }
     LaunchedEffect(notificationOpenPending, state.session) {
         val opened = notificationOpenPending ?: return@LaunchedEffect
         if (state.session is SessionAccessState.Ready) {
@@ -480,14 +514,20 @@ internal fun SaqzNavHost(
             } else if (groupId != null && gameId != null && opened.pickPosition) {
                 backStack.add(GroupsRoute.PositionPicker(groupId, gameId, PositionPickerOrigin.Push.routeValue))
             } else if (groupId != null && gameId != null) backStack.add(GroupsRoute.GameDetail(groupId, gameId))
-            else if (opened.channel == "TRIAL_ENDING") openSubscriptionPlans()
+            else if (opened.channel == "TRIAL_ENDING") openTrialNotice(groupId)
             else if (backStack.none { it is GroupsRoute.Notifications }) backStack.add(GroupsRoute.Notifications())
             notificationOpen.consume()
         }
     }
-    CompositionLocalProvider(
-        LocalOpenSubscriptionPlans provides openSubscriptionPlans,
-    ) {
+    val shell = launchStack.firstOrNull() as? SaqzShellDestination
+    val selectedTab = rememberSaveable(shell) { mutableStateOf(shell?.resolvedTab() ?: SaqzShellHomeTab) }
+    val selectDashboardTab: (String) -> Unit = { tab ->
+        if (sessionReady && shell != null) {
+            selectedTab.value = tab
+            while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+        }
+    }
+    val navigation: @Composable () -> Unit = {
         NavDisplay(
             backStack = launchStack,
             // O `NavDisplay` só habilita o back quando há entrada anterior
@@ -629,12 +669,18 @@ internal fun SaqzNavHost(
                     SaqzAppShell(
                         catalogEnabled = catalogEnabled,
                         initialTab = route.resolvedTab(),
+                        currentTab = selectedTab.value,
+                        onSelectTab = { selectedTab.value = it },
                         financeTabVisible = state.session.isAccountOwner(),
                         financeTab = {
-                            FinanceOverviewRoot(onOpenGroup = { backStack.add(FinanceRoute.GroupCashbox(it)) })
+                            FinanceOverviewRoot(
+                                onOpenGroup = { backStack.add(FinanceRoute.GroupCashbox(it)) },
+                                onNewEntry = { groupId, out -> backStack.add(FinanceRoute.NewEntry(groupId, out = out)) },
+                            )
                         },
                         homeTab = { onOpenGroups ->
                             HomeRoot(
+                                trialProgress = { TrialCountdownHost(sessionReady, openSubscriptionPlans) },
                                 refreshVersion = homeRefreshVersion,
                                 onOpenGroup = { backStack.add(GroupsRoute.Details(it)) },
                                 onOpenGroups = onOpenGroups,
@@ -730,6 +776,7 @@ internal fun SaqzNavHost(
                             // a lista só enquanto o shell é quem a desenha.
                             GroupListRoot(
                                 onOpenGroup = { backStack.add(GroupsRoute.Details(it)) },
+                                onCreateGame = { backStack.add(GroupsRoute.GameEditor(it)) },
                                 // Com plano ativo com vaga de grupo o "+" de 2n atalha direto
                                 // para o 2a (`GroupListEffect.OpenCreateGroup`); sem plano
                                 // entitulador — ou limite atingido — ele abre o gate de assinatura;
@@ -971,7 +1018,10 @@ internal fun SaqzNavHost(
                         onBack = pop,
                         onOpenChangePlan = { backStack.add(SubscriptionsRoute.ChangePlan) },
                         // Trial vencido ou assinatura encerrada ("Assinar de novo"): a loja do aparelho pelo portão.
-                        onOpenSubscribe = { backStack.add(SubscribeForAccess) },
+                        onOpenSubscribe = {
+                            if (openWebCheckout != null) openWebCheckout(checkoutReturn)
+                            else backStack.add(SubscribeForAccess)
+                        },
                         refreshVersion = myPlanRefreshVersion,
                         onManageStoreSubscription = if (storeCheckout.canManageSubscriptions) {
                             { storeCheckout.manageSubscriptions { myPlanRefreshVersion++ } }
@@ -979,7 +1029,7 @@ internal fun SaqzNavHost(
                             null
                         },
                         deviceStore = storeCheckout.deviceStore,
-                        purchasesAvailable = storeCheckout.anyPurchaseAvailable,
+                        purchasesAvailable = openWebCheckout != null || storeCheckout.anyPurchaseAvailable,
                     )
                 }
                 entry<SubscriptionsRoute.ChangePlan> {
@@ -1047,7 +1097,7 @@ internal fun SaqzNavHost(
                                 }
                             }
                         },
-                        purchasesAvailable = storeCheckout.anyPurchaseAvailable,
+                        purchasesAvailable = openWebCheckout != null || storeCheckout.anyPurchaseAvailable,
                     ) {
                         GroupSetupDestination(
                             mode = GroupSetupMode.Create,
@@ -1099,38 +1149,41 @@ internal fun SaqzNavHost(
                     WhatsAppBindingRoot(groupId = route.groupId, onBack = pop)
                 }
                 entry<GroupsRoute.Details> { route ->
-                    GroupDetailsRoot(
-                        groupId = route.groupId,
-                        photoFailed = route.photoFailed,
-                        // Onboarding é uma vez por conta e só no primeiro grupo criado: o guia
-                        // aparece enquanto este for o único grupo de que a conta é dona. Com um
-                        // segundo grupo, ou em grupo em que a pessoa só entrou, não há guia.
-                        onboardingGroup = isOnlyOwnedGroup(route.groupId),
-                        onBack = pop,
-                        gameCreatedToast = gameCreatedToastGroupId == route.groupId,
-                        onConsumeGameCreatedToast = { gameCreatedToastGroupId = null },
-                        paymentsEnabled = true,
-                        onEffect = { effect ->
-                            if (effect is GroupDetailsEffect.OpenPayment) {
-                                backStack.add(AthleteChargesRoute(effect.groupId, effect.groupName))
-                            } else if (effect is GroupDetailsEffect.Left) {
-                                onIntent(AccessIntent.Session(SessionIntent.MembershipRemoved(route.groupId)))
-                                profileRefreshVersion++
-                                backStack.resetTo(SaqzShellDestination.Groups)
-                            } else if (effect is GroupDetailsEffect.OpenCreateGame) {
-                                // Só o guia do primeiro grupo leva do jogo criado ao convite.
-                                backStack.add(
-                                    GroupsRoute.GameEditor(
-                                        effect.groupId,
-                                        firstGame = effect.firstGame && isOnlyOwnedGroup(route.groupId),
-                                    ),
-                                )
-                            } else {
-                                backStack.onDetailsEffect(effect, pop)
-                            }
-                        },
-                        refreshVersion = groupDetailsRefreshVersion,
-                    )
+                    GroupWorkspace(
+                        authenticated = sessionReady && shell != null,
+                        financeVisible = state.session.isAccountOwner(),
+                        onSelect = selectDashboardTab,
+                    ) {
+                        GroupDetailsRoot(
+                            groupId = route.groupId,
+                            photoFailed = route.photoFailed,
+                            onlyOwnedGroup = isOnlyOwnedGroup(route.groupId),
+                            onBack = pop,
+                            gameCreatedToast = gameCreatedToastGroupId == route.groupId,
+                            onConsumeGameCreatedToast = { gameCreatedToastGroupId = null },
+                            paymentsEnabled = true,
+                            onEffect = { effect ->
+                                if (effect is GroupDetailsEffect.OpenPayment) {
+                                    backStack.add(AthleteChargesRoute(effect.groupId, effect.groupName))
+                                } else if (effect is GroupDetailsEffect.Left) {
+                                    onIntent(AccessIntent.Session(SessionIntent.MembershipRemoved(route.groupId)))
+                                    profileRefreshVersion++
+                                    backStack.resetTo(SaqzShellDestination.Groups)
+                                } else if (effect is GroupDetailsEffect.OpenCreateGame) {
+                                    // Só o primeiro grupo leva do jogo criado ao convite.
+                                    backStack.add(
+                                        GroupsRoute.GameEditor(
+                                            effect.groupId,
+                                            firstGame = effect.firstGame && isOnlyOwnedGroup(route.groupId),
+                                        ),
+                                    )
+                                } else {
+                                    backStack.onDetailsEffect(effect, pop)
+                                }
+                            },
+                            refreshVersion = groupDetailsRefreshVersion,
+                        )
+                    }
                 }
                 entry<GroupsRoute.Invite> { route ->
                     GroupInviteRoot(
@@ -1269,8 +1322,7 @@ internal fun SaqzNavHost(
                             // Pedido para entrar: abre Convidar, onde ficam os pedidos para aprovar.
                             backStack.add(GroupsRoute.Invite(effect.groupId))
                         } else if (effect.channel == br.com.saqz.groups.domain.communication.CommunicationChannel.TRIAL_ENDING) {
-                            // Fim do teste: leva à mesma tela de planos do diálogo de assinatura.
-                            openSubscriptionPlans()
+                            scope.launch { openTrialNotice(effect.groupId) }
                         } else if (effect.channel == br.com.saqz.groups.domain.communication.CommunicationChannel.CHARGE ||
                             effect.channel == br.com.saqz.groups.domain.communication.CommunicationChannel.FIRST_MEMBER ||
                             effect.channel == br.com.saqz.groups.domain.communication.CommunicationChannel.AUTO_CONFIRMATION
@@ -1407,8 +1459,22 @@ internal fun SaqzNavHost(
             },
             modifier = modifier.testTag(SaqzDestinationHostTag),
         )
-        // Faltam N dias do teste: sobreposição, por isso depois da pilha.
-        TrialCountdownHost(sessionReady = sessionReady, onViewPlans = openSubscriptionPlans)
+    }
+    CompositionLocalProvider(
+        LocalOpenSubscriptionPlans provides openSubscriptionPlans,
+    ) {
+        if (openWebCheckout == null) {
+            navigation()
+        } else {
+            WebWorkspace(
+                route = topRoute,
+                authenticated = sessionReady && shell != null,
+                financeVisible = state.session.isAccountOwner(),
+                selected = if (topRoute is GroupsRoute) SaqzShellGroupsTab else selectedTab.value,
+                onSelect = selectDashboardTab,
+                content = navigation,
+            )
+        }
     }
 }
 

@@ -50,7 +50,6 @@ import br.com.saqz.groups.port.GroupDraftReadResult
 import br.com.saqz.groups.port.GroupDraftStorePort
 import br.com.saqz.groups.port.GroupDraftWriteResult
 import br.com.saqz.groups.port.GroupLinkEventListener
-import br.com.saqz.groups.port.GroupOnboardingMemory
 import br.com.saqz.groups.port.GroupOnboardingMemoryPort
 import br.com.saqz.groups.port.GroupOperationResult
 import br.com.saqz.groups.port.GroupResultCallback
@@ -292,8 +291,6 @@ private object TestExpenseDraftStore : ExpenseDraftStorePort {
 }
 
 private object TestGroupOnboardingMemoryPort : GroupOnboardingMemoryPort {
-    override fun readMemory(groupId: String, done: (GroupOnboardingMemory) -> Unit) = done(GroupOnboardingMemory())
-    override fun writeMemory(groupId: String, memory: GroupOnboardingMemory, done: (Boolean) -> Unit) = done(true)
     override fun isSheetSeen(sheetId: String, done: (Boolean) -> Unit) = done(false)
     override fun markSheetSeen(sheetId: String, done: (Boolean) -> Unit) = done(true)
 }

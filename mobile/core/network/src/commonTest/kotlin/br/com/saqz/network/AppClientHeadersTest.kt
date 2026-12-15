@@ -104,13 +104,13 @@ class AppClientHeadersTest {
     }
 
     @Test
-    fun `only the two known platforms are sent`() = runTest {
-        listOf("android", "ios").forEach { platform ->
+    fun `only the known platforms are sent`() = runTest {
+        listOf("android", "ios", "web").forEach { platform ->
             val seen = mutableListOf<Identification>()
             client(AppClient(platform, "1.0.3", "14"), seen).execute(HttpMethod.Get, "probe", serializer<Probe>())
             assertEquals(listOf(Identification(platform, "1.0.3", "14")), seen)
         }
-        listOf("", "web", "Android", "IOS", "desktop", "ios ", "android;ios").forEach { platform ->
+        listOf("", "Android", "IOS", "desktop", "ios ", "android;ios").forEach { platform ->
             val seen = mutableListOf<Identification>()
 
             val result = client(AppClient(platform, "1.0.3", "14"), seen)

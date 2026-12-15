@@ -10,11 +10,7 @@ import br.com.saqz.subscriptions.presentation.countdown.TrialCountdownViewModel
 import br.com.saqz.subscriptions.presentation.ui.countdown.TrialCountdownSheet
 import org.koin.compose.viewmodel.koinViewModel
 
-/**
- * Folha "Faltam N dias do seu teste" ao abrir o app (e ao voltar a ele) nos últimos 3 dias do teste, no máximo
- * uma vez por dia. Quem decide é o servidor; "Ver planos" abre a mesma tela de planos do diálogo de assinatura.
- * Último filho do Box que ocupa a tela, porque a folha é uma sobreposição.
- */
+/** Progresso na Home e oferta única após dois jogos com lista automática. */
 @Composable
 internal fun TrialCountdownHost(
     sessionReady: Boolean,
@@ -28,6 +24,15 @@ internal fun TrialCountdownHost(
     LifecycleResumeEffect(viewModel, sessionReady) {
         if (sessionReady) viewModel.onIntent(TrialCountdownIntent.Check)
         onPauseOrDispose { }
+    }
+    if (!sessionReady) return
+    state.scheduledCard?.let { schedule ->
+        br.com.saqz.designsystem.SaqzCard {
+            br.com.saqz.subscriptions.presentation.ui.countdown.ScheduledTrialSummary(schedule)
+        }
+    }
+    if (state.showCard && !state.visible) {
+        br.com.saqz.subscriptions.presentation.ui.countdown.TrialProgressCard(state.daysLeft, state.usage, onViewPlans)
     }
     if (state.visible) {
         TrialCountdownSheet(

@@ -230,11 +230,15 @@ data class FinanceOverviewPeriod(
 )
 
 data class FinanceOverviewTotals(
+    /** Soma dos saldos acumulados dos grupos, sem recorte de período. */
     val balanceCents: Long,
     val inCents: Long,
     val outCents: Long,
     val pendingCents: Long,
-)
+) {
+    /** Saldo do período: o que entrou menos o que saiu. */
+    val periodBalanceCents: Long get() = inCents - outCents
+}
 
 data class FinanceOverviewGroupStatus(
     val pendingMonthlyCount: Int,
@@ -244,9 +248,20 @@ data class FinanceOverviewGroupStatus(
 data class FinanceOverviewGroup(
     val id: String,
     val name: String,
+    /** Saldo acumulado do caixa do grupo (com o saldo inicial), sem recorte de período. */
     val balanceCents: Long,
     val status: FinanceOverviewGroupStatus,
-)
+    /** Entradas do período pedido, pelas mesmas regras de [FinanceOverviewTotals.inCents]; `null` no servidor antigo. */
+    val inCents: Long? = null,
+    /** Saídas do período pedido; `null` no servidor antigo. */
+    val outCents: Long? = null,
+    /** Cobranças pendentes que vencem no período pedido; `null` no servidor antigo. */
+    val pendingCents: Long? = null,
+) {
+    /** Saldo do período (entrou − saiu); `null` quando o servidor não mandou os dois. */
+    val periodBalanceCents: Long?
+        get() = if (inCents != null && outCents != null) inCents - outCents else null
+}
 
 data class FinanceOverviewTransaction(
     val id: String,

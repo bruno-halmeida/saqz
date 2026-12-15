@@ -19,6 +19,7 @@ import br.com.saqz.groups.presentation.GroupUiError
 import br.com.saqz.groups.presentation.sampleAttendanceDetail
 import br.com.saqz.groups.presentation.sampleGame
 import br.com.saqz.groups.presentation.sampleGroup
+import br.com.saqz.groups.presentation.sampleRosterEntry
 import br.com.saqz.groups.presentation.sampleVersionedAttendanceMutation
 import br.com.saqz.groups.presentation.sampleVersionedGroup
 import kotlinx.coroutines.CompletableDeferred
@@ -81,6 +82,55 @@ class GroupListViewModelTest {
         assertEquals("São Paulo", viewModel.state.value.groups.single().place)
         assertEquals("/api/groups/group-1/photo?v=2", viewModel.state.value.groups.single().photoUrl)
         assertNull(viewModel.state.value.groups.single().nextGame)
+        assertEquals(GroupRole.ADMIN, viewModel.state.value.groups.single().role)
+    }
+
+    @Test
+    fun `the card counts the active people of the group from the roster`() = runTest {
+        val athlete = FakeAthleteGateway(
+            ownProfileResult = membershipProfile(),
+            rosterResult = SaqzResult.Success(listOf(sampleRosterEntry(), sampleRosterEntry(), sampleRosterEntry())),
+        )
+
+        assertEquals(3, loadedList(athlete).state.value.groups.single().memberCount)
+    }
+
+    @Test
+    fun `a roster failure keeps the list and leaves the card with the role only`() = runTest {
+        val athlete = FakeAthleteGateway(
+            ownProfileResult = membershipProfile(),
+            rosterResult = SaqzResult.Failure(
+                br.com.saqz.groups.domain.athlete.AthleteError.DataFailure(DataError.NotFound),
+            ),
+        )
+        val viewModel = loadedList(athlete)
+
+        assertFalse(viewModel.state.value.loadFailed)
+        assertNull(viewModel.state.value.groups.single().memberCount)
+    }
+
+    @Test
+    fun `schedule on a manager card without game opens the game editor of that group`() = runTest {
+        val viewModel = loadedList(FakeAthleteGateway(ownProfileResult = membershipProfile()))
+
+        viewModel.onIntent(GroupListIntent.CreateGame("group-1"))
+
+        assertEquals(GroupListEffect.OpenCreateGame("group-1"), viewModel.effects.first())
+    }
+
+    @Test
+    fun `schedule is ignored for an athlete card`() = runTest {
+        val profile = membershipProfile().let { result ->
+            SaqzResult.Success(
+                result.value.copy(memberships = result.value.memberships.map { it.copy(role = GroupRole.ATHLETE) }),
+            )
+        }
+        val viewModel = loadedList(FakeAthleteGateway(ownProfileResult = profile))
+
+        viewModel.onIntent(GroupListIntent.CreateGame("group-1"))
+        viewModel.onIntent(GroupListIntent.OpenGroup("group-1"))
+
+        assertEquals(GroupListEffect.OpenGroup("group-1"), viewModel.effects.first())
     }
 
     @Test
@@ -345,7 +395,7 @@ class GroupListViewModelTest {
     // ---- GER-003 · ordem, resumo e a folha do "Confirmar"
 
     private fun card(name: String, attendance: GroupCardAttendance?, startsAt: Long = 0) = GroupCardUi(
-        id = name, name = name, isAdmin = false,
+        id = name, name = name, role = GroupRole.ATHLETE,
         nextGame = attendance?.let {
             GroupCardGameUi(
                 gameId = "g-$name", weekday = "QUI", day = "29", time = "19h30", live = false, confirmedCount = 1,

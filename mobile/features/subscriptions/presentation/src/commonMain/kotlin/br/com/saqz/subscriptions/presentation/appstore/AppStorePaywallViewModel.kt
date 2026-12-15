@@ -1,5 +1,8 @@
 package br.com.saqz.subscriptions.presentation.appstore
 
+import br.com.saqz.subscriptions.domain.trial.TrialAccess
+import br.com.saqz.subscriptions.domain.trial.TrialStatus
+import br.com.saqz.subscriptions.domain.trial.TrialGateway
 import androidx.lifecycle.viewModelScope
 import br.com.saqz.core.common.analytics.SaqzAnalytics
 import br.com.saqz.core.common.mvi.MviViewModel
@@ -36,6 +39,7 @@ class AppStorePaywallViewModel(
     private val store: PaywallStore,
     private val subscriptions: SubscriptionGateway,
     private val coupons: CampaignCouponGateway,
+    private val trials: TrialGateway? = null,
 ) : MviViewModel<AppStorePaywallState, AppStorePaywallIntent, AppStorePaywallEffect>(
     AppStorePaywallState(store = store.kind),
 ) {
@@ -96,6 +100,7 @@ class AppStorePaywallViewModel(
     private fun openCoupon() {
         val current = state.value
         if (current.phase != AppStorePaywallPhase.Ready || current.isBusy) return
+        if (current.previewOnly) return
         val plan = current.coupon?.plan ?: current.plans.firstOrNull { it.offer(current.cycle) != null }?.plan ?: return
         update { it.copy(couponSheet = PaywallCouponSheet(code = current.coupon?.code.orEmpty(), plan = plan)) }
     }
@@ -152,8 +157,8 @@ class AppStorePaywallViewModel(
 
     private fun purchaseWithCoupon() {
         val current = state.value
+        if (current.previewOnly || current.phase != AppStorePaywallPhase.Ready || current.isBusy) return
         val coupon = current.coupon?.takeIf { it.cycle == current.cycle } ?: return
-        if (current.phase != AppStorePaywallPhase.Ready || current.isBusy) return
         coupon.purchaseOfferId?.let { return purchase(it) }
         val url = coupon.redeemUrl ?: return
         update { it.copy(awaitingRedeem = true, notice = AppStorePaywallNotice.CouponRedeemOpened) }
@@ -181,7 +186,7 @@ class AppStorePaywallViewModel(
         viewModelScope.launch {
             val next = loadPhase()
             if (generation != loadGeneration) return@launch
-            update { it.copy(phase = next.phase, plans = next.plans) }
+            update { it.copy(phase = next.phase, plans = next.plans, trial = next.trial) }
         }
     }
 
@@ -193,7 +198,16 @@ class AppStorePaywallViewModel(
         }
         // Quem já assina pela web ou pela outra loja não compra de novo aqui: seriam duas cobranças.
         val elsewhere = current != null && current.entitled && current.provider != store.provider
-        return if (elsewhere) LoadedPaywall(AppStorePaywallPhase.Unavailable) else loadCatalog(current)
+        return if (elsewhere) LoadedPaywall(AppStorePaywallPhase.Unavailable) else loadOffersAndTrial(current)
+    }
+
+    private suspend fun loadOffersAndTrial(current: MySubscription?): LoadedPaywall {
+        // O início do teste do Saqz independe da data de compra na loja.
+        val trial = if (trials != null && current?.entitled != true) {
+            val access = (trials.ownerTrial() as? SaqzResult.Success)?.value ?: return LoadFailed
+            access.takeIf { it.status == TrialStatus.Active || it.scheduleActive }
+        } else null
+        return loadCatalog(current).copy(trial = trial)
     }
 
     private suspend fun loadCatalog(current: MySubscription?): LoadedPaywall {
@@ -209,6 +223,7 @@ class AppStorePaywallViewModel(
     private fun purchase(offerId: String) {
         val current = state.value
         if (current.phase != AppStorePaywallPhase.Ready || current.isBusy) return
+        if (current.previewOnly) return
         val couponOffer = current.coupon?.purchaseOfferId == offerId
         val offer = current.plans.firstNotNullOfOrNull { plan ->
             listOfNotNull(plan.monthly, plan.annual).firstOrNull { it.productId == offerId }
@@ -288,7 +303,11 @@ class AppStorePaywallViewModel(
         data class Message(val message: PaywallCouponMessage) : CouponResult
     }
 
-    private class LoadedPaywall(val phase: AppStorePaywallPhase, val plans: List<AppStorePaywallPlanUi> = emptyList())
+    private data class LoadedPaywall(
+        val phase: AppStorePaywallPhase,
+        val plans: List<AppStorePaywallPlanUi> = emptyList(),
+        val trial: TrialAccess? = null,
+    )
 
     private companion object {
         val LoadFailed = LoadedPaywall(AppStorePaywallPhase.LoadFailed)

@@ -136,8 +136,25 @@ internal abstract class InstalledE2e(private val scenarioName: String) {
 
     protected fun openGroup(id: String = group) {
         groups()
+        listCard(id)
         click("group-list-group-$id")
         waitTag("group-details")
+    }
+
+    /**
+     * Espera o cartão do grupo na aba Grupos. Os cartões são altos e a grade só compõe o que aparece: rola até a linha
+     * de título do cartão (tag `group-list-group-<id>`) antes de esperar a tag.
+     */
+    protected fun listCard(id: String) {
+        val tag = "group-list-group-$id"
+        ui.waitUntil(20_000) {
+            ui.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().isNotEmpty() ||
+                ui.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
+        if (ui.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().size == 1) {
+            ui.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
+        }
+        waitTag(tag)
     }
 
     protected fun back() {
@@ -232,6 +249,26 @@ internal abstract class InstalledE2e(private val scenarioName: String) {
             ui.onRoot(useUnmergedTree = true).printToLog("E2eFailure[$text]")
             throw failure
         }
+    }
+
+    /**
+     * A resposta registrada no cartão do próximo jogo do grupo: o selo "Você vai ⌄" / "Não vou ⌄" ao lado de "Próximo
+     * jogo" (tag `group-game-response-change`), que é também o "Alterar". Com a resposta salva os botões Vou/Não vou
+     * somem do rodapé.
+     */
+    protected fun waitAnswer(text: String) {
+        val answer = hasTestTag("group-game-response-change") and hasText(text)
+        try {
+            ui.waitUntil(20_000) {
+                ui.onAllNodes(answer).fetchSemanticsNodes().size == 1 &&
+                    ui.onAllNodesWithTag("group-game-response-going").fetchSemanticsNodes().isEmpty() &&
+                    ui.onAllNodesWithTag("group-game-response-not-going").fetchSemanticsNodes().isEmpty()
+            }
+        } catch (failure: ComposeTimeoutException) {
+            ui.onRoot(useUnmergedTree = true).printToLog("E2eFailure[answer:$text]")
+            throw failure
+        }
+        ui.onNode(answer).performScrollTo().assertIsDisplayed()
     }
 
     protected fun waitGone(tag: String) {

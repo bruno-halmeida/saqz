@@ -33,7 +33,7 @@ JG11 é criado logo no começo da rodada.
 
 **Conferir**
 - Com a prioridade desligada (contorno do PC-01): aparece "Presença confirmada. Bom jogo!", e o cartão
-  vira "Sua resposta" com a confirmação e "Alterar". No grupo, ORG vê "Vão" com 1 e ATL em "Confirmados"
+  mostra o botão "Você vai" para alterar a resposta. No grupo, ORG vê "Vão" com 1 e ATL em "Confirmados"
   na tela do jogo.
 - Com a prioridade ligada (padrão), o esperado é a espera até o prazo: o toast diz "Você entrou na lista de
   espera.", o cartão mostra "Lista de espera" com "Os mensalistas entram primeiro." e ORG vê ATL em "Na espera".
@@ -56,8 +56,8 @@ JG11 é criado logo no começo da rodada.
 
 **Quem:** ATL.
 
-1. No grupo, no cartão do jogo, tocar "Alterar" e depois "Não vou".
-2. Tocar "Alterar" de novo e depois "Vou".
+1. No grupo, no cartão do jogo, tocar "Você vai" e depois "Não vou".
+2. Tocar na resposta negativa e depois em "Vou".
 
 **Conferir**
 - Primeiro aparece "Sua vaga foi liberada."; depois, "Presença confirmada. Bom jogo!".
@@ -95,7 +95,7 @@ JG11 é criado logo no começo da rodada.
 
 **Quem:** ORG, logo depois de PROD-JG01, antes de qualquer resposta.
 
-1. No grupo, em "Esperando você", tocar "Avisar".
+1. No grupo, em "Para resolver", tocar "Avisar".
 
 **Conferir**
 - Ao lado do "Avisar" a linha diz, por exemplo, "2 pessoas sem resposta · e você" ("· e você" quando ORG
@@ -117,7 +117,7 @@ JG11 é criado logo no começo da rodada.
 **Conferir**
 - O editor explica "Vira horário fixo do grupo: os próximos jogos entram na agenda sozinhos." e "cada um avisa
   o grupo 4 dias antes."
-- O jogo marcado sai publicado e vira o primeiro jogo do horário fixo (o dia aparece em Gestão → "Jogos e
+- O jogo marcado sai publicado e vira o primeiro jogo do horário fixo (o dia aparece em Gerenciar grupo → "Jogos e
   horários"). Os das semanas seguintes não aparecem para ninguém, nem para ORG, até o anterior começar:
   aí o seguinte sai publicado sozinho, sem aviso, e os avisos só saem a partir de 4 dias antes da data (DEB-163).
 
@@ -163,7 +163,7 @@ JG11 é criado logo no começo da rodada.
 
 1. No jogo, tocar "Encerrar jogo e acertar".
 2. Em "Acerto do jogo", conferir a tela. Com avulsos para acertar ela traz "Custo do jogo" e "Registrar
-   aluguel da quadra". Sem avulsos esse botão não existe: ir a Gestão → "Caixa do grupo" → "Registrar" e
+   aluguel da quadra". Sem avulsos esse botão não existe: ir a Gerenciar grupo → "Caixa do grupo" → "Registrar" e
    lançar a saída de R$ 120,00 (como em PROD-FI04, descrição "Aluguel da quadra", categoria Quadra).
 3. Tocar "Encerrar acerto" (com avulsos, só depois de registrar o pagamento de todos).
 
@@ -171,8 +171,8 @@ JG11 é criado logo no começo da rodada.
 - A tela mostra "JOGO ENCERRADO" e os mensalistas como cobertos pela mensalidade ("Já estão cobertos pela
   mensalidade.").
 - A despesa de R$ 120,00 aparece no extrato do grupo e no saldo.
-- No primeiro jogo encerrado do grupo, ORG também vê o cartão "Primeiro jogo encerrado. E o acerto?",
-  que leva à mesma tela.
+- Com avulsos pendentes, ORG vê “Acertar o jogo” em “Para resolver” no grupo, inclusive no primeiro
+  jogo encerrado. A ação abre o acerto da partida.
 
 ## PROD-JG13 · Link de presença traz quem não é do grupo · P0
 

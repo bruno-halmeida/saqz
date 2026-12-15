@@ -21,13 +21,17 @@ import org.jetbrains.compose.resources.stringResource
 
 private const val NoticePreviewLines = 2
 
-/** Group notices remain available; chat is not part of the store launch. */
+/**
+ * O mural de quem não administra: a linha de avisos com o mais recente. Para o gestor, "Mural de avisos" é uma linha de
+ * "Gerenciar grupo" e este bloco não emite nada (a tag `ShortcutNotices` existe uma vez só).
+ */
 @Composable
 internal fun GroupMuralBlock(
     state: GroupDetailsState,
     onIntent: (GroupDetailsIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (state.isAdmin) return
     val notice = state.latestNotice
     val noticeMeta = if (notice != null) {
         stringResource(Res.string.group_details_mural_notice_preview, notice.author, notice.body, notice.timestamp)

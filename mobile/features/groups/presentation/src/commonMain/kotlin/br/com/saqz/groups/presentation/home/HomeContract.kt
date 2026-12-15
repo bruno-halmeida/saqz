@@ -168,9 +168,19 @@ data class HomeNextGameUi(
     val display: String = "",
     /** "28 de julho · CERET — Quadra 2 · Tatuapé" — linha abaixo do título (VUL-218). */
     val meta: String = "",
+    /** Calendário do cartão do jogo: "18" e "DEZ", no fuso do jogo; vazios sem data legível. */
+    val calendarDay: String = "",
+    val calendarMonth: String = "",
+    /** "Hoje", "Amanhã" ou "Terça" ao lado do horário no cartão do jogo. */
+    val dayLabel: String = "",
+    /** Foto do grupo do jogo, a mesma da lista Grupos; nula sem foto (o cartão fica sem a faixa da foto). */
+    val photoUrl: String? = null,
 ) {
     /** Os botões de resposta valem: o jogo não começou e o servidor não fechou as respostas pelo prazo. */
     val canRespond: Boolean get() = responseOpen && !closedByDeadline
+
+    /** Vagas abertas agora (nunca negativo: acima do limite conta zero). */
+    val openSpots: Int get() = (capacity - confirmedCount).coerceAtLeast(0)
 }
 
 @Immutable
@@ -214,6 +224,8 @@ enum class HomeToast {
     EntryRequestCanceled,
     EntryRequestCancelFailed,
     RefreshFailed,
+    /** O sistema não abriu o mapa do local do jogo (ou o jogo não tem endereço). */
+    MapOpenFailed,
 }
 
 @Immutable
@@ -254,6 +266,7 @@ data class HomeAdminGroupUi(
 data class HomeAdminReadModelUi(
     val groups: List<HomeAdminGroupUi>,
 ) {
+    /** Quantas linhas o "Para resolver" tem: uma por tipo de pendência em cada grupo. */
     val totalPendingItems: Int
         get() = groups.sumOf { group ->
             (if (group.entryRequestCount > 0) 1 else 0) +
@@ -285,6 +298,12 @@ sealed interface HomeIntent {
     data class OpenGameSettlement(val groupId: String, val gameId: String) : HomeIntent
     data class OpenGameEditor(val groupId: String) : HomeIntent
     data class OpenInvite(val groupId: String) : HomeIntent
+
+    /** Toque no local do cartão do próximo jogo: abre o mapa do endereço, como no detalhe do jogo. */
+    data object OpenVenueMap : HomeIntent
+
+    /** O port do mapa respondeu que não abriu: a Início avisa por toast. */
+    data object MapOpenFailed : HomeIntent
     data class CopyPix(val groupId: String) : HomeIntent
 
     /** "Pagar" no aviso de cobrança de um grupo que recebe pelo app (FIN-011). */
@@ -323,6 +342,9 @@ sealed interface HomeEffect {
     data class OpenGameEditor(val groupId: String) : HomeEffect
     data class OpenInvite(val groupId: String) : HomeEffect
     data class CopyPix(val key: String) : HomeEffect
+
+    /** Endereço do local do próximo jogo; o Root monta a URL e chama o `GroupMapPort`. */
+    data class OpenMap(val address: String) : HomeEffect
 
     data class OpenPayment(val groupId: String, val groupName: String) : HomeEffect
     data object OpenCreateGroup : HomeEffect

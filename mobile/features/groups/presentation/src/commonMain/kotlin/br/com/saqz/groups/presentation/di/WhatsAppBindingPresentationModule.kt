@@ -10,5 +10,5 @@ import org.koin.dsl.module
 fun whatsAppBindingPresentationModule(): Module = module {
     // Uma resposta do servidor para o app inteiro: detalhe do grupo, edição e preferências.
     single { WhatsAppAvailability(get()) }
-    viewModel { params -> WhatsAppBindingViewModel(params.get(), get(), get()) }
+    viewModel { params -> WhatsAppBindingViewModel(params.get(), get()) }
 }

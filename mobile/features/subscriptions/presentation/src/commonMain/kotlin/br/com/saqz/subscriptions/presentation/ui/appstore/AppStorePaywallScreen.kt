@@ -1,5 +1,11 @@
 package br.com.saqz.subscriptions.presentation.ui.appstore
 
+import br.com.saqz.subscriptions.resources.paywall_trial_preview
+import br.com.saqz.subscriptions.resources.paywall_trial_title
+import br.com.saqz.subscriptions.resources.paywall_recommended
+import br.com.saqz.subscriptions.resources.trial_scheduled_title
+import br.com.saqz.core.common.formatting.formatInstantDateTimePtBr
+import br.com.saqz.subscriptions.presentation.ui.countdown.ScheduledTrialSummary
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -167,7 +173,10 @@ private fun AppStorePaywallContent(
             .background(SaqzTheme.colors.background)
             .testTag(AppStorePaywallTags.Screen),
     ) {
-        SaqzTopAppBar(title = stringResource(Res.string.paywall_title), onBack = onBack)
+        SaqzTopAppBar(
+            title = stringResource(if (state.previewOnly) Res.string.paywall_trial_title else Res.string.paywall_title),
+            onBack = onBack,
+        )
         when {
             state.isSubscribed -> AppStorePaywallCentered {
                 SaqzSpinner(onDark = false)
@@ -231,8 +240,16 @@ private fun AppStorePaywallCatalog(
         verticalArrangement = Arrangement.spacedBy(metrics.sectionGap),
     ) {
         groupLimit?.let { PaywallGroupLimitNotice(it) }
-        Text(
-            text = stringResource(if (state.store == PaywallStoreKind.GooglePlay) Res.string.paywall_sub_play else Res.string.paywall_sub),
+        val trial = state.trial
+        if (trial?.scheduledCard != null) {
+            ScheduledTrialSummary(checkNotNull(trial.scheduledCard))
+        } else Text(
+            text = when {
+                trial?.scheduleActive == true -> stringResource(Res.string.trial_scheduled_title)
+                trial != null -> stringResource(Res.string.paywall_trial_preview, formatInstantDateTimePtBr(trial.endsAt).orEmpty())
+                state.store == PaywallStoreKind.GooglePlay -> stringResource(Res.string.paywall_sub_play)
+                else -> stringResource(Res.string.paywall_sub)
+            },
             style = SaqzTheme.typography.support,
             color = SaqzTheme.colors.textSecondary,
         )
@@ -255,6 +272,8 @@ private fun AppStorePaywallCatalog(
                 cycle = state.cycle,
                 purchasing = state.purchasingProductId == (coupon?.purchaseOfferId ?: offer.productId),
                 enabled = !state.isBusy,
+                previewOnly = state.previewOnly,
+                recommended = trial?.scheduleActive == false && trial.usage?.recommendedPlan == plan.plan,
                 tooSmallFor = groupLimit?.takeUnless { it.fits(plan.maxGroups) },
                 coupon = coupon,
                 onPurchase = {
@@ -264,7 +283,7 @@ private fun AppStorePaywallCatalog(
                 },
             )
         }
-        SaqzButton(
+        if (!state.previewOnly) SaqzButton(
             label = state.coupon?.let { stringResource(Res.string.paywall_coupon_change, it.code) }
                 ?: stringResource(Res.string.paywall_coupon_open),
             onClick = { onIntent(AppStorePaywallIntent.OpenCoupon) },
@@ -320,6 +339,8 @@ private fun AppStorePaywallPlanCard(
     purchasing: Boolean,
     enabled: Boolean,
     onPurchase: () -> Unit,
+    previewOnly: Boolean = false,
+    recommended: Boolean = false,
     tooSmallFor: PaywallGroupLimit? = null,
     coupon: PaywallCouponUi? = null,
 ) {
@@ -328,6 +349,9 @@ private fun AppStorePaywallPlanCard(
         modifier = Modifier.testTag(AppStorePaywallTags.PlanPrefix + plan.plan.name),
         tone = if (offer.isCurrent) SaqzCardTone.Soft else SaqzCardTone.Default,
     ) {
+        if (recommended) {
+            Text(stringResource(Res.string.paywall_recommended), style = SaqzTheme.typography.caption, color = colors.successForeground)
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -374,7 +398,7 @@ private fun AppStorePaywallPlanCard(
                 modifier = Modifier.testTag(AppStorePaywallTags.TooSmallPrefix + plan.plan.name),
             )
         }
-        if (!offer.isCurrent) {
+        if (!offer.isCurrent && !previewOnly) {
             SaqzButton(
                 label = if (coupon != null) {
                     stringResource(Res.string.paywall_coupon_cta)
@@ -528,9 +552,9 @@ internal object AppStorePaywallPreviewData {
     val ready = AppStorePaywallState(
         phase = AppStorePaywallPhase.Ready,
         plans = listOf(
-            plan(Plan.Titular, "R$ 39,90", "R$ 359,90", listOf("1 grupo", "Até 25 atletas por grupo"), maxGroups = 1),
+            plan(Plan.Titular, "R$ 39,90", "R$ 359,90", listOf("1 grupo", "1 jogo por semana", "Atletas ilimitados"), maxGroups = 1),
             plan(Plan.Organizador, "R$ 59,90", "R$ 539,90", listOf("3 grupos", "Atletas ilimitados"), maxGroups = 3),
-            plan(Plan.Ilimitado, "R$ 89,90", "R$ 809,90", listOf("Grupos ilimitados", "Atletas ilimitados", "Relatórios")),
+            plan(Plan.Ilimitado, "R$ 99,90", "R$ 899,10", listOf("Grupos ilimitados", "Atletas ilimitados", "Relatórios")),
         ),
     )
 }

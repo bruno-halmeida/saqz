@@ -84,7 +84,13 @@ internal object HomeWaitlistTags {
  * A posição só aparece quando conhecida; sem ela o chip omite o número (não mostra "0º").
  */
 @Composable
-internal fun HomeWaitlistChip(kind: HomeWaitlistKind, position: Long?, modifier: Modifier = Modifier) {
+internal fun HomeWaitlistChip(
+    kind: HomeWaitlistKind,
+    position: Long?,
+    modifier: Modifier = Modifier,
+    /** Sobre o cartão claro da Início: tom da marca em vez do branco translúcido do hero azul. */
+    onLight: Boolean = false,
+) {
     val text = when (kind) {
         HomeWaitlistKind.Reserva, HomeWaitlistKind.Manual, HomeWaitlistKind.AfterDeadline -> position?.let {
             stringResource(Res.string.home_waitlist_reserva_chip, it.toInt())
@@ -93,7 +99,7 @@ internal fun HomeWaitlistChip(kind: HomeWaitlistKind, position: Long?, modifier:
     }
     SaqzStatusChip(
         text = text,
-        tone = SaqzChipTone.Inverse,
+        tone = if (onLight) SaqzChipTone.Brand else SaqzChipTone.Inverse,
         dot = true,
         modifier = modifier.testTag(
             if (kind != HomeWaitlistKind.AvulsoList) HomeWaitlistTags.ReservaChip else HomeWaitlistTags.AvulsoChip,
@@ -110,11 +116,16 @@ internal fun HomeWaitlistInfoBox(
     kind: HomeWaitlistKind,
     modifier: Modifier = Modifier,
     spotsOpen: Boolean = false,
+    /** No rodapé claro do cartão da Início: texto escuro e caixa azul suave. */
+    onLight: Boolean = false,
 ) {
     val colors = SaqzTheme.colors
     val metrics = SaqzTheme.metrics
     val icon = if (kind != HomeWaitlistKind.AvulsoList) SaqzIcons.Clock else SaqzIcons.CircleAlert
-    val iconColor = colors.onPrimary
+    val iconColor = if (onLight) colors.primary else colors.onPrimary
+    val ink = if (onLight) colors.textPrimary else colors.onPrimary
+    val bodyInk = if (onLight) colors.textSecondary else colors.onPrimary.copy(alpha = WaitBodyAlpha)
+    val tint = if (onLight) colors.primary else colors.onPrimary
     val title = when (kind) {
         HomeWaitlistKind.Reserva -> if (spotsOpen) {
             Res.string.home_waitlist_open_spots_box_title
@@ -138,7 +149,7 @@ internal fun HomeWaitlistInfoBox(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(metrics.cardRadius + metrics.subGrid / 2))
-            .background(colors.onPrimary.copy(alpha = WaitBoxAlpha))
+            .background(if (onLight) colors.surface else colors.onPrimary.copy(alpha = WaitBoxAlpha))
             .padding(metrics.blockGap),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(metrics.subGrid * 2),
@@ -147,7 +158,7 @@ internal fun HomeWaitlistInfoBox(
             modifier = Modifier
                 .size(metrics.iconButtonSize - metrics.subGrid / 2)
                 .clip(CircleShape)
-                .background(colors.onPrimary.copy(alpha = WaitIconAlpha), CircleShape),
+                .background(tint.copy(alpha = WaitIconAlpha), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             SaqzIcon(icon = icon, tint = iconColor)
@@ -156,12 +167,12 @@ internal fun HomeWaitlistInfoBox(
             Text(
                 text = stringResource(title),
                 style = SaqzTheme.typography.body.copy(fontWeight = FontWeight(700)),
-                color = colors.onPrimary,
+                color = ink,
             )
             Text(
                 text = stringResource(body),
                 style = SaqzTheme.typography.support,
-                color = colors.onPrimary.copy(alpha = WaitBodyAlpha),
+                color = bodyInk,
             )
         }
     }
@@ -180,6 +191,8 @@ internal fun HomeWaitlistActions(
     onLeave: () -> Unit,
     onViewGame: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    /** No rodapé claro do cartão da Início: "Ver o jogo" azul sólido e "Sair" fantasma azul. */
+    onLight: Boolean = false,
 ) {
     val metrics = SaqzTheme.metrics
     val leaveLabel = when (kind) {
@@ -202,7 +215,7 @@ internal fun HomeWaitlistActions(
                     .fillMaxWidth()
                     .testTag(viewTag)
                     .semantics { contentDescription = viewLabel },
-                variant = SaqzButtonVariant.Inverse,
+                variant = if (onLight) SaqzButtonVariant.Primary else SaqzButtonVariant.Inverse,
                 size = SaqzButtonSize.Sm,
                 fullWidth = true,
                 enabled = !responding,
@@ -216,7 +229,7 @@ internal fun HomeWaitlistActions(
                 .testTag(leaveTag)
                 .semantics { contentDescription = leaveLabel },
             variant = SaqzButtonVariant.Ghost,
-            contentColor = colors.onPrimary,
+            contentColor = if (onLight) colors.primary else colors.onPrimary,
             size = SaqzButtonSize.Sm,
             fullWidth = true,
             loading = responding,

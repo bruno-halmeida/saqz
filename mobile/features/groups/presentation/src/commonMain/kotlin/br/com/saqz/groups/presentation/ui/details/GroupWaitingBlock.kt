@@ -41,7 +41,7 @@ import br.com.saqz.groups.resources.group_details_waiting_quorum_one
 import br.com.saqz.groups.resources.group_details_waiting_quorum_one_you
 import br.com.saqz.groups.resources.group_details_waiting_quorum_you
 import br.com.saqz.groups.resources.home_admin_waiting_entry_chip
-import br.com.saqz.groups.resources.home_admin_waiting_title
+import br.com.saqz.groups.resources.home_tasks_title
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -119,7 +119,7 @@ internal fun GroupWaitingBlock(
         modifier = modifier.fillMaxWidth().testTag(GroupDetailsTags.Waiting),
         verticalArrangement = Arrangement.spacedBy(SaqzTheme.metrics.blockGap),
     ) {
-        SaqzSectionHeader(title = stringResource(Res.string.home_admin_waiting_title))
+        SaqzSectionHeader(title = stringResource(Res.string.home_tasks_title))
         SaqzCard(padded = false) {
             rows.forEachIndexed { index, row ->
                 if (index > 0) SaqzDivider()

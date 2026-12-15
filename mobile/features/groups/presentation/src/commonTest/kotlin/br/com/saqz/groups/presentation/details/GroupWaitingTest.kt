@@ -16,7 +16,7 @@ import kotlin.test.assertNull
 class GroupWaitingTest {
     @Test
     fun `nothing pending means no block`() = runTest {
-        assertNull(groupWaiting(emptyList(), emptyList(), emptyList(), "2026-08", reviewingGameId = null))
+        assertNull(groupWaiting(emptyList(), emptyList(), emptyList(), "2026-08"))
     }
 
     @Test
@@ -28,7 +28,7 @@ class GroupWaitingTest {
             monthly("paga", "2026-08", 7_000L, ChargeStatus.Paid),
         )
 
-        val waiting = assertNotNull(groupWaiting(charges, emptyList(), emptyList(), "2026-08", reviewingGameId = null))
+        val waiting = assertNotNull(groupWaiting(charges, emptyList(), emptyList(), "2026-08"))
 
         assertEquals(
             GroupWaitingRowUi(
@@ -59,7 +59,7 @@ class GroupWaitingTest {
             dayCharge("c5", sampleGame().id),
         )
 
-        val waiting = assertNotNull(groupWaiting(charges, games, emptyList(), "2026-08", reviewingGameId = null))
+        val waiting = assertNotNull(groupWaiting(charges, games, emptyList(), "2026-08"))
 
         assertEquals(
             GroupSettleRowUi(
@@ -73,12 +73,9 @@ class GroupWaitingTest {
     }
 
     @Test
-    fun `settle row steps aside while the onboarding guide reviews that same game`() = runTest {
+    fun `first completed game without pending charges needs no alert`() = runTest {
         val games = listOf(completed("done", "2026-07-28T19:30:00-03:00"))
-        val charges = listOf(dayCharge("c1", "done"))
-
-        assertNull(groupWaiting(charges, games, emptyList(), "2026-08", reviewingGameId = "done"))
-        assertNotNull(groupWaiting(charges, games, emptyList(), "2026-08", reviewingGameId = "other")?.settle)
+        assertNull(groupWaiting(emptyList(), games, emptyList(), "2026-08"))
     }
 
     @Test
@@ -108,7 +105,6 @@ class GroupWaitingTest {
                 games = listOf(completed("done", "2026-07-28T19:30:00-03:00")),
                 entryRequests = listOf(request("Ana")),
                 monthKey = "2026-08",
-                reviewingGameId = null,
             ),
         )
 
@@ -118,7 +114,7 @@ class GroupWaitingTest {
     }
 
     private suspend fun waitingFor(vararg names: String) = assertNotNull(
-        groupWaiting(emptyList(), emptyList(), names.map(::request), "2026-08", reviewingGameId = null),
+        groupWaiting(emptyList(), emptyList(), names.map(::request), "2026-08"),
     )
 
     private fun request(name: String) =

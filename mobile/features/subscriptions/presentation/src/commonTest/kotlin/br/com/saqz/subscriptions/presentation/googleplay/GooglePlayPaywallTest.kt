@@ -1,5 +1,6 @@
 package br.com.saqz.subscriptions.presentation.googleplay
 
+import br.com.saqz.subscriptions.presentation.appstore.StoreTrial
 import br.com.saqz.domain.SaqzResult
 import br.com.saqz.subscriptions.domain.port.GooglePlayPurchaseResult
 import br.com.saqz.subscriptions.domain.subscription.SubscriptionCycle
@@ -41,9 +42,18 @@ class GooglePlayPaywallTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.viewModel(): AppStorePaywallViewModel {
+    private fun TestScope.viewModel(trials: StoreTrial? = null): AppStorePaywallViewModel {
         val sync = GooglePlayPurchaseSync(port, gateway, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
-        return AppStorePaywallViewModel(GooglePlayPaywallStore(port, sync, gateway), catalog, FakeCouponGateway())
+        return AppStorePaywallViewModel(GooglePlayPaywallStore(port, sync, gateway), catalog, FakeCouponGateway(), trials)
+    }
+
+    @Test
+    fun activeTrialDoesNotLaunchPlayBilling() = runTest {
+        val vm = viewModel(StoreTrial())
+        val product = checkNotNull(vm.state.value.plans.single().monthly)
+        vm.onIntent(AppStorePaywallIntent.Purchase(product.productId))
+        assertTrue(port.purchases.isEmpty())
+        assertTrue(vm.state.value.previewOnly)
     }
 
     @Test

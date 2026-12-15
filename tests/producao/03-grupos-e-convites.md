@@ -23,19 +23,19 @@ Elenco e regras em [README.md](README.md). Os textos entre aspas são os da tela
 4. Tocar "Criar grupo". Não há tela de revisão: o grupo é criado nesse toque.
 
 **Conferir**
-- Abre o grupo com "Grupo criado!", "Seus 14 dias grátis começaram. Vamos marcar o primeiro jogo?…" e
+- Abre o grupo com "Grupo criado!", "Seus 21 dias grátis começaram. Vamos marcar o primeiro jogo?…" e
   "Marcar primeiro jogo".
-- A aba Grupos mostra um único `QA Vôlei <data>`, com a etiqueta "Admin" no canto de cima da foto (a partir da lista nova, GER-003; antes, o chip "Administrador").
+- A aba Grupos mostra um único `QA Vôlei <data>`, com o papel "Organizador" ao lado da quantidade de pessoas.
 
 ### PROD-GR02 · Detalhe do grupo para quem organiza · P1
 
 **Quem:** ORG, no grupo QA.
 
 1. Rolar o grupo de cima a baixo.
-2. Em "Onde a gente joga" (ou no cartão do próximo jogo), tocar "Ver no mapa".
+2. Tocar no local do próximo jogo ou abrir o mapa em "Onde a gente joga".
 
 **Conferir**
-- "Gestão" tem "Membros e permissões", "Jogos e horários", "Convidar por link" e "Caixa do grupo",
+- "Gerenciar grupo" tem "Membros", "Jogos e horários" e a opção "Caixa do grupo",
   esta com "Saldo R$ 0,00".
 - O mapa abre no endereço da quadra.
 
@@ -43,28 +43,30 @@ Elenco e regras em [README.md](README.md). Os textos entre aspas são os da tela
 
 **Quem:** ORG. Este cenário também aplica o contorno do PC-01 antes dos testes de presença.
 
-1. No grupo, tocar "Editar". "Editar grupo" é uma lista só, sem revisão e sem "Outras configurações" separada:
+1. No grupo, tocar em "Ajustes do grupo". "Editar grupo" é uma lista só, sem revisão e sem "Outras configurações" separada:
    "Como preencher as vagas", "Pix do grupo" e o resto estão na mesma rolagem.
 2. Em "Pix do grupo", preencher "Chave Pix" com uma chave de teste e "O que é" com `QA Pix`.
 3. Em "Como preencher as vagas", desligar "Prioridade de mensalista".
 4. Tocar "Salvar alterações".
 
 **Conferir**
-- Volta ao grupo; ao reabrir "Editar", a chave, o rótulo e a prioridade desligada estão salvos.
+- Volta ao grupo; ao reabrir "Ajustes do grupo", a chave, o rótulo e a prioridade desligada estão salvos.
 
-### PROD-GR04 · Lista "Deixe o grupo redondo" · P1
+### PROD-GR04 · Alertas do grupo e conexão com o WhatsApp · P1
 
-**Quem:** ORG, com o grupo QA já com um jogo e mais de um membro (depois de PROD-JG01 e PROD-CV02).
+**Quem** · ORG e ATL em um grupo QA, com a integração disponível no servidor.
 
-1. Abrir o grupo e tocar em cada item da lista "Deixe o grupo redondo".
+1. Como ORG, abrir o grupo sem vínculo. Conferir o aviso abaixo do cartão do jogo e tocar em “Conectar WhatsApp”.
+2. Voltar sem conectar e conferir que ainda é possível gerenciar o grupo e responder presença.
+3. Usar um grupo de WhatsApp de teste autorizado para verificar a conexão. Voltar ao detalhe do grupo.
+4. Abrir o mesmo grupo como ATL.
 
 **Conferir**
-- Cada item leva à tela da ação:
-  - "Mensalistas e mensalidade" → Membros;
-  - "Pix do grupo" e "Regras da lista de espera" → Editar grupo;
-  - "Repetir toda semana" → Jogos e horários.
-- Itens já feitos aparecem como feitos (o Pix de PROD-GR03, por exemplo).
-- A lista some quando tudo está feito.
+- O alerta abre a configuração diretamente. “Como funciona” abre só quando solicitado.
+- Com aprovação pendente, o aviso orienta a pedir aprovação. Se o vínculo cair, oferece reconexão.
+- Com envios pausados, há um atalho para reativar. Com vínculo ativo, só resta o status em “Gerenciar grupo”.
+- ATL não vê os alertas administrativos. Nenhum grupo exibe uma lista de etapas de configuração.
+- Sem cobranças pendentes, não há alerta para cadastrar a chave Pix.
 
 ### PROD-GR05 · Horário fixo em "Jogos e horários" · P1
 

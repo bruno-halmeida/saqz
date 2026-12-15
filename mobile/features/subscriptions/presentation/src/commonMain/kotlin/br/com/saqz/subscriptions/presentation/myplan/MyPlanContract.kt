@@ -58,10 +58,11 @@ data class MyPlanTrialUi(
     val endsAt: String?,
     val isOwner: Boolean,
     val canSubscribe: Boolean,
-    val trialDays: Int = 14,
+    val trialDays: Int = 21,
     /** Dias de calendário até o fim; só no teste ativo do dono. */
     val daysLeft: Int? = null,
     val usage: TrialUsage? = null,
+    val scheduledCard: br.com.saqz.subscriptions.domain.trial.TrialSchedule? = null,
 )
 
 enum class MyPlanStatusTone { Active, PastDue, Canceled }

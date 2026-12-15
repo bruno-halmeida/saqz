@@ -25,7 +25,7 @@ import br.com.saqz.designsystem.SaqzButtonVariant
 import br.com.saqz.designsystem.SaqzCard
 import br.com.saqz.designsystem.SaqzChipTone
 import br.com.saqz.designsystem.SaqzDivider
-import br.com.saqz.designsystem.SaqzHeroCard
+import br.com.saqz.groups.presentation.ui.components.GroupWelcomeCard
 import br.com.saqz.designsystem.SaqzIcon
 import br.com.saqz.designsystem.SaqzIcons
 import br.com.saqz.designsystem.SaqzSectionHeader
@@ -33,7 +33,6 @@ import br.com.saqz.designsystem.SaqzStatusChip
 import br.com.saqz.designsystem.theme.SaqzTheme
 import br.com.saqz.groups.presentation.home.HomeIntent
 import br.com.saqz.groups.presentation.home.HomeState
-import br.com.saqz.groups.presentation.ui.components.HeroOutlineAlpha
 import br.com.saqz.groups.presentation.ui.invite.InviteLinkSheet
 import br.com.saqz.groups.resources.Res
 import br.com.saqz.groups.resources.home_first_access_body
@@ -67,9 +66,8 @@ internal fun HomeFirstAccessHero(
     onIntent: (HomeIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = SaqzTheme.colors
     val metrics = SaqzTheme.metrics
-    SaqzHeroCard(
+    GroupWelcomeCard(
         kicker = stringResource(Res.string.home_first_access_kicker),
         title = stringResource(Res.string.home_first_access_title),
         meta = stringResource(Res.string.home_first_access_body),
@@ -83,16 +81,14 @@ internal fun HomeFirstAccessHero(
             SaqzButton(
                 label = stringResource(Res.string.home_first_access_create),
                 onClick = { onIntent(HomeIntent.CreateGroup) },
-                variant = SaqzButtonVariant.Accent,
+                variant = SaqzButtonVariant.Primary,
                 fullWidth = true,
                 modifier = Modifier.testTag(HomeTags.FirstAccessCreate),
             )
             SaqzButton(
                 label = stringResource(Res.string.home_first_access_invite),
                 onClick = { onIntent(HomeIntent.OpenInviteSheet) },
-                variant = SaqzButtonVariant.Ghost,
-                contentColor = colors.onPrimary,
-                borderColor = colors.onPrimary.copy(alpha = HeroOutlineAlpha),
+                variant = SaqzButtonVariant.Secondary,
                 fullWidth = true,
                 modifier = Modifier.testTag(HomeTags.FirstAccessInvite),
             )
@@ -109,8 +105,11 @@ internal fun HomeFirstAccessSteps(
         modifier = modifier.testTag(HomeTags.Steps),
         verticalArrangement = Arrangement.spacedBy(SaqzTheme.metrics.blockGap),
     ) {
-        SaqzSectionHeader(title = stringResource(Res.string.home_steps_title))
         SaqzCard(padded = false) {
+            SaqzSectionHeader(
+                title = stringResource(Res.string.home_steps_title),
+                modifier = Modifier.padding(start = SaqzTheme.metrics.horizontalPadding, top = SaqzTheme.metrics.blockGap),
+            )
             HomeStepRow(
                 number = 1,
                 title = stringResource(Res.string.home_step_group_title),

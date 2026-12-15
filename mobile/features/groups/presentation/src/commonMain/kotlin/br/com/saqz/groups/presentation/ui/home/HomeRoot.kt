@@ -18,6 +18,9 @@ import br.com.saqz.groups.resources.own_charges_view_groups
 import org.jetbrains.compose.resources.stringResource
 import br.com.saqz.groups.presentation.home.HomeViewModel
 import org.koin.compose.viewmodel.koinViewModel
+import org.koin.compose.koinInject
+import br.com.saqz.groups.domain.map.GroupMapPort
+import br.com.saqz.groups.presentation.ui.details.venueMapUrl
 
 @Composable
 fun HomeRoot(
@@ -37,7 +40,9 @@ fun HomeRoot(
     refreshVersion: Int = 0,
     /** Recebimento pelo app (FIN-011): `null` com a disponibilidade desligada, e o aviso fica como hoje. */
     onPayCharges: ((groupId: String, groupName: String) -> Unit)? = null,
+    mapPort: GroupMapPort = koinInject(),
     viewModel: HomeViewModel = koinViewModel(),
+    trialProgress: @Composable () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
@@ -62,9 +67,13 @@ fun HomeRoot(
             HomeEffect.OpenCreateGroup -> onCreateGroup()
             is HomeEffect.OpenPayment -> onPayCharges?.invoke(effect.groupId, effect.groupName)
             is HomeEffect.AcceptInviteCode -> onAcceptInviteCode(effect.code)
+            // O mesmo caminho do mapa do detalhe do jogo, sem passar pelo NavHost: falhar vira o toast da Início.
+            is HomeEffect.OpenMap -> mapPort.open(venueMapUrl(effect.address)) { opened ->
+                if (!opened) viewModel.onIntent(HomeIntent.MapOpenFailed)
+            }
         }
     }
-    HomeScreen(state = state.withPayment(onPayCharges != null), onIntent = viewModel::onIntent)
+    HomeScreen(state = state.withPayment(onPayCharges != null), onIntent = viewModel::onIntent, trialProgress = trialProgress)
 }
 
 /** Sem a disponibilidade do recebimento, o aviso volta a ser o de hoje (a chave some só com o grupo ativo). */

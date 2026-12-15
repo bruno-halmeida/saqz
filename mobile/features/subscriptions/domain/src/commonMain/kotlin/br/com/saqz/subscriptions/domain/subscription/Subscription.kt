@@ -60,6 +60,7 @@ data class PlanCatalogItem(
     val whatsappSla: Boolean,
     val appStoreProductIds: AppStoreProductIds? = null,
     val googlePlay: GooglePlayProductIds? = null,
+    val maxGamesPerWeek: Int? = null,
 )
 
 data class ChangedPlan(

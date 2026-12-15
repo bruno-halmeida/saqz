@@ -1,23 +1,34 @@
 package br.com.saqz.groups.presentation.ui.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import br.com.saqz.designsystem.SaqzBottomSheet
 import br.com.saqz.designsystem.SaqzButton
 import br.com.saqz.designsystem.SaqzButtonVariant
 import br.com.saqz.designsystem.SaqzCard
 import br.com.saqz.designsystem.SaqzChipTone
 import br.com.saqz.designsystem.SaqzDivider
-import br.com.saqz.designsystem.SaqzHeroCard
+import br.com.saqz.designsystem.SaqzHomeShortcut
 import br.com.saqz.designsystem.SaqzIcon
 import br.com.saqz.designsystem.SaqzIcons
-import br.com.saqz.designsystem.SaqzSectionHeader
-import br.com.saqz.designsystem.SaqzShortcutCard
+import br.com.saqz.designsystem.SaqzSheetAction
 import br.com.saqz.designsystem.SaqzStatusChip
 import br.com.saqz.designsystem.theme.SaqzTheme
 import br.com.saqz.groups.presentation.home.HomeAdminGroupUi
@@ -25,13 +36,9 @@ import br.com.saqz.groups.presentation.home.HomeAdminReadModelUi
 import br.com.saqz.groups.presentation.home.HomeGameToReviewUi
 import br.com.saqz.groups.presentation.home.HomeIntent
 import br.com.saqz.groups.presentation.home.HomeNextGameUi
-import br.com.saqz.groups.presentation.ui.components.AttendanceScoreBoard
-import br.com.saqz.groups.presentation.ui.components.AttendanceScoreBoardTags
-import br.com.saqz.groups.presentation.ui.components.HeroOutlineAlpha
 import br.com.saqz.groups.presentation.ui.components.WaitingRow
 import br.com.saqz.groups.resources.Res
 import br.com.saqz.groups.resources.home_admin_cd_shortcut_create_game
-import br.com.saqz.groups.resources.home_admin_cd_shortcut_invite
 import br.com.saqz.groups.resources.home_admin_cd_waiting_entry_requests
 import br.com.saqz.groups.resources.home_admin_cd_waiting_monthly
 import br.com.saqz.groups.resources.home_admin_cd_waiting_review
@@ -39,7 +46,6 @@ import br.com.saqz.groups.resources.home_admin_cd_waiting_settle
 import br.com.saqz.groups.resources.home_admin_no_game_description
 import br.com.saqz.groups.resources.home_admin_shortcuts_create_game
 import br.com.saqz.groups.resources.home_admin_shortcuts_invite
-import br.com.saqz.groups.resources.home_admin_waiting_entry_chip
 import br.com.saqz.groups.resources.home_admin_waiting_entry_requests
 import br.com.saqz.groups.resources.home_admin_waiting_entry_requests_meta
 import br.com.saqz.groups.resources.home_admin_waiting_monthly
@@ -49,22 +55,30 @@ import br.com.saqz.groups.resources.home_admin_waiting_review_meta
 import br.com.saqz.groups.resources.home_admin_waiting_review_more
 import br.com.saqz.groups.resources.home_admin_waiting_settle
 import br.com.saqz.groups.resources.home_admin_waiting_settle_meta
-import br.com.saqz.groups.resources.home_admin_waiting_title
-import br.com.saqz.groups.resources.home_game_next
+import br.com.saqz.groups.resources.home_more_actions
+import br.com.saqz.groups.resources.home_more_finance
+import br.com.saqz.groups.resources.home_more_group
+import br.com.saqz.groups.resources.home_more_invite
+import br.com.saqz.groups.resources.home_more_roster
 import br.com.saqz.groups.resources.home_no_game_hero_title
+import br.com.saqz.groups.resources.home_tasks_count_cd
+import br.com.saqz.groups.resources.home_tasks_title
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 internal object HomeAdminTags {
     const val Hero = "home-admin-hero"
-    const val ScoreGoing = "home-admin-score-going"
-    const val ScoreOut = "home-admin-score-out"
-    const val ScoreWaiting = "home-admin-score-waiting"
-    const val ScorePending = "home-admin-score-pending"
     const val Waiting = "home-admin-waiting"
     const val Shortcuts = "home-admin-shortcuts"
     const val ShortcutCreateGame = "home-admin-shortcut-create-game"
     const val ShortcutInvite = "home-admin-shortcut-invite"
+    const val ShortcutMore = "home-admin-shortcut-more"
+    const val MoreSheet = "home-admin-more-sheet"
+    const val MoreRoster = "home-admin-more-roster"
+    const val MoreGroup = "home-admin-more-group"
+    const val MoreFinance = "home-admin-more-finance"
+    const val WaitingCount = "home-admin-waiting-count"
+    const val Score = "home-admin-score"
     const val EmptyCreateGame = "home-admin-empty-create-game"
     const val EmptyInvite = "home-admin-empty-invite"
 
@@ -75,107 +89,85 @@ internal object HomeAdminTags {
 }
 
 /**
- * O usuário administra o grupo do próximo jogo? O hero segue o papel do usuário
- * no grupo do próximo jogo — se admin, hero admin (placar, sem seletor); se não,
- * hero membro normal (com RSVP).
+ * O usuário administra o grupo do próximo jogo? O cartão do jogo segue o papel dele nesse grupo: gestor ganha a
+ * fila manual e o placar de quem falta no rodapé; atleta, só a própria resposta. Os dois respondem presença.
  */
 internal fun isAdminOfNextGame(
     nextGame: HomeNextGameUi,
     admin: HomeAdminReadModelUi?,
 ): Boolean = admin?.groups?.any { it.id == nextGame.groupId } == true
 
-@Composable
-internal fun HomeAdminHero(
-    game: HomeNextGameUi,
-    responding: Boolean,
-    responseFailed: Boolean,
-    planPaused: Boolean,
-    responseOffline: Boolean,
-    onIntent: (HomeIntent) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    SaqzHeroCard(
-        kicker = stringResource(Res.string.home_game_next),
-        title = game.display,
-        meta = game.meta,
-        trailing = game.adminHeroDeadlineLabel.ifBlank { null }?.let { label ->
-            { SaqzStatusChip(text = label, tone = SaqzChipTone.Inverse) }
-        },
-        modifier = modifier.testTag(HomeAdminTags.Hero),
-    ) {
-        AttendanceScoreBoard(
-            going = game.confirmedCount,
-            out = game.declinedCount,
-            waiting = game.waitlistCount,
-            pending = game.pendingCount,
-            // O placar é o dado que o admin mais quer detalhar — tocar abre o jogo,
-            // onde mora a lista de quem respondeu (e a cobrança de presença).
-            onClick = { onIntent(HomeIntent.OpenGame(game.groupId, game.gameId)) },
-            tags = HomeScoreBoardTags,
-        )
-        HomeHeroResponseLine(game)
-        HomeAttendanceControls(
-            game = game,
-            responding = responding,
-            responseFailed = responseFailed,
-            planPaused = planPaused,
-            responseOffline = responseOffline,
-            onIntent = onIntent,
-        )
-    }
-}
-
-/** Gestor sem jogo marcado: os dois verbos dele sobem para dentro do hero (VUL-218). */
+/**
+ * Gestor sem jogo marcado (organizador-topbar): cartão claro "Sem jogo marcado" com os dois verbos dele, "Marcar
+ * jogo" e "Convidar". Sem jogo, os atalhos de baixo somem — eles já estão aqui.
+ */
 @Composable
 internal fun HomeAdminNoGame(
     admin: HomeAdminReadModelUi,
     onIntent: (HomeIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = SaqzTheme.colors
-    val metrics = SaqzTheme.metrics
     val primaryGroupId = admin.groups.firstOrNull()?.id ?: return
-    SaqzHeroCard(
-        kicker = stringResource(Res.string.home_game_next),
-        title = stringResource(Res.string.home_no_game_hero_title),
-        meta = stringResource(Res.string.home_admin_no_game_description),
-        modifier = modifier.testTag(HomeTags.Empty),
+    HomeNoGameCard(
+        description = stringResource(Res.string.home_admin_no_game_description),
+        modifier = modifier,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(metrics.subGrid),
-        ) {
-            SaqzButton(
-                label = stringResource(Res.string.home_admin_shortcuts_create_game),
-                onClick = { onIntent(HomeIntent.OpenGameEditor(primaryGroupId)) },
-                variant = SaqzButtonVariant.Accent,
-                fullWidth = true,
-                modifier = Modifier.weight(1f).testTag(HomeAdminTags.EmptyCreateGame),
-            )
-            SaqzButton(
-                label = stringResource(Res.string.home_admin_shortcuts_invite),
-                onClick = { onIntent(HomeIntent.OpenInvite(primaryGroupId)) },
-                variant = SaqzButtonVariant.Ghost,
-                contentColor = colors.onPrimary,
-                borderColor = colors.onPrimary.copy(alpha = HeroOutlineAlpha),
-                fullWidth = true,
-                modifier = Modifier.weight(1f).testTag(HomeAdminTags.EmptyInvite),
-            )
-        }
+        SaqzButton(
+            label = stringResource(Res.string.home_admin_shortcuts_create_game),
+            onClick = { onIntent(HomeIntent.OpenGameEditor(primaryGroupId)) },
+            variant = SaqzButtonVariant.Primary,
+            fullWidth = true,
+            modifier = Modifier.fillMaxWidth().testTag(HomeAdminTags.EmptyCreateGame),
+        )
+        SaqzButton(
+            label = stringResource(Res.string.home_admin_shortcuts_invite),
+            onClick = { onIntent(HomeIntent.OpenInvite(primaryGroupId)) },
+            variant = SaqzButtonVariant.Secondary,
+            fullWidth = true,
+            modifier = Modifier.fillMaxWidth().testTag(HomeAdminTags.EmptyInvite),
+        )
     }
 }
 
-private val HomeScoreBoardTags = AttendanceScoreBoardTags(
-    going = HomeAdminTags.ScoreGoing,
-    out = HomeAdminTags.ScoreOut,
-    waiting = HomeAdminTags.ScoreWaiting,
-    pending = HomeAdminTags.ScorePending,
-)
+/** O cartão claro de "Sem jogo marcado", do atleta e do gestor: ícone, título, apoio e as ações de cada papel. */
+@Composable
+internal fun HomeNoGameCard(
+    description: String,
+    modifier: Modifier = Modifier,
+    actions: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = SaqzTheme.colors
+    val metrics = SaqzTheme.metrics
+    SaqzCard(modifier = modifier.testTag(HomeTags.Empty)) {
+        Box(
+            modifier = Modifier
+                .size(metrics.iconButtonSize)
+                .clip(CircleShape)
+                .background(colors.surfaceSoft, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            SaqzIcon(SaqzIcons.Calendar, tint = colors.primary)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(metrics.subGrid)) {
+            Text(
+                text = stringResource(Res.string.home_no_game_hero_title),
+                style = SaqzTheme.typography.title,
+                color = colors.textPrimary,
+            )
+            Text(
+                text = description,
+                style = SaqzTheme.typography.body,
+                color = colors.textSecondary,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(metrics.subGrid), content = actions)
+    }
+}
 
 /**
- * Seção "Esperando você": card branco com linhas divididas. Cada linha tem um
- * ícone circular ice 40px à esquerda, título 14.5px/700, meta 12.5px muted.
- * Itens com contagem zero não aparecem; seção some se não houver nenhum item.
+ * "Para resolver" (organizador-topbar): um cartão só, com o título e a contagem real das pendências ao lado, e uma
+ * linha acionável por pendência de cada grupo administrado — pedidos de entrada, mensalidades em aberto, jogo a
+ * acertar e jogo cancelado a revisar. Linhas sem pendência não aparecem; sem nenhuma, o cartão some.
  */
 @Composable
 internal fun HomeAdminWaitingSection(
@@ -183,20 +175,36 @@ internal fun HomeAdminWaitingSection(
     onIntent: (HomeIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = SaqzTheme.colors
     val metrics = SaqzTheme.metrics
     val items = admin.groups.flatMap { group -> buildWaitingItems(group) }
     if (items.isEmpty()) return
-
-    Column(
-        modifier = modifier.testTag(HomeAdminTags.Waiting),
-        verticalArrangement = Arrangement.spacedBy(metrics.blockGap),
-    ) {
-        SaqzSectionHeader(title = stringResource(Res.string.home_admin_waiting_title))
-        SaqzCard(padded = false) {
-            items.forEachIndexed { index, item ->
-                HomeWaitingRow(item = item, onIntent = onIntent)
-                if (index < items.lastIndex) SaqzDivider()
-            }
+    val countDescription = pluralStringResource(Res.plurals.home_tasks_count_cd, items.size, items.size)
+    SaqzCard(padded = false, modifier = modifier.testTag(HomeAdminTags.Waiting)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = metrics.horizontalPadding, end = metrics.horizontalPadding, top = metrics.horizontalPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(metrics.subGrid * 2),
+        ) {
+            Text(
+                text = stringResource(Res.string.home_tasks_title),
+                style = SaqzTheme.typography.title,
+                color = colors.textPrimary,
+                modifier = Modifier.semantics { heading() },
+            )
+            SaqzStatusChip(
+                text = items.size.toString(),
+                tone = SaqzChipTone.Brand,
+                modifier = Modifier
+                    .testTag(HomeAdminTags.WaitingCount)
+                    .semantics(mergeDescendants = true) { contentDescription = countDescription },
+            )
+        }
+        items.forEachIndexed { index, item ->
+            HomeWaitingRow(item = item, onIntent = onIntent)
+            if (index < items.lastIndex) SaqzDivider()
         }
     }
 }
@@ -208,15 +216,9 @@ private data class HomeWaitingItem(
     val title: String,
     val meta: String,
     val a11y: String,
-    val trailing: WaitingTrailing,
     val tag: String,
     val action: HomeIntent,
 )
-
-private sealed interface WaitingTrailing {
-    data class WarningChip(val text: String) : WaitingTrailing
-    data object Chevron : WaitingTrailing
-}
 
 @Composable
 private fun buildWaitingItems(group: HomeAdminGroupUi): List<HomeWaitingItem> = buildList {
@@ -240,9 +242,6 @@ private fun buildWaitingItems(group: HomeAdminGroupUi): List<HomeWaitingItem> = 
                     group.entryRequestCount,
                     group.entryRequestCount,
                     group.name,
-                ),
-                trailing = WaitingTrailing.WarningChip(
-                    stringResource(Res.string.home_admin_waiting_entry_chip, group.entryRequestCount),
                 ),
                 tag = HomeAdminTags.entryRequests(group.id),
                 action = HomeIntent.OpenInvite(group.id),
@@ -271,7 +270,6 @@ private fun buildWaitingItems(group: HomeAdminGroupUi): List<HomeWaitingItem> = 
                     charges.count,
                     group.name,
                 ),
-                trailing = WaitingTrailing.Chevron,
                 tag = HomeAdminTags.monthly(group.id),
                 action = HomeIntent.OpenCashbox(group.id),
             ),
@@ -293,7 +291,6 @@ private fun buildWaitingItems(group: HomeAdminGroupUi): List<HomeWaitingItem> = 
                     game.formattedDate,
                     group.name,
                 ),
-                trailing = WaitingTrailing.Chevron,
                 tag = HomeAdminTags.review(group.id),
                 action = HomeIntent.OpenGameSettlement(group.id, game.gameId),
             ),
@@ -320,7 +317,6 @@ private fun buildWaitingItems(group: HomeAdminGroupUi): List<HomeWaitingItem> = 
                     game.formattedDate,
                     group.name,
                 ),
-                trailing = WaitingTrailing.Chevron,
                 tag = HomeAdminTags.settle(group.id),
                 action = HomeIntent.OpenGameSettlement(group.id, game.gameId),
             ),
@@ -350,60 +346,105 @@ private fun HomeWaitingRow(
         // A Início nunca limitou a meta; o default de 1 linha é do detalhe do grupo.
         metaMaxLines = Int.MAX_VALUE,
     ) {
-        when (item.trailing) {
-            is WaitingTrailing.WarningChip -> SaqzStatusChip(
-                text = item.trailing.text,
-                tone = SaqzChipTone.Warning,
-                dot = true,
-            )
-            WaitingTrailing.Chevron -> SaqzIcon(SaqzIcons.ChevronRight, tint = SaqzTheme.colors.textSecondary)
-        }
+        SaqzIcon(SaqzIcons.ChevronRight, tint = SaqzTheme.colors.textSecondary)
     }
 }
 
 /**
- * Atalhos rápidos do gestor: Marcar jogo → GameEditor e Convidar → Invite (VUL-219).
- * Caixa e Grupos saíram porque já são abas.
+ * Atalhos do gestor abaixo do "Para resolver" (organizador-topbar): "Marcar jogo" e "Mais ações", que abre a folha
+ * com o resto ([HomeMoreActionsSheet]). Valem para o grupo do próximo jogo quando o usuário o administra; senão,
+ * para o primeiro grupo administrado.
  */
 @Composable
 internal fun HomeAdminShortcuts(
     admin: HomeAdminReadModelUi,
     nextGame: HomeNextGameUi?,
     onIntent: (HomeIntent) -> Unit,
+    onMoreActions: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val metrics = SaqzTheme.metrics
-    val primaryGroupId = admin.groups
-        .firstOrNull { it.id == nextGame?.groupId }
-        ?.id
-        ?: admin.groups.firstOrNull()?.id
-        ?: return
-    Column(
-        modifier = modifier.testTag(HomeAdminTags.Shortcuts),
-        verticalArrangement = Arrangement.spacedBy(metrics.subGrid),
+    val groupId = shortcutGroupId(admin, nextGame) ?: return
+    Row(
+        modifier = modifier.fillMaxWidth().testTag(HomeAdminTags.Shortcuts),
+        horizontalArrangement = Arrangement.spacedBy(metrics.blockGap),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(metrics.subGrid),
-        ) {
-            SaqzShortcutCard(
-                icon = SaqzIcons.Plus,
-                label = stringResource(Res.string.home_admin_shortcuts_create_game),
-                contentDescription = stringResource(Res.string.home_admin_cd_shortcut_create_game),
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag(HomeAdminTags.ShortcutCreateGame),
-                onClick = { onIntent(HomeIntent.OpenGameEditor(primaryGroupId)) },
-            )
-            SaqzShortcutCard(
-                icon = SaqzIcons.Mail,
-                label = stringResource(Res.string.home_admin_shortcuts_invite),
-                contentDescription = stringResource(Res.string.home_admin_cd_shortcut_invite),
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag(HomeAdminTags.ShortcutInvite),
-                onClick = { onIntent(HomeIntent.OpenInvite(primaryGroupId)) },
+        SaqzHomeShortcut(
+            icon = SaqzIcons.Calendar,
+            label = stringResource(Res.string.home_admin_shortcuts_create_game),
+            contentDescription = stringResource(Res.string.home_admin_cd_shortcut_create_game),
+            onClick = { onIntent(HomeIntent.OpenGameEditor(groupId)) },
+            modifier = Modifier.weight(1f).testTag(HomeAdminTags.ShortcutCreateGame),
+        )
+        SaqzHomeShortcut(
+            icon = SaqzIcons.MoreHorizontal,
+            label = stringResource(Res.string.home_more_actions),
+            onClick = onMoreActions,
+            modifier = Modifier.weight(1f).testTag(HomeAdminTags.ShortcutMore),
+        )
+    }
+}
+
+/** O grupo dos atalhos: o do próximo jogo se o usuário o administra, senão o primeiro administrado. */
+internal fun shortcutGroupId(admin: HomeAdminReadModelUi, nextGame: HomeNextGameUi?): String? =
+    admin.groups.firstOrNull { it.id == nextGame?.groupId }?.id ?: admin.groups.firstOrNull()?.id
+
+/**
+ * "Mais ações" do grupo dos atalhos: convidar, conferir a lista do próximo jogo (só quando o jogo é deste grupo),
+ * a agenda do grupo e o financeiro. Cada linha fecha a folha e navega pelo mesmo intent que a tela já tinha.
+ * Mora no nível da tela (fora da rolagem) para cobrir a Início inteira, como a folha de convite.
+ */
+@Composable
+internal fun HomeMoreActionsSheet(
+    open: Boolean,
+    admin: HomeAdminReadModelUi?,
+    nextGame: HomeNextGameUi?,
+    onClose: () -> Unit,
+    onIntent: (HomeIntent) -> Unit,
+) {
+    val groupId = admin?.let { shortcutGroupId(it, nextGame) }
+    val group = admin?.groups?.firstOrNull { it.id == groupId }
+    val go: (HomeIntent) -> Unit = { intent ->
+        onClose()
+        onIntent(intent)
+    }
+    SaqzBottomSheet(
+        open = open && group != null,
+        onClose = onClose,
+        title = stringResource(Res.string.home_more_actions),
+        description = group?.name,
+        modifier = Modifier.testTag(HomeAdminTags.MoreSheet),
+    ) {
+        group ?: return@SaqzBottomSheet
+        SaqzSheetAction(
+            icon = SaqzIcons.UserPlus,
+            label = stringResource(Res.string.home_more_invite),
+            onClick = { go(HomeIntent.OpenInvite(group.id)) },
+            divider = false,
+            modifier = Modifier.testTag(HomeAdminTags.ShortcutInvite),
+        )
+        nextGame?.takeIf { it.groupId == group.id }?.let { game ->
+            SaqzSheetAction(
+                icon = SaqzIcons.Users,
+                label = stringResource(Res.string.home_more_roster),
+                hint = game.confirmedSummary,
+                onClick = { go(HomeIntent.OpenGame(game.groupId, game.gameId)) },
+                modifier = Modifier.testTag(HomeAdminTags.MoreRoster),
             )
         }
+        SaqzSheetAction(
+            icon = SaqzIcons.Calendar,
+            label = stringResource(Res.string.home_more_group),
+            hint = group.name,
+            onClick = { go(HomeIntent.OpenGroup(group.id)) },
+            modifier = Modifier.testTag(HomeAdminTags.MoreGroup),
+        )
+        SaqzSheetAction(
+            icon = SaqzIcons.Wallet,
+            label = stringResource(Res.string.home_more_finance),
+            hint = group.name,
+            onClick = { go(HomeIntent.OpenCashbox(group.id)) },
+            modifier = Modifier.testTag(HomeAdminTags.MoreFinance),
+        )
     }
 }

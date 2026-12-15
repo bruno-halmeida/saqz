@@ -15,6 +15,21 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalTestApi::class)
 class WhatsAppBindingScreenTest {
     @Test
+    fun pendingApprovalLetsTheOwnerRecheckWithoutPastingAgain() = runComposeUiTest {
+        val intents = mutableListOf<WhatsAppBindingIntent>()
+        val pending = WhatsAppBindingState(
+            loading = false, groupName = "Quadra",
+            status = br.com.saqz.groups.domain.communication.GroupWhatsAppStatus.PENDING_APPROVAL,
+            inviteLink = "https://chat.whatsapp.com/AbCd123456",
+        )
+        setContent { SaqzTheme { WhatsAppBindingScreen(pending, intents::add, {}) } }
+        onNodeWithTag(WhatsAppBindingTags.InviteLink).assertDoesNotExist()
+        onNodeWithTag(WhatsAppBindingTags.Toggle).assertDoesNotExist()
+        onNodeWithTag(WhatsAppBindingTags.Link).performScrollTo().performClick()
+        assertEquals(listOf<WhatsAppBindingIntent>(WhatsAppBindingIntent.Link), intents)
+    }
+
+    @Test
     fun `the link under the form opens how it works`() = runComposeUiTest {
         val intents = mutableListOf<WhatsAppBindingIntent>()
         setContent {

@@ -58,7 +58,7 @@ fun groupsPresentationModule(): Module = module {
     viewModel { params -> ChargeReminderViewModel(params.get(), get(), get()) }
     viewModel { GroupListViewModel(get(), get(), get(), get(), get()) }
     viewModel { HomeViewModel(get(), get(), get(), get<GroupNowPort>(), getOrNull(), getOrNull(), getOrNull(), getOrNull()) }
-    viewModel { FinanceOverviewViewModel(get(), get()) }
+    viewModel { FinanceOverviewViewModel(get(), get(), get(), get(), get()) }
     viewModel { params ->
         val mode = params.get<GroupSetupMode>()
         GroupSetupViewModel(
@@ -84,7 +84,7 @@ fun groupsPresentationModule(): Module = module {
         params ->
         GroupDetailsViewModel(
             params.get(), get(), get(), get(), get(), get(), get(), get(), get<GroupNowPort>(), get(), get(), get(),
-            getOrNull(), get(), get(), whatsAppAvailability = getOrNull(), reports = getOrNull(),
+            getOrNull(), get(), whatsAppAvailability = getOrNull(), reports = getOrNull(),
             trialAccess = getOrNull(),
             notificationPrompt = getOrNull(),
         )

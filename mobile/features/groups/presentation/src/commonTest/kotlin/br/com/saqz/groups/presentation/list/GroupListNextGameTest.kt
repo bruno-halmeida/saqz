@@ -54,6 +54,19 @@ class GroupListNextGameTest {
         assertFalse(game.live)
     }
 
+    @Test fun `the card says the month and today - tomorrow - or the weekday in the game time zone`() = runTest {
+        val tuesday = listOf(sampleGame().copy(startsAt = "2026-08-04T22:30:00Z")).nextGroupCardGame(now)!!
+        assertEquals("AGO", tuesday.month)
+        assertEquals("Terça", tuesday.dayLabel)
+
+        // 23h de hoje em São Paulo já é amanhã em UTC: vale o dia do fuso do jogo.
+        val today = listOf(sampleGame().copy(startsAt = "2026-08-02T02:00:00Z")).nextGroupCardGame(now)!!
+        assertEquals("Hoje", today.dayLabel)
+
+        val tomorrow = listOf(sampleGame().copy(startsAt = "2026-08-02T22:30:00Z")).nextGroupCardGame(now)!!
+        assertEquals("Amanhã", tomorrow.dayLabel)
+    }
+
     @Test fun `a game that started gives way to the next one`() = runTest {
         val later = sampleGame().copy(id = "later", startsAt = "2026-08-04T22:30:00Z")
         assertEquals("later", listOf(running(), later).nextGroupCardGame(now)?.gameId)

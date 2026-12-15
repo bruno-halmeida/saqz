@@ -67,6 +67,8 @@ import br.com.saqz.groups.resources.home_admin_waiting_monthly_meta
 import br.com.saqz.groups.resources.home_admin_waiting_settle
 import br.com.saqz.groups.resources.home_admin_waiting_settle_meta
 import br.com.saqz.groups.resources.home_confirmed_summary
+import br.com.saqz.groups.resources.home_card_today
+import br.com.saqz.groups.resources.home_card_tomorrow
 import br.com.saqz.groups.resources.game_response_deadline_closed
 import br.com.saqz.groups.resources.home_game_date_time
 import br.com.saqz.groups.resources.home_group_games_played
@@ -118,9 +120,11 @@ import br.com.saqz.groups.resources.home_weekday_wednesday_short
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getPluralString
@@ -195,20 +199,37 @@ class HomeViewModel(
             HomeIntent.PullRefresh -> pullRefresh()
             is HomeIntent.Respond -> respond(intent.intent)
             HomeIntent.DismissToast -> update { it.copy(toast = null) }
-            HomeIntent.OpenGroups -> emit(HomeEffect.OpenGroups)
-            HomeIntent.OpenNotifications -> emit(HomeEffect.OpenNotifications)
-            is HomeIntent.OpenGroup -> emit(HomeEffect.OpenGroup(intent.groupId))
-            is HomeIntent.OpenGame -> emit(HomeEffect.OpenGame(intent.groupId, intent.gameId))
-            is HomeIntent.OpenMembers -> emit(HomeEffect.OpenMembers(intent.groupId))
-            is HomeIntent.OpenCashbox -> emit(HomeEffect.OpenCashbox(intent.groupId))
-            is HomeIntent.OpenGameSettlement -> emit(HomeEffect.OpenGameSettlement(intent.groupId, intent.gameId))
-            is HomeIntent.OpenGameEditor -> emit(HomeEffect.OpenGameEditor(intent.groupId))
-            is HomeIntent.OpenInvite -> emit(HomeEffect.OpenInvite(intent.groupId))
+            HomeIntent.OpenVenueMap, HomeIntent.MapOpenFailed -> handleMap(intent)
             // Os dois verbos do aviso de cobrança: copiar a chave (sem recebimento) ou pagar pelo app.
             is HomeIntent.CopyPix, is HomeIntent.PayCharges -> ownChargeAction(intent)
             is HomeCancelEntryIntent -> handleCancelEntry(intent)
-            HomeIntent.CreateGroup -> emit(HomeEffect.OpenCreateGroup)
             is HomeInviteSheetIntent -> handleInviteSheet(intent)
+            // Navegação pura: o intent vira o efeito de mesmo nome, sem mexer no estado.
+            else -> navigationEffect(intent)?.let(::emit)
+        }
+    }
+
+    private fun navigationEffect(intent: HomeIntent): HomeEffect? = when (intent) {
+        HomeIntent.OpenGroups -> HomeEffect.OpenGroups
+        HomeIntent.OpenNotifications -> HomeEffect.OpenNotifications
+        is HomeIntent.OpenGroup -> HomeEffect.OpenGroup(intent.groupId)
+        is HomeIntent.OpenGame -> HomeEffect.OpenGame(intent.groupId, intent.gameId)
+        is HomeIntent.OpenMembers -> HomeEffect.OpenMembers(intent.groupId)
+        is HomeIntent.OpenCashbox -> HomeEffect.OpenCashbox(intent.groupId)
+        is HomeIntent.OpenGameSettlement -> HomeEffect.OpenGameSettlement(intent.groupId, intent.gameId)
+        is HomeIntent.OpenGameEditor -> HomeEffect.OpenGameEditor(intent.groupId)
+        is HomeIntent.OpenInvite -> HomeEffect.OpenInvite(intent.groupId)
+        HomeIntent.CreateGroup -> HomeEffect.OpenCreateGroup
+        else -> null
+    }
+
+    /** Mapa do local do próximo jogo: sem endereço ou com o port recusando, o aviso é o mesmo toast. */
+    private fun handleMap(intent: HomeIntent) {
+        val address = state.value.member?.nextGame?.local?.takeIf(String::isNotBlank)
+        if (intent == HomeIntent.OpenVenueMap && address != null) {
+            emit(HomeEffect.OpenMap(address))
+        } else {
+            update { it.copy(toast = HomeToast.MapOpenFailed) }
         }
     }
 
@@ -622,13 +643,14 @@ class HomeViewModel(
     }
 
     private suspend fun HomeMemberReadModel.toUi(): HomeMemberUi = HomeMemberUi(
-        nextGame = nextGame?.toUi(),
+        // A foto do cartão do próximo jogo é a do grupo dele, a mesma da lista Grupos.
+        nextGame = nextGame?.let { game -> game.toUi(photoVersion = groups.firstOrNull { it.id == game.groupId }?.photoVersion) },
         groups = groups.map { it.toUi() },
         upcomingGames = upcomingGames.map { it.toUi() },
         pendingRequests = pendingEntryRequests.map { HomePendingRequestUi(it.groupId.value, it.groupName) },
     )
 
-    private suspend fun HomeNextGame.toUi(): HomeNextGameUi {
+    private suspend fun HomeNextGame.toUi(photoVersion: Long? = null): HomeNextGameUi {
         val zone = gameTimeZone(zoneId)
         val deadlineInstant = runCatching { Instant.parse(confirmationDeadline) }.getOrNull()
         val startsAtLocal = runCatching { Instant.parse(startsAt).toLocalDateTime(zone) }.getOrNull()
@@ -651,22 +673,7 @@ class HomeViewModel(
         val ownPosition = ownAttendance
             ?.takeIf { it.status == AttendanceStatus.Waitlisted }
             ?.waitlistPosition
-        val previewWaitlistedRows = rosterPreview.waitlisted.mapNotNull { member ->
-            val pos = member.waitlistPosition ?: return@mapNotNull null
-            HomeWaitlistRowUi(
-                name = member.displayName,
-                position = pos,
-                isSelf = ownPosition != null && pos == ownPosition,
-                photo = memberPhoto(groupId.value, member.userId, member.photoTag),
-            )
-        }.sortedBy { it.position }
-        val waitlistedRows = if (
-            ownPosition != null && previewWaitlistedRows.none { it.position == ownPosition }
-        ) {
-            previewWaitlistedRows + HomeWaitlistRowUi(name = "", position = ownPosition, isSelf = true)
-        } else {
-            previewWaitlistedRows
-        }
+        val waitlistedRows = waitlistedRows(ownPosition)
         val priority = priorityWindow()
         val adminHeroDeadline = deadline?.takeIf { priority }?.let { adminHeroDeadlineLabel(it, confirmationOpen) } ?: ""
         return HomeNextGameUi(
@@ -676,11 +683,7 @@ class HomeViewModel(
             dateTime = dateTime,
             local = local,
             deadline = deadlineText(confirmationOpen, responseOpen, priority, deadline, zone),
-            confirmedSummary = if (confirmedCount > capacity) {
-                br.com.saqz.groups.presentation.details.overCapacityLabel(confirmedCount, capacity)
-            } else {
-                getPluralString(Res.plurals.home_confirmed_summary, capacity, confirmedCount, capacity)
-            },
+            confirmedSummary = confirmedSummary(),
             confirmedCount = confirmedCount,
             capacity = capacity,
             rosterNames = rosterPreview.confirmed.map { it.displayName },
@@ -704,6 +707,57 @@ class HomeViewModel(
             adminHeroDeadlineLabel = adminHeroDeadline,
             display = display,
             meta = meta,
+            photoUrl = photoVersion?.let { groupPhotoUrl(groupId.value, it) },
+        ).withCalendar(startsAtLocal, zone)
+    }
+
+    /** "9 de 12 confirmados", ou o rótulo de acima do limite. Fora do `toUi()` pelo teto do detekt. */
+    private suspend fun HomeNextGame.confirmedSummary(): String = if (confirmedCount > capacity) {
+        br.com.saqz.groups.presentation.details.overCapacityLabel(confirmedCount, capacity)
+    } else {
+        getPluralString(Res.plurals.home_confirmed_summary, capacity, confirmedCount, capacity)
+    }
+
+    /**
+     * A fila do próximo jogo em ordem de posição, com a linha do próprio usuário marcada; se a prévia do servidor
+     * não trouxer a posição dele, ela entra sem nome. Fora do `toUi()` pelo teto do detekt.
+     */
+    private fun HomeNextGame.waitlistedRows(ownPosition: Long?): List<HomeWaitlistRowUi> {
+        val preview = rosterPreview.waitlisted.mapNotNull { member ->
+            val pos = member.waitlistPosition ?: return@mapNotNull null
+            HomeWaitlistRowUi(
+                name = member.displayName,
+                position = pos,
+                isSelf = ownPosition != null && pos == ownPosition,
+                photo = memberPhoto(groupId.value, member.userId, member.photoTag),
+            )
+        }.sortedBy { it.position }
+        return if (ownPosition != null && preview.none { it.position == ownPosition }) {
+            preview + HomeWaitlistRowUi(name = "", position = ownPosition, isSelf = true)
+        } else {
+            preview
+        }
+    }
+
+    /**
+     * O calendário do cartão do jogo ("18", "DEZ", "Hoje"), a partir da data estruturada no fuso do jogo. Sem
+     * data legível os três ficam vazios e o cartão mostra só o horário cru. Fora do `toUi()` pelo teto do detekt.
+     */
+    private suspend fun HomeNextGameUi.withCalendar(
+        startsAtLocal: kotlinx.datetime.LocalDateTime?,
+        zone: TimeZone,
+    ): HomeNextGameUi {
+        startsAtLocal ?: return this
+        val today = now.now().toLocalDateTime(zone).date
+        val dayLabel = when (startsAtLocal.date) {
+            today -> getString(Res.string.home_card_today)
+            today.plus(1, DateTimeUnit.DAY) -> getString(Res.string.home_card_tomorrow)
+            else -> startsAtLocal.date.dayOfWeek.gameWeekdayLabel()
+        }
+        return copy(
+            calendarDay = startsAtLocal.day.toString(),
+            calendarMonth = gameShortMonthLabel(startsAtLocal.month.ordinal + 1),
+            dayLabel = dayLabel,
         )
     }
 

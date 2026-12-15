@@ -231,7 +231,11 @@ private fun platformBindingsModule(dependencies: SaqzPlatformDependencies) = mod
     single<br.com.saqz.access.domain.port.AppUpdateMemoryPort> { get<SaqzNativePorts>().access.updateMemory }
     // Os IDs da loja de produção valem também no build dev.
     single { if (dependencies.platform == "ios") AppUpdateStore.AppStore else AppUpdateStore.GooglePlay }
-    single { AppUpdateCheck(get(), get(), dependencies.appVersion, get<kotlinx.coroutines.CoroutineScope>()) }
+    // O navegador revalida os arquivos pelo servidor. A versão mínima das lojas não se aplica.
+    single {
+        val installed = if (dependencies.platform == "web") "web" else dependencies.appVersion
+        AppUpdateCheck(get(), get(), installed, get<kotlinx.coroutines.CoroutineScope>())
+    }
     single<NativeAttendanceSharePort> { get<SaqzNativePorts>().groups.attendanceShare }
     single<GroupPhotoSelectionPort> { get<SaqzNativePorts>().groups.photos.selection }
     single<GroupPhotoEncoderPort> { get<SaqzNativePorts>().groups.photos.encoder }

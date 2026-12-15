@@ -11,8 +11,9 @@ import java.util.UUID
 
 /**
  * GER-003 (DEB-145, `tests/roteiros/geral.md`): G1 com foto e jogo sem resposta vem primeiro, G2 sem foto (já com
- * "Vou") depois e G3 sem jogo no fim, sob "3 grupos · 1 esperando sua resposta". Tocar fora da folha do Confirmar fecha
- * sem responder; Vou com vaga vira "Você vai"; Não vou (pela API, como no roteiro) vira "Não vai". "Admin" só para o dono.
+ * "Vou") depois e G3 sem jogo no fim ("Sem jogo marcado", sem "Marcar" para o atleta), sob "3 grupos · 1 esperando sua
+ * resposta". O "Responder" do cartão abre a folha; tocar fora fecha sem responder; Vou com vaga vira "Você vai"; Não vou
+ * (pela API, como no roteiro) vira "Não vou". O papel "Organizador" (tag admin) só para o dono.
  */
 @RunWith(AndroidJUnit4::class)
 internal class GroupListE2eTest : InstalledE2e("group-list") {
@@ -25,9 +26,10 @@ internal class GroupListE2eTest : InstalledE2e("group-list") {
         waitTag("group-list-summary")
         waitContains("3 grupos")
         waitContains("1 esperando sua resposta")
-        for (id in listOf(group, secondGroup, third)) waitTag("group-list-group-$id")
+        for (id in listOf(group, secondGroup, third)) listCard(id)
         assertOrder(group, secondGroup, third)
-        waitText("Nenhum jogo marcado por enquanto.")
+        waitText("Sem jogo marcado")
+        assertEquals(0, ui.onAllNodes(hasTestTag("group-list-schedule-$third"), true).fetchSemanticsNodes().size)
         status(secondGroup, "Você vai")
         assertEquals(0, ui.onAllNodes(hasTestTag("group-list-admin-$group"), true).fetchSemanticsNodes().size)
         shot("atleta-lista-tres-grupos")
@@ -57,15 +59,37 @@ internal class GroupListE2eTest : InstalledE2e("group-list") {
         // A aba relê ao voltar a ela.
         tab("Início")
         groups()
-        status(group, "Não vai")
+        status(group, "Não vou")
         shot("nao-vou-nao-vai")
         logout()
 
         login("owner")
         groups()
-        waitTag("group-list-group-$group")
-        ui.waitUntil(20_000) { ui.onAllNodes(hasTestTag("group-list-admin-$group"), true).fetchSemanticsNodes().isNotEmpty() }
+        listCard(group)
+        ui.waitUntil(20_000) {
+            ui.onAllNodes(hasTestTag("group-list-admin-$group") and hasText("Organizador", substring = true), true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         shot("dono-etiqueta-admin")
+        openFilteredFinanceFromGroup()
+    }
+
+    private fun openFilteredFinanceFromGroup() {
+        click("group-list-group-$group")
+        waitTag("group-details-view-game")
+        shot("organizador-detalhe")
+        ui.onNode(hasText("Financeiro") and isSelectable()).assertIsDisplayed().performClick()
+        tap("finance-overview-group-selector")
+        waitTag("finance-overview-group-sheet")
+        tap("finance-overview-group-$secondGroup")
+        waitTag("finance-overview-open-cashbox")
+        shot("financeiro-filtrado")
+        tap("finance-overview-launch")
+        waitTag("finance-overview-new-entry")
+        ui.onNodeWithText("Entrada").performClick()
+        tap("finance-overview-new-entry-confirm")
+        waitText("Nova entrada")
+        shot("entrada-do-grupo")
     }
 
     private fun attendancePath() = "/api/groups/$group/games/${data.getString("game")}/attendance"

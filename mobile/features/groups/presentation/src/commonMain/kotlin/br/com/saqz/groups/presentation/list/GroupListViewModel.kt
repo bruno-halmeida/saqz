@@ -6,6 +6,7 @@ import br.com.saqz.core.common.mvi.MviViewModel
 import br.com.saqz.domain.GroupId
 import br.com.saqz.domain.SaqzResult
 import br.com.saqz.groups.domain.athlete.AthleteGateway
+import br.com.saqz.groups.domain.athlete.AthleteRosterFilter
 import br.com.saqz.groups.domain.athlete.OwnAthleteMembership
 import br.com.saqz.groups.domain.attendance.AttendanceError
 import br.com.saqz.groups.domain.attendance.AttendanceGateway
@@ -15,13 +16,13 @@ import br.com.saqz.groups.domain.attendance.SelfAttendanceCommand
 import br.com.saqz.groups.domain.group.Group
 import br.com.saqz.groups.domain.group.GroupCreationEntitlement
 import br.com.saqz.groups.domain.group.GroupGateway
-import br.com.saqz.groups.domain.group.GroupRole
 import br.com.saqz.groups.presentation.GroupUiError
 import br.com.saqz.groups.presentation.home.InviteLinkParser
 import br.com.saqz.groups.presentation.isOffline
 import br.com.saqz.groups.presentation.isPlanPaused
 import br.com.saqz.groups.presentation.photo.groupPhotoUrl
 import br.com.saqz.groups.presentation.toUiError
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import br.com.saqz.groups.domain.game.GameGateway
 import kotlin.time.Clock
@@ -54,6 +55,7 @@ class GroupListViewModel(
         when (intent) {
             is GroupListIntent.OpenGroup -> emit(GroupListEffect.OpenGroup(intent.id))
             GroupListIntent.CreateGroup -> checkCreateGroup()
+            is GroupListIntent.CreateGame -> createGame(intent.groupId)
             GroupListIntent.Retry -> load()
             GroupListIntent.Refresh -> refreshSilently()
             GroupListIntent.PullRefresh -> pullRefresh()
@@ -176,6 +178,13 @@ class GroupListViewModel(
         emit(GroupListEffect.AcceptInviteCode(code))
     }
 
+    // O "Marcar" só existe no cartão sem jogo de quem administra; intent de outro cartão não faz nada.
+    private fun createGame(groupId: String) {
+        val group = state.value.groups.firstOrNull { it.id == groupId } ?: return
+        if (!group.isAdmin || group.nextGame != null) return
+        emit(GroupListEffect.OpenCreateGame(groupId))
+    }
+
     private fun checkCreateGroup() {
         if (checkingPlan) return
         checkingPlan = true
@@ -238,6 +247,8 @@ class GroupListViewModel(
                             }
                         }
                         if (generation != loadGeneration) return@launch
+                        // Só contamos os atletas de um grupo já autorizado, em paralelo à leitura dos jogos.
+                        val roster = async { athleteGateway.roster(membership.groupId, AthleteRosterFilter()) }
                         val games = when (val read = gameGateway.list(membership.groupId)) {
                             is SaqzResult.Success -> read.value
                             is SaqzResult.Failure -> {
@@ -246,8 +257,12 @@ class GroupListViewModel(
                             }
                         }
                         if (generation != loadGeneration) return@launch
+                        // "20 pessoas" é complemento: a falha do roster não derruba a lista, a linha fica só com o papel.
+                        val members = (roster.await() as? SaqzResult.Success)?.value?.size
+                        if (generation != loadGeneration) return@launch
                         val shown = games.shownGame(currentTime)?.first
                         loadedCards += group.toCard(membership).copy(
+                            memberCount = members,
                             place = shown?.placeLabel() ?: group.profile?.city?.trim()?.takeIf(String::isNotEmpty),
                             nextGame = games.nextGroupCardGame(currentTime),
                         )
@@ -273,7 +288,7 @@ class GroupListViewModel(
 private fun Group.toCard(membership: OwnAthleteMembership) = GroupCardUi(
     id = id.value,
     name = name,
-    isAdmin = membership.role != GroupRole.ATHLETE,
+    role = membership.role,
     photoUrl = groupPhotoUrl(id.value, version),
 )
 

@@ -57,7 +57,7 @@ data class GroupDetailsState(
     /** O servidor recusou o "Avisar" (422): o jogo começou ou deixou de estar publicado. */
     val notificationRefused: Boolean = false,
     val notifiedCount: String? = null,
-    val onboarding: GroupOnboarding? = null,
+    val needsFirstGame: Boolean = false,
     /** Dias do teste grátis em curso (só dono); alimenta o "Grupo criado!" do primeiro grupo. */
     val trialDays: Int? = null,
     val athleteIntroVisible: Boolean = false,
@@ -81,9 +81,7 @@ data class GroupDetailsState(
     val waiting: GroupWaitingUi? = null,
     /** Status do vínculo com o WhatsApp (só gestor); `null` enquanto não carregou ou se falhou. */
     val whatsApp: GroupWhatsAppStatus? = null,
-    /** "Deixe o grupo redondo"; `null` = feita, adiada ou não se aplica. Só o primeiro grupo da conta a desenha. */
-    val checklist: GroupChecklistUi? = null,
-    /** Cobrança pendente e grupo sem chave Pix (só gestor): o aviso toma o lugar do item Pix da checklist. */
+    /** Há ao menos uma cobrança pendente e o grupo ainda não tem chave Pix. */
     val pixKeyNotice: Boolean = false,
     /**
      * DEB-146 (prancha Aviso-grupo): o grupo ainda não tem valor por jogo; só dono e admins veem o cartão. Leva a
@@ -152,6 +150,14 @@ data class NextGameUi(
     val hasGameFee: Boolean = false,
     /** "Terça, 19h30" — título do hero. */
     val display: String = "",
+    /**
+     * O cartão do próximo jogo (`SaqzMatchCard`), no fuso do jogo: [day] "18", [month] "DEZ", [weekday] "Hoje",
+     * "Amanhã" ou "Domingo" e [time] "20h30". Vazios quando o início não chegou legível.
+     */
+    val day: String = "",
+    val month: String = "",
+    val weekday: String = "",
+    val time: String = "",
     /** "4 de agosto · CERET — Quadra 2" — linha abaixo do título. */
     val meta: String = "",
     /** Endereço DO JOGO, não o da quadra padrão do grupo. Vazio esconde a linha e o mapa. */
@@ -339,12 +345,11 @@ sealed interface GroupDetailsIntent {
     data object DismissAthleteIntro : GroupDetailsIntent
     data object ShareSaqz : GroupDetailsIntent
     data object AthleteShareFailed : GroupDetailsIntent
-    data object OnboardingAction : GroupDetailsIntent
     data object Retry : GroupDetailsIntent
 
     /**
      * Recarga por baixo quando a tela volta a aparecer (aba, volta de uma filha, primeiro plano):
-     * sem esqueleto, sem tela de erro e sem zerar o que é da UI — guia, checklist, toast,
+     * sem esqueleto, sem tela de erro e sem zerar o que é da UI — avisos, toast,
      * "chave copiada". Com carga ou escrita em voo é ignorado.
      */
     data object Refresh : GroupDetailsIntent
@@ -406,12 +411,6 @@ sealed interface GroupDetailsIntent {
     /** Linha "Relatórios" da Gestão, só com o plano liberado; sem ele a linha abre "Ver planos" na tela. */
     data object OpenReports : GroupDetailsIntent
 
-    /** Toque numa linha de "Deixe o grupo redondo": vai direto à tela da ação. */
-    data class ChecklistAction(val item: GroupChecklistItem) : GroupDetailsIntent
-
-    /** "Deixar para depois": esconde a checklist por uma semana, no aparelho. */
-    data object SnoozeChecklist : GroupDetailsIntent
-
     /** Atalho do aviso de chave Pix: leva à configuração do grupo. */
     data object OpenPixSetup : GroupDetailsIntent
 
@@ -459,7 +458,7 @@ sealed interface GroupDetailsEffect {
 
     data class OpenSchedule(val groupId: String) : GroupDetailsEffect
 
-    /** [firstGame]: o guia do primeiro grupo ainda espera o primeiro jogo (leva ao convite depois). */
+    /** [firstGame]: o grupo ainda não tem jogos (leva ao convite depois). */
     data class OpenCreateGame(val groupId: String, val firstGame: Boolean = false) : GroupDetailsEffect
 
     data class OpenGame(val groupId: String, val gameId: String) : GroupDetailsEffect

@@ -52,7 +52,7 @@
     <string name="myplan_network_error">Sem conexão. Confira sua internet e tente de novo.</string>
     <string name="myplan_trial_active">Organizador em teste até %1$s</string>
     <string name="myplan_trial_expired">Seu teste do Organizador terminou em %1$s</string>
-    <string name="myplan_trial_subscribe">Continuar com o Organizador</string>
+    <string name="myplan_trial_subscribe">Ver planos</string>
     <string name="myplan_trial_organizer">Fale com o organizador para continuar.</string>
     <string name="myplan_trial_available">Teste o Organizador por %1$s dias. O prazo começa ao criar o primeiro grupo.</string>
     <string name="myplan_trial_ineligible">Esta conta não tem um teste gratuito disponível.</string>

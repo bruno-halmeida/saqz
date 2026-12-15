@@ -1,6 +1,5 @@
 package br.com.saqz.composeapp.di
 
-import br.com.saqz.groups.port.GroupOnboardingMemory
 import br.com.saqz.groups.port.GroupOnboardingMemoryPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -673,8 +672,6 @@ private object FakeExpenseDraftStore : ExpenseDraftStorePort {
 }
 
 private object FakeGroupOnboardingMemoryPort : GroupOnboardingMemoryPort {
-    override fun readMemory(groupId: String, done: (GroupOnboardingMemory) -> Unit) = done(GroupOnboardingMemory())
-    override fun writeMemory(groupId: String, memory: GroupOnboardingMemory, done: (Boolean) -> Unit) = done(true)
     override fun isSheetSeen(sheetId: String, done: (Boolean) -> Unit) = done(false)
     override fun markSheetSeen(sheetId: String, done: (Boolean) -> Unit) = done(true)
 }

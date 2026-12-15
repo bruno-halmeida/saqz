@@ -6,7 +6,6 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -20,7 +19,7 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 internal class GameGuestE2eTest : InstalledE2e("attendance-guest") {
     /**
-     * O hero de resposta (Início/detalhe do grupo) publica "Você não vai jogar." de forma
+     * O cartão do próximo jogo (Início/detalhe do grupo) publica o selo "Não vou" de forma
      * otimista, antes do 200 do PUT /attendance chegar (por desenho: reverte se falhar).
      * Espera o backend alcançar o estado esperado antes de usar a API como oráculo.
      */
@@ -92,9 +91,10 @@ internal class GameGuestE2eTest : InstalledE2e("attendance-guest") {
         assertEquals(2, waitlisted.length())
         // 4) gestor desiste (era CONFIRMADO) → FIFO promove o ANFITRIÃO (1º da fila), não o convidado
         back()
+        waitAnswer("Você vai")
         click("group-game-response-change", scroll = true)
         click("group-game-response-not-going", scroll = true)
-        waitText("Você não vai jogar.")
+        waitAnswer("Não vou")
         roster = awaitApi("owner", "$attendancePath/roster") { it.getJSONArray("waitlisted").length() == 1 }
         val confirmed = roster.getJSONArray("confirmed")
         assertEquals(4, confirmed.length())
@@ -125,9 +125,10 @@ internal class GameGuestE2eTest : InstalledE2e("attendance-guest") {
         // 6) anfitrião desiste → convidado confirmado cai junto e a cobrança dele é cancelada (regras B e F)
         login("athlete")
         openGroup()
+        waitAnswer("Você vai")
         click("group-game-response-change", scroll = true)
         click("group-game-response-not-going", scroll = true)
-        waitText("Você não vai jogar.")
+        waitAnswer("Não vou")
         roster = awaitApi("athlete", "$attendancePath/roster") { it.getJSONArray("confirmed").length() == 3 }
         assertEquals(3, roster.getJSONArray("confirmed").length())
         val after = api("owner", "/api/groups/$group/charges").getJSONArray("charges")

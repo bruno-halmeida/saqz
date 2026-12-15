@@ -1,4 +1,12 @@
 <resources>
+    <string name="organizer_brand">Saqz</string>
+    <string name="match_place">Local</string>
+    <string name="match_place_pending">A definir</string>
+    <string name="match_roster">Ver lista</string>
+    <string name="match_count">%1$d de %2$d</string>
+    <string name="match_full">Jogo fechado!</string>
+    <string name="match_single">%1$s confirmado</string>
+    <string name="match_confirmed">%1$s confirmados</string>
     <string name="state_loading">Carregando</string>
     <string name="action_show_password">Mostrar senha</string>
     <string name="action_hide_password">Ocultar senha</string>

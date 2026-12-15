@@ -1,5 +1,9 @@
 package br.com.saqz.subscriptions.presentation.appstore
 
+import br.com.saqz.subscriptions.domain.trial.TrialGateway
+import br.com.saqz.subscriptions.domain.trial.TrialStatus
+import br.com.saqz.subscriptions.domain.trial.TrialAccess
+import br.com.saqz.domain.GroupId
 import br.com.saqz.domain.DataError
 import br.com.saqz.domain.SaqzResult
 import br.com.saqz.subscriptions.domain.appstore.AppStoreSubmissionError
@@ -39,13 +43,29 @@ class AppStorePaywallViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.viewModel() = AppStorePaywallViewModel(
-        port = port,
-        sync = AppStoreTransactionSync(port, appStore, CoroutineScope(UnconfinedTestDispatcher(testScheduler))),
-        appStore = appStore,
+    private fun TestScope.viewModel(trials: TrialGateway? = null) = AppStorePaywallViewModel(
+        store = AppStorePaywallStore(
+            port, AppStoreTransactionSync(port, appStore, CoroutineScope(UnconfinedTestDispatcher(testScheduler))), appStore,
+        ),
+        trials = trials,
         subscriptions = catalog,
         coupons = FakeCouponGateway(),
     )
+
+    @Test
+    fun trialAndPendingWebPaymentBlockStorePurchasesButKeepPricesVisible() = runTest {
+        for (gateway in listOf(StoreTrial(), StoreTrial(TrialStatus.Expired, scheduled = true))) {
+            val vm = viewModel(gateway)
+            assertTrue(vm.state.value.previewOnly)
+            assertEquals("R$ 59,90", vm.state.value.plans.single().monthly?.displayPrice)
+            vm.onIntent(AppStorePaywallIntent.OpenCoupon)
+            vm.onIntent(AppStorePaywallIntent.Purchase(ORGANIZADOR_MENSAL))
+            assertNull(vm.state.value.couponSheet)
+            assertTrue(port.purchases.isEmpty())
+        }
+        viewModel(StoreTrial(TrialStatus.Expired)).onIntent(AppStorePaywallIntent.Purchase(ORGANIZADOR_MENSAL))
+        assertEquals(1, port.purchases.size)
+    }
 
     @Test
     fun `ready shows the store price for each cycle of the plan`() = runTest {
@@ -193,4 +213,15 @@ class AppStorePaywallViewModelTest {
         assertTrue(viewModel.state.value.isSubscribed)
         assertEquals(AppStorePaywallEffect.Subscribed, viewModel.effects.first())
     }
+}
+
+internal class StoreTrial(private val status: TrialStatus = TrialStatus.Active, private val scheduled: Boolean = false) : TrialGateway {
+    override suspend fun ownerTrial() = SaqzResult.Success(
+        TrialAccess(
+            status = status, startedAt = null, endsAt = "2026-12-20T10:00:00Z", serverTime = "2026-12-19T10:00:00Z",
+            readOnly = false, canCreateGroup = true, maxGroups = 3, maxAthletes = null, isOwner = true, appUrl = null,
+            scheduleActive = scheduled,
+        ),
+    )
+    override suspend fun groupTrial(groupId: GroupId) = ownerTrial()
 }

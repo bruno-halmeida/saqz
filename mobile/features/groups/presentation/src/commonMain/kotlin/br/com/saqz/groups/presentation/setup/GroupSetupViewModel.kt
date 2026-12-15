@@ -9,6 +9,8 @@ import br.com.saqz.core.common.analytics.SaqzAnalytics
 import br.com.saqz.core.common.mvi.MviViewModel
 import br.com.saqz.domain.GroupId
 import br.com.saqz.domain.SaqzResult
+import br.com.saqz.groups.domain.athlete.AthleteMembershipType
+import br.com.saqz.groups.domain.athlete.AthleteRosterEntry
 import br.com.saqz.groups.domain.athlete.AthleteGateway
 import br.com.saqz.groups.domain.athlete.AthletePosition
 import br.com.saqz.groups.domain.athlete.AthleteRosterFilter
@@ -39,7 +41,6 @@ import br.com.saqz.groups.model.PromotionMode
 import br.com.saqz.groups.port.GroupSystemTimeZonePort
 import br.com.saqz.groups.port.GroupSystemTimeZoneResult
 import br.com.saqz.groups.presentation.GroupUiError
-import br.com.saqz.groups.presentation.details.hasMensalista
 import br.com.saqz.groups.presentation.pix.PixKeyType
 import br.com.saqz.groups.presentation.pix.PixKeys
 import br.com.saqz.groups.presentation.place.VenueSearch
@@ -240,8 +241,8 @@ class GroupSetupViewModel(
 
     /**
      * Na prática a mensalidade é definida por membro, no editor de membro, e o grupo quase nunca tem valor
-     * padrão. Por isso o seletor da política de quem vira mensalista depois do vencimento segue a regra do
-     * "Mensalistas" da checklist da Início: o grupo cobra mensalidade se tem valor padrão **ou** algum
+     * padrão. Por isso o seletor da política de quem vira mensalista depois do vencimento considera
+     * que o grupo cobra mensalidade se tem valor padrão ou algum
      * mensalista com valor próprio (`hasMensalista`). Roda depois de o formulário aparecer e só quando pode
      * mudar o resultado; falha cala, como na Início, e o seletor fica escondido.
      *
@@ -732,3 +733,7 @@ private const val KeyPromotionMode = "group-setup-promotion-mode"
 private const val KeyMonthlyLateJoinPolicy = "group-setup-monthly-late-join-policy"
 private const val KeyAttendanceUpdatesMode = "group-setup-attendance-updates-mode"
 private const val KeyCreationCommand = "group-setup-create-command-key"
+
+// O dono pode nascer mensalista sem valor definido.
+private fun List<AthleteRosterEntry>.hasMensalista(): Boolean =
+    any { it.membershipType == AthleteMembershipType.MENSALISTA && it.monthlyFeeCents != null }

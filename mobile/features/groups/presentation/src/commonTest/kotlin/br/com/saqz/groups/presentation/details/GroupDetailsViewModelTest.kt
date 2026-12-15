@@ -16,6 +16,7 @@ import br.com.saqz.groups.domain.attendance.AttendanceIntent
 import br.com.saqz.groups.domain.attendance.AttendanceStatus
 import br.com.saqz.groups.domain.attendance.AttendanceRoster
 import br.com.saqz.groups.domain.attendance.AttendanceRosterMember
+import br.com.saqz.groups.domain.communication.GroupWhatsAppStatus
 import br.com.saqz.groups.domain.communication.NativeNotificationPort
 import br.com.saqz.groups.domain.finance.Charge
 import br.com.saqz.groups.domain.finance.ChargeKind
@@ -31,7 +32,6 @@ import br.com.saqz.groups.domain.membership.EntryRequestError
 import br.com.saqz.groups.domain.membership.GroupDepartureGateway
 import br.com.saqz.groups.domain.membership.GroupEntryRequest
 import br.com.saqz.groups.domain.membership.GroupMembershipError
-import br.com.saqz.groups.presentation.FakeGroupOnboardingMemory
 import br.com.saqz.groups.presentation.FakeGroupWhatsAppGateway
 import br.com.saqz.groups.presentation.whatsappbinding.WhatsAppAvailability
 import kotlinx.coroutines.launch
@@ -347,57 +347,37 @@ class GroupDetailsViewModelTest {
     }
 
     @Test
-    fun `starter guide advances from creating to sharing and to the completed game settlement`() = runTest {
+    fun `pending reload clears the first game flag until games arrive`() = runTest {
         val games = FakeGameGateway(listResult = SaqzResult.Success(emptyList()))
         val vm = viewModel(gameGateway = games)
-        assertEquals(GroupOnboarding.CreateGame, vm.state.value.onboarding)
-        vm.onIntent(GroupDetailsIntent.OnboardingAction)
-        assertEquals(GroupDetailsEffect.OpenCreateGame(GROUP_ID, firstGame = true), vm.effects.first())
-        games.listResult = SaqzResult.Success(listOf(sampleGame()))
-        vm.onIntent(GroupDetailsIntent.Retry)
-        assertEquals(GroupOnboarding.InviteAthletes(sampleGame().id), vm.state.value.onboarding)
-        vm.onIntent(GroupDetailsIntent.OnboardingAction)
-        assertEquals(GroupDetailsEffect.OpenInviteLink(GROUP_ID), vm.effects.first())
-        vm.onIntent(GroupDetailsIntent.ViewGame)
-        assertEquals(GroupDetailsEffect.OpenGame(GROUP_ID, sampleGame().id), vm.effects.first())
-        games.listResult = SaqzResult.Success(listOf(sampleGame().copy(status = br.com.saqz.groups.domain.game.GameStatus.Completed)))
-        vm.onIntent(GroupDetailsIntent.Retry)
-        assertEquals(GroupOnboarding.ReviewFinances(sampleGame().id), vm.state.value.onboarding)
-        vm.onIntent(GroupDetailsIntent.OnboardingAction)
-        assertEquals(GroupDetailsEffect.OpenSettlement(GROUP_ID, sampleGame().id), vm.effects.first())
-    }
-
-    @Test
-    fun `pending reload clears the prior organizer step until games arrive`() = runTest {
-        val games = FakeGameGateway(listResult = SaqzResult.Success(emptyList()))
-        val vm = viewModel(gameGateway = games)
-        assertEquals(GroupOnboarding.CreateGame, vm.state.value.onboarding)
+        assertTrue(vm.state.value.needsFirstGame)
         games.listDeferred = CompletableDeferred()
         vm.onIntent(GroupDetailsIntent.Retry)
         assertTrue(vm.state.value.isLoading)
-        assertNull(vm.state.value.onboarding)
+        assertFalse(vm.state.value.needsFirstGame)
         games.listDeferred!!.complete(SaqzResult.Success(listOf(sampleGame())))
         advanceUntilIdle()
         assertFalse(vm.state.value.isLoading)
-        assertEquals(GroupOnboarding.InviteAthletes(sampleGame().id), vm.state.value.onboarding)
+        assertFalse(vm.state.value.needsFirstGame)
+        assertEquals(sampleGame().id, vm.state.value.nextGame?.gameId)
     }
 
     @Test
-    fun `failed reload clears guide and athletes never receive organizer guidance`() = runTest {
+    fun `failed reload and athlete accounts never offer the first game`() = runTest {
         val games = FakeGameGateway(listResult = SaqzResult.Success(emptyList()))
         val vm = viewModel(gameGateway = games)
         games.listResult = SaqzResult.Failure(br.com.saqz.groups.domain.game.GameError.HiddenResource)
         vm.onIntent(GroupDetailsIntent.Retry)
         assertTrue(vm.state.value.loadFailed)
-        assertNull(vm.state.value.onboarding)
-        assertNull(viewModel(groupGateway = athleteGroupGateway()).state.value.onboarding)
+        assertFalse(vm.state.value.needsFirstGame)
+        assertFalse(viewModel(groupGateway = athleteGroupGateway()).state.value.needsFirstGame)
     }
 
     @Test
     fun `refresh keeps the content on screen while reloading and swaps it when the server answers`() = runTest {
         val games = FakeGameGateway(listResult = SaqzResult.Success(emptyList()))
         val vm = viewModel(gameGateway = games)
-        assertEquals(GroupOnboarding.CreateGame, vm.state.value.onboarding)
+        assertTrue(vm.state.value.needsFirstGame)
 
         games.listDeferred = CompletableDeferred()
         vm.onIntent(GroupDetailsIntent.Refresh) // o primeiro, logo após o `init`, é descartado
@@ -405,12 +385,13 @@ class GroupDetailsViewModelTest {
 
         assertFalse(vm.state.value.isLoading)
         assertFalse(vm.state.value.loadFailed)
-        assertEquals(GroupOnboarding.CreateGame, vm.state.value.onboarding)
+        assertTrue(vm.state.value.needsFirstGame)
 
         games.listDeferred!!.complete(SaqzResult.Success(listOf(sampleGame())))
         advanceUntilIdle()
         assertFalse(vm.state.value.isLoading)
-        assertEquals(GroupOnboarding.InviteAthletes(sampleGame().id), vm.state.value.onboarding)
+        assertFalse(vm.state.value.needsFirstGame)
+        assertEquals(sampleGame().id, vm.state.value.nextGame?.gameId)
     }
 
     @Test
@@ -426,7 +407,7 @@ class GroupDetailsViewModelTest {
         assertFalse(vm.state.value.loadFailed)
         assertNull(vm.state.value.error)
         assertFalse(vm.state.value.isLoading)
-        assertEquals(GroupOnboarding.CreateGame, vm.state.value.onboarding)
+        assertTrue(vm.state.value.needsFirstGame)
     }
 
     @Test
@@ -438,12 +419,13 @@ class GroupDetailsViewModelTest {
         vm.onIntent(GroupDetailsIntent.PullRefresh)
         assertTrue(vm.state.value.isRefreshing)
         assertFalse(vm.state.value.isLoading)
-        assertEquals(GroupOnboarding.CreateGame, vm.state.value.onboarding)
+        assertTrue(vm.state.value.needsFirstGame)
 
         games.listDeferred!!.complete(SaqzResult.Success(listOf(sampleGame())))
         advanceUntilIdle()
         assertFalse(vm.state.value.isRefreshing)
-        assertEquals(GroupOnboarding.InviteAthletes(sampleGame().id), vm.state.value.onboarding)
+        assertFalse(vm.state.value.needsFirstGame)
+        assertEquals(sampleGame().id, vm.state.value.nextGame?.gameId)
     }
 
     @Test
@@ -457,7 +439,7 @@ class GroupDetailsViewModelTest {
 
         assertFalse(vm.state.value.isRefreshing)
         assertFalse(vm.state.value.loadFailed)
-        assertEquals(GroupOnboarding.CreateGame, vm.state.value.onboarding)
+        assertTrue(vm.state.value.needsFirstGame)
         assertEquals(GroupDetailsToast.RefreshFailed, vm.state.value.toast)
     }
 
@@ -479,7 +461,7 @@ class GroupDetailsViewModelTest {
         advanceUntilIdle()
         assertFalse(vm.state.value.isRefreshing)
         assertEquals(GroupDetailsToast.RefreshFailed, vm.state.value.toast)
-        assertEquals(GroupOnboarding.CreateGame, vm.state.value.onboarding)
+        assertTrue(vm.state.value.needsFirstGame)
     }
 
     @Test
@@ -1640,6 +1622,11 @@ class GroupDetailsViewModelTest {
         assertEquals("Prioridade dos mensalistas até 04/08 às 12h00.", game.deadlineLine)
         assertEquals("Prioridade até 04/08 · 12h00", game.deadlineShort)
         assertEquals("Se você subir, sua presença aparece aqui. Confira antes do jogo.", game.bellLabel)
+        // O cartão do próximo jogo (`SaqzMatchCard`): bloco da data, dia relativo e horário.
+        assertEquals("4", game.day)
+        assertEquals("AGO", game.month)
+        assertEquals("Terça", game.weekday)
+        assertEquals("19h30", game.time)
     }
 
     @Test
@@ -1793,7 +1780,7 @@ class GroupDetailsViewModelTest {
     }
 
     @Test
-    fun `creating a game is the first one only while the guide still waits for it`() = runTest {
+    fun `creating a game is the first one only in an empty group`() = runTest {
         val games = FakeGameGateway(listResult = SaqzResult.Success(emptyList()))
         val vm = viewModel(gameGateway = games)
         vm.onIntent(GroupDetailsIntent.CreateNextGame)
@@ -2013,7 +2000,7 @@ class GroupDetailsViewModelTest {
     }
 
     @Test
-    fun `settle row steps aside while the onboarding guide reviews the same game`() = runTest {
+    fun `first completed game with pending charges appears in the waiting block`() = runTest {
         val done = sampleGame().copy(id = "done", status = GameStatus.Completed, startsAt = "2026-07-28T19:30:00-03:00")
         val viewModel = viewModel(
             gameGateway = FakeGameGateway(listResult = SaqzResult.Success(listOf(done))),
@@ -2023,8 +2010,7 @@ class GroupDetailsViewModelTest {
             now = midAugust,
         )
 
-        assertEquals(GroupOnboarding.ReviewFinances("done"), viewModel.state.value.onboarding)
-        assertNull(viewModel.state.value.waiting)
+        assertEquals("done", viewModel.state.value.waiting?.settle?.gameId)
     }
 
     @Test
@@ -2241,54 +2227,42 @@ class GroupDetailsViewModelTest {
     )
 
     @Test
-    fun `admin loads the whatsapp status and the checklist with whatsapp as the current item`() = runTest {
+    fun `admin loads the whatsapp status`() = runTest {
         val whatsApp = FakeGroupWhatsAppGateway()
-        val memory = FakeGroupOnboardingMemory()
-        val viewModel = viewModel(whatsApp = whatsApp, onboardingMemory = memory)
+        val viewModel = viewModel(whatsApp = whatsApp)
 
         assertEquals(listOf(GroupId(GROUP_ID)), whatsApp.bindingCalls)
-        assertEquals(br.com.saqz.groups.domain.communication.GroupWhatsAppStatus.NONE, viewModel.state.value.whatsApp)
-        assertEquals(
-            br.com.saqz.groups.presentation.details.GroupChecklistItem.WhatsApp,
-            viewModel.state.value.checklist?.current,
-        )
+        assertEquals(GroupWhatsAppStatus.NONE, viewModel.state.value.whatsApp)
     }
 
     @Test
     fun `with whatsapp off on the server the admin never reaches the whatsapp group`() = runTest {
         val whatsApp = FakeGroupWhatsAppGateway(available = false)
         val effects = mutableListOf<GroupDetailsEffect>()
-        val viewModel = viewModel(whatsApp = whatsApp, onboardingMemory = FakeGroupOnboardingMemory())
+        val viewModel = viewModel(whatsApp = whatsApp)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.effects.collect { effects += it } }
 
         assertEquals(1, whatsApp.availabilityCalls)
         assertTrue(whatsApp.bindingCalls.isEmpty())
         assertNull(viewModel.state.value.whatsApp)
-        val checklist = checkNotNull(viewModel.state.value.checklist)
-        assertTrue(checklist.rows.none { it.item == br.com.saqz.groups.presentation.details.GroupChecklistItem.WhatsApp })
-        assertEquals(br.com.saqz.groups.presentation.details.GroupChecklistItem.Mensalistas, checklist.current)
 
         viewModel.onIntent(GroupDetailsIntent.OpenWhatsApp)
-        viewModel.onIntent(GroupDetailsIntent.ChecklistAction(br.com.saqz.groups.presentation.details.GroupChecklistItem.WhatsApp))
         assertTrue(effects.isEmpty())
     }
 
     @Test
     fun `a server without the availability endpoint keeps whatsapp off`() = runTest {
         val whatsApp = FakeGroupWhatsAppGateway(available = null)
-        val viewModel = viewModel(whatsApp = whatsApp, onboardingMemory = FakeGroupOnboardingMemory())
+        val viewModel = viewModel(whatsApp = whatsApp)
 
         assertTrue(whatsApp.bindingCalls.isEmpty())
         assertNull(viewModel.state.value.whatsApp)
-        assertTrue(checkNotNull(viewModel.state.value.checklist).rows.none {
-            it.item == br.com.saqz.groups.presentation.details.GroupChecklistItem.WhatsApp
-        })
     }
 
     @Test
     fun `whatsapp turned on in the server shows up on the next load without a new app`() = runTest {
         val whatsApp = FakeGroupWhatsAppGateway(available = false)
-        val viewModel = viewModel(whatsApp = whatsApp, onboardingMemory = FakeGroupOnboardingMemory())
+        val viewModel = viewModel(whatsApp = whatsApp)
         assertNull(viewModel.state.value.whatsApp)
 
         whatsApp.available = true
@@ -2296,21 +2270,16 @@ class GroupDetailsViewModelTest {
 
         assertEquals(2, whatsApp.availabilityCalls)
         assertEquals(listOf(GroupId(GROUP_ID)), whatsApp.bindingCalls)
-        assertEquals(br.com.saqz.groups.domain.communication.GroupWhatsAppStatus.NONE, viewModel.state.value.whatsApp)
-        assertEquals(
-            br.com.saqz.groups.presentation.details.GroupChecklistItem.WhatsApp,
-            viewModel.state.value.checklist?.current,
-        )
+        assertEquals(GroupWhatsAppStatus.NONE, viewModel.state.value.whatsApp)
     }
 
     @Test
-    fun `athlete never loads the binding nor the checklist`() = runTest {
+    fun `athlete never loads the binding`() = runTest {
         val whatsApp = FakeGroupWhatsAppGateway()
-        val viewModel = viewModel(groupGateway = athleteGroupGateway(), whatsApp = whatsApp, onboardingMemory = FakeGroupOnboardingMemory())
+        val viewModel = viewModel(groupGateway = athleteGroupGateway(), whatsApp = whatsApp)
 
         assertTrue(whatsApp.bindingCalls.isEmpty())
         assertNull(viewModel.state.value.whatsApp)
-        assertNull(viewModel.state.value.checklist)
     }
 
     // ---- DEB-146: cartão do grupo sem valor por jogo ----
@@ -2346,43 +2315,22 @@ class GroupDetailsViewModelTest {
     }
 
     @Test
-    fun `opening the rules from the checklist remembers it locally and navigates to edit`() = runTest {
-        val memory = FakeGroupOnboardingMemory()
-        val viewModel = viewModel(whatsApp = FakeGroupWhatsAppGateway(), onboardingMemory = memory)
-
-        viewModel.onIntent(GroupDetailsIntent.ChecklistAction(br.com.saqz.groups.presentation.details.GroupChecklistItem.Rules))
-
-        assertEquals(GroupDetailsEffect.OpenEdit(GROUP_ID), viewModel.effects.first())
-        assertTrue(memory.memories[GROUP_ID]?.rulesOpened == true)
-        assertTrue(
-            viewModel.state.value.checklist?.rows
-                ?.single { it.item == br.com.saqz.groups.presentation.details.GroupChecklistItem.Rules }?.done == true,
-        )
+    fun `whatsapp alert opens the binding and refreshes after connecting`() = runTest {
+        val gateway = FakeGroupWhatsAppGateway()
+        val vm = viewModel(whatsApp = gateway)
+        vm.onIntent(GroupDetailsIntent.OpenWhatsApp)
+        assertEquals(GroupDetailsEffect.OpenWhatsApp(GROUP_ID), vm.effects.first())
+        gateway.binding = gateway.linked
+        vm.onIntent(GroupDetailsIntent.PullRefresh)
+        advanceUntilIdle()
+        assertEquals(GroupWhatsAppStatus.ACTIVE, vm.state.value.whatsApp)
     }
 
     @Test
-    fun `snoozing hides the checklist for a week and survives reload`() = runTest {
-        val memory = FakeGroupOnboardingMemory()
-        val viewModel = viewModel(whatsApp = FakeGroupWhatsAppGateway(), onboardingMemory = memory)
-
-        viewModel.onIntent(GroupDetailsIntent.SnoozeChecklist)
-
-        assertNull(viewModel.state.value.checklist)
-        assertTrue((memory.memories[GROUP_ID]?.snoozedUntilEpochMillis ?: 0L) > 0L)
-        viewModel.onIntent(GroupDetailsIntent.Retry)
-        assertNull(viewModel.state.value.checklist)
-    }
-
-    @Test
-    fun `checklist items open their own screens`() = runTest {
-        val viewModel = viewModel(whatsApp = FakeGroupWhatsAppGateway(), onboardingMemory = FakeGroupOnboardingMemory())
-
-        viewModel.onIntent(GroupDetailsIntent.ChecklistAction(br.com.saqz.groups.presentation.details.GroupChecklistItem.WhatsApp))
-        assertEquals(GroupDetailsEffect.OpenWhatsApp(GROUP_ID), viewModel.effects.first())
-        viewModel.onIntent(GroupDetailsIntent.OpenWhatsApp)
-        assertEquals(GroupDetailsEffect.OpenWhatsApp(GROUP_ID), viewModel.effects.first())
-        viewModel.onIntent(GroupDetailsIntent.ChecklistAction(br.com.saqz.groups.presentation.details.GroupChecklistItem.Recurrence))
-        assertEquals(GroupDetailsEffect.OpenSchedule(GROUP_ID), viewModel.effects.first())
+    fun `failure reading whatsapp is not an unlinked group`() = runTest {
+        val vm = viewModel(whatsApp = FakeGroupWhatsAppGateway(shouldFail = true))
+        assertNull(vm.state.value.whatsApp)
+        assertFalse(vm.state.value.loadFailed)
     }
 
     @Test
@@ -2436,33 +2384,26 @@ class GroupDetailsViewModelTest {
     )
 
     @Test
-    fun `pix key notice shows for the admin with a pending charge and no key and takes the place of the checklist pix item`() =
+    fun `pix key notice shows for the admin with a pending charge and no key`() =
         runTest {
             val viewModel = viewModel(
                 groupGateway = adminGroupWithPix(null),
                 organizerFinanceGateway = pendingCharges(),
                 whatsApp = FakeGroupWhatsAppGateway(),
-                onboardingMemory = FakeGroupOnboardingMemory(),
             )
 
             assertTrue(viewModel.state.value.pixKeyNotice)
-            val checklist = checkNotNull(viewModel.state.value.checklist)
-            assertTrue(checklist.rows.none { it.item == br.com.saqz.groups.presentation.details.GroupChecklistItem.Pix })
         }
 
     @Test
-    fun `pix key notice goes away once the group has a key and the checklist shows the pix item as done`() = runTest {
+    fun `pix key notice goes away once the group has a key`() = runTest {
         val viewModel = viewModel(
             groupGateway = adminGroupWithPix("ceret@volei.com.br"),
             organizerFinanceGateway = pendingCharges(),
             whatsApp = FakeGroupWhatsAppGateway(),
-            onboardingMemory = FakeGroupOnboardingMemory(),
         )
 
         assertFalse(viewModel.state.value.pixKeyNotice)
-        val pixRow = checkNotNull(viewModel.state.value.checklist).rows
-            .single { it.item == br.com.saqz.groups.presentation.details.GroupChecklistItem.Pix }
-        assertTrue(pixRow.done)
     }
 
     @Test
@@ -2473,19 +2414,14 @@ class GroupDetailsViewModelTest {
     }
 
     @Test
-    fun `no pending charge means no pix key notice and the checklist asks for the key again`() = runTest {
+    fun `no pending charge means no pix key notice`() = runTest {
         val viewModel = viewModel(
             groupGateway = adminGroupWithPix(null),
             organizerFinanceGateway = pendingCharges(ChargeStatus.Paid),
             whatsApp = FakeGroupWhatsAppGateway(),
-            onboardingMemory = FakeGroupOnboardingMemory(),
         )
 
         assertFalse(viewModel.state.value.pixKeyNotice)
-        assertTrue(
-            checkNotNull(viewModel.state.value.checklist).rows
-                .any { it.item == br.com.saqz.groups.presentation.details.GroupChecklistItem.Pix },
-        )
     }
 
     @Test
@@ -2533,7 +2469,6 @@ class GroupDetailsViewModelTest {
         entryRequests: FakeGroupEntryRequestGateway = FakeGroupEntryRequestGateway(),
         notifications: NativeNotificationPort? = null,
         whatsApp: FakeGroupWhatsAppGateway? = null,
-        onboardingMemory: FakeGroupOnboardingMemory? = null,
         reports: br.com.saqz.groups.domain.finance.GroupReportGateway? = null,
     ) = GroupDetailsViewModel(
         GROUP_ID,
@@ -2550,7 +2485,6 @@ class GroupDetailsViewModelTest {
         entryRequests,
         notifications,
         whatsApp,
-        onboardingMemory,
         // O servidor do fake responde "ligado" por padrão; o desligado tem testes próprios.
         whatsApp?.let(::WhatsAppAvailability),
         reports = reports,

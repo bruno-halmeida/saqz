@@ -24,7 +24,7 @@ class TrialEntryViewModelTest {
     }
     @Test fun publicTrialGoesStraightToGroupCreationWithoutAnOfferScreen() = runTest {
         val gateway = Fake(); val vm = TrialEntryViewModel(gateway)
-        assertEquals(14, vm.state.value.access?.trialDays)
+        assertEquals(21, vm.state.value.access?.trialDays)
         assertTrue(vm.state.value.ready)
         gateway.access = access(false, false, "OFF")
         vm.onIntent(TrialEntryIntent.Refresh)

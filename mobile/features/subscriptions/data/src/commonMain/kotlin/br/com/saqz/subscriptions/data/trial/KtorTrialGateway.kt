@@ -1,5 +1,7 @@
 package br.com.saqz.subscriptions.data.trial
 
+import br.com.saqz.subscriptions.domain.subscription.Plan
+import br.com.saqz.subscriptions.domain.trial.TrialSchedule
 import br.com.saqz.domain.DataError
 import br.com.saqz.domain.GroupId
 import br.com.saqz.domain.SaqzResult
@@ -42,16 +44,30 @@ internal data class TrialAccessTransport(
     val offerMode: String = "ON",
     val canRedeemCoupon: Boolean = false,
     val selectedCouponCode: String? = null,
-    val trialDays: Int = 14,
+    val trialDays: Int = 21,
     val preauthorized: Boolean = false,
     val daysLeft: Int? = null,
     val usage: TrialUsageTransport? = null,
+    val offerAvailable: Boolean? = null,
+    val scheduleActive: Boolean = false,
+    val scheduledCard: TrialScheduleTransport? = null,
     val countdownSeenToday: Boolean = false,
     val gamesUntil: String? = null,
 )
 
 @Serializable
-internal data class TrialUsageTransport(val games: Int, val confirmedAthletes: Int, val cashCents: Long)
+internal data class TrialScheduleTransport(val firstDue: String, val priceCents: Long, val plan: String, val cycle: String)
+
+@Serializable
+internal data class TrialUsageTransport(
+    val games: Int,
+    val confirmedAthletes: Int,
+    val cashCents: Long,
+    val automaticGames: Int = 0,
+    val automaticConfirmations: Int = 0,
+    val automaticGroup: String? = null,
+    val recommendedPlan: String? = null,
+)
 
 @Serializable
 internal data class ApplyTrialCouponTransport(val code: String)
@@ -66,6 +82,9 @@ class KtorTrialGateway(
     }.mapTrial { it.toDomain() }
 
     override suspend fun ownerTrial() = fetch("subscriptions/trial")
+
+    override suspend fun claimOffer(): SaqzResult<Unit, TrialError> =
+        network.executeNoContent(HttpMethod.Post, "subscriptions/trial/offer").mapTrial { }
 
     override suspend fun markCountdownSeen(): SaqzResult<Unit, TrialError> =
         retryTransport(RetrySafety.Never, delayMillis = retryDelay) {
@@ -102,7 +121,16 @@ private fun TrialAccessTransport.toDomain() = TrialAccess(
     trialDays = trialDays,
     preauthorized = preauthorized,
     daysLeft = daysLeft,
-    usage = usage?.let { TrialUsage(it.games, it.confirmedAthletes, it.cashCents) },
+    usage = usage?.let { data ->
+        TrialUsage(
+            data.games, data.confirmedAthletes, data.cashCents,
+            data.automaticGames, data.automaticConfirmations, data.automaticGroup,
+            Plan.entries.firstOrNull { it.name.equals(data.recommendedPlan, ignoreCase = true) },
+        )
+    },
+    offerAvailable = offerAvailable,
+    scheduleActive = scheduleActive || scheduledCard != null,
+    scheduledCard = scheduledCard?.let { TrialSchedule(it.firstDue, it.priceCents, it.plan, it.cycle) },
     countdownSeenToday = countdownSeenToday,
     gamesUntil = gamesUntil,
 )

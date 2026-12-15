@@ -81,6 +81,6 @@ internal fun storeCheckoutModule(
         else -> single { StoreCheckout(deviceStore = null, sync = null, enabled = false, manage = null) }
     }
     if (appStore != null || googlePlay != null) {
-        viewModel { AppStorePaywallViewModel(store = get(), subscriptions = get(), coupons = get()) }
+        viewModel { AppStorePaywallViewModel(store = get(), subscriptions = get(), coupons = get(), trials = get()) }
     }
 }

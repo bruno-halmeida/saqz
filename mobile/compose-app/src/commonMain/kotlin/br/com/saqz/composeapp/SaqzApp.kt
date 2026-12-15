@@ -37,6 +37,8 @@ fun SaqzApp(
     modifier: Modifier = Modifier,
     reduceMotion: Boolean = false,
     reduceTransparency: Boolean = false,
+    initialGroupId: String? = null,
+    openWebCheckout: ((() -> Unit) -> Unit)? = null,
 ) {
     SaqzTheme(
         preferences = SaqzAppEnvironment(
@@ -63,7 +65,7 @@ fun SaqzApp(
                     .fillMaxSize()
                     .then(if (prompt == AppUpdatePrompt.Required) Modifier.clearAndSetSemantics {} else Modifier),
             ) {
-                AccessGate()
+                AccessGate(initialGroupId, openWebCheckout)
                 NotificationPromptHost()
             }
             AppUpdateHost(update)
@@ -80,6 +82,8 @@ fun SaqzApp(
  */
 @Composable
 private fun AccessGate(
+    initialGroupId: String?,
+    openWebCheckout: ((() -> Unit) -> Unit)?,
     viewModel: AccessViewModel = koinViewModel(),
     config: NetworkConfig = koinInject(),
 ) {
@@ -106,6 +110,8 @@ private fun AccessGate(
         SaqzNavHost(
             state = state,
             onIntent = viewModel::onIntent,
+            initialGroupId = initialGroupId,
+            openWebCheckout = openWebCheckout,
             catalogEnabled = config.environment == NetworkEnvironment.Dev,
         )
     } else {

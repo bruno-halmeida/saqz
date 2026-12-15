@@ -154,7 +154,7 @@
     <string name="home_step_game_title">Marque o primeiro jogo</string>
     <string name="home_step_game_body">Data, quadra e vagas. Pode repetir toda semana.</string>
     <string name="home_step_invite_title">Chame a galera</string>
-    <string name="home_step_invite_body">Convite pelo WhatsApp. Eles respondem “Vou” no app.</string>
+    <string name="home_step_invite_body">A galera confirma pelo link, sem baixar o app.</string>
     <string name="home_step_now">Agora</string>
     <string name="home_step_done">Feito</string>
     <string name="home_step_cd">Passo %1$d: %2$s</string>
@@ -174,6 +174,43 @@
     <string name="home_pending_cancel_body">Você sai da fila de aprovação. Para entrar depois, peça de novo pelo convite.</string>
     <string name="home_pending_cancel_back">Voltar</string>
     <string name="home_toast_entry_request_canceled">Pedido cancelado.</string>
+    <string name="home_toast_map_failed">Não foi possível abrir o mapa. Tente novamente.</string>
     <string name="home_toast_entry_request_cancel_failed">Não foi possível cancelar o pedido. Tente de novo.</string>
     <string name="home_pending_create_title">Quer organizar o seu próprio grupo?</string>
+    <string name="home_step_auto_title">Conecte o WhatsApp</string>
+    <string name="home_step_auto_body">Vincule o grupo uma vez para as listas saírem automaticamente.</string>
+    <!-- Início redesenhada (organizador-topbar): cartão do jogo, "Para resolver" e atalhos -->
+    <string name="home_card_today">Hoje</string>
+    <string name="home_card_tomorrow">Amanhã</string>
+    <string name="home_card_status_going">Você vai</string>
+    <string name="home_card_status_out">Você não vai</string>
+    <string name="home_card_question">Você vai?</string>
+    <string name="home_card_pick_last_spot">Última vaga</string>
+    <plurals name="home_card_pick_spots">
+        <item quantity="one">%1$d vaga</item>
+        <item quantity="other">%1$d vagas</item>
+    </plurals>
+    <string name="home_card_pick_waiting_one">%1$s na espera</string>
+    <string name="home_card_pick_waiting_two">%1$s e %2$s na espera</string>
+    <string name="home_card_pick_waiting_many">%1$d na espera</string>
+    <string name="home_card_pick_action">Escolher</string>
+    <string name="home_card_pick_cd">%1$s. %2$s. Escolher quem entra</string>
+    <plurals name="home_card_score_out">
+        <item quantity="one">%1$d não vai</item>
+        <item quantity="other">%1$d não vão</item>
+    </plurals>
+    <string name="home_card_score_pending">%1$d sem resposta</string>
+    <string name="home_card_score_waitlist">%1$d na espera</string>
+    <string name="home_card_score_separator"> · </string>
+    <string name="home_tasks_title">Para resolver</string>
+    <plurals name="home_tasks_count_cd">
+        <item quantity="one">%1$d pendência</item>
+        <item quantity="other">%1$d pendências</item>
+    </plurals>
+    <string name="home_more_actions">Mais ações</string>
+    <string name="home_more_actions_cd">Mais ações de %1$s</string>
+    <string name="home_more_invite">Convidar para o grupo</string>
+    <string name="home_more_roster">Conferir lista</string>
+    <string name="home_more_group">Jogos e horários</string>
+    <string name="home_more_finance">Abrir financeiro do grupo</string>
 </resources>

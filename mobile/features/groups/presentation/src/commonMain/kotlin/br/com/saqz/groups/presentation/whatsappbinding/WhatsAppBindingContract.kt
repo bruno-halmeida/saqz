@@ -24,11 +24,12 @@ data class WhatsAppBindingState(
     val status: GroupWhatsAppStatus = GroupWhatsAppStatus.NONE,
     val inviteLink: String = "",
     val confirmedGroupName: String? = null,
-    /** Folha "Como funciona": abre sozinha na primeira visita e depois pelo link da tela. */
+    val listSent: Boolean = false,
+    /** Folha "Como funciona": abre pelo link da tela. */
     val howItWorksOpen: Boolean = false,
 ) {
     // Quebrado não volta pelo toggle (o servidor nunca limpa a quebra): só colando o link de novo.
-    val canToggle: Boolean = bound && status != GroupWhatsAppStatus.NONE && status != GroupWhatsAppStatus.BROKEN
+    val canToggle: Boolean = bound && (status == GroupWhatsAppStatus.ACTIVE || status == GroupWhatsAppStatus.DISABLED)
 }
 
 sealed interface WhatsAppBindingIntent {
@@ -49,3 +50,12 @@ sealed interface WhatsAppBindingEffect {
     /** Confirmação transitória de que o vínculo ou o estado foi persistido. */
     data object Saved : WhatsAppBindingEffect
 }
+
+// Extrai apenas o convite, mesmo que o WhatsApp tenha copiado uma mensagem inteira.
+private val invitePattern = Regex(
+    """(?:^|[^A-Za-z0-9_.-])(?:https?://)?chat\.whatsapp\.com/(?:invite/)?([A-Za-z0-9]{10,50})(?![A-Za-z0-9])""",
+    RegexOption.IGNORE_CASE,
+)
+
+internal fun whatsAppInviteFromText(text: String): String? =
+    invitePattern.find(text)?.groupValues?.get(1)?.let { "https://chat.whatsapp.com/$it" }

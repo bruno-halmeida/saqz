@@ -31,8 +31,6 @@ import kotlin.time.Instant
  *   fuso de cobrança do grupo) — a mesma regra da Início; atraso de mês anterior é assunto do
  *   caixa, não desta linha;
  * - **acertar o jogo**: o jogo concluído MAIS RECENTE que ainda tem cobrança avulsa pendente.
- *   Some enquanto o guia de onboarding `ReviewFinances` fala desse mesmo jogo
- *   ([reviewingGameId]): duas chamadas para o mesmo acerto na mesma tela é ruído;
  * - **pedidos para entrar**: quem pediu, pelo nome.
  *
  * Nenhuma linha → `null`, e o bloco não existe.
@@ -42,13 +40,12 @@ internal suspend fun groupWaiting(
     games: List<Game>,
     entryRequests: List<GroupEntryRequest>,
     monthKey: String,
-    reviewingGameId: String?,
 ): GroupWaitingUi? {
     val pending = charges.filter { it.status == ChargeStatus.Pending }
     val waiting = GroupWaitingUi(
         entryRequests = entryRequests.toEntryRequestsRow(),
         monthly = pending.toMonthlyRow(monthKey),
-        settle = games.toSettleRow(pending, reviewingGameId),
+        settle = games.toSettleRow(pending),
     )
     return waiting.takeIf { it.entryRequests != null || it.monthly != null || it.settle != null }
 }
@@ -62,12 +59,12 @@ private suspend fun List<Charge>.toMonthlyRow(monthKey: String): GroupWaitingRow
     return GroupWaitingRowUi(title = title, meta = meta, contentDescription = "$title. $meta", count = open.size)
 }
 
-private suspend fun List<Game>.toSettleRow(pending: List<Charge>, reviewingGameId: String?): GroupSettleRowUi? {
+private suspend fun List<Game>.toSettleRow(pending: List<Charge>): GroupSettleRowUi? {
     val dayCharges = pending.filter { it.kind == ChargeKind.Game }
     val latest = filter { game -> game.status == GameStatus.Completed && dayCharges.any { it.gameId == game.id } }
         .mapNotNull { game -> runCatching { Instant.parse(game.startsAt) }.getOrNull()?.let { it to game } }
         .maxByOrNull { it.first }
-    if (latest == null || latest.second.id == reviewingGameId) return null
+    if (latest == null) return null
     val (startsAt, game) = latest
     val open = dayCharges.filter { it.gameId == game.id }
     val date = startsAt.toLocalDateTime(gameTimeZone(game.zoneId)).date.gameDateLabel()

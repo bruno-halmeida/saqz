@@ -27,14 +27,22 @@ private data class WhatsAppBindingDto(
     val groupJid: String? = null,
     val groupName: String? = null,
     val status: String? = null,
+    val inviteLink: String? = null,
+    val listSent: Boolean = false,
 ) {
     fun domain(): GroupWhatsAppBinding? {
+        if (status == GroupWhatsAppStatus.PENDING_APPROVAL.name) {
+            return GroupWhatsAppBinding(
+                bound = false, groupJid = groupJid, groupName = groupName,
+                status = GroupWhatsAppStatus.PENDING_APPROVAL, pendingInviteLink = inviteLink,
+            )
+        }
         if (!bound) return GroupWhatsAppBinding(bound = false)
         val jid = groupJid?.takeIf(String::isNotBlank)
         val name = groupName?.takeIf(String::isNotBlank)
         val parsed = GroupWhatsAppStatus.entries.find { it.name == status }?.takeIf { it != GroupWhatsAppStatus.NONE }
         return if (jid != null && name != null && parsed != null) {
-            GroupWhatsAppBinding(bound = true, groupJid = jid, groupName = name, status = parsed)
+            GroupWhatsAppBinding(bound = true, groupJid = jid, groupName = name, status = parsed, listSent = listSent)
         } else {
             null
         }

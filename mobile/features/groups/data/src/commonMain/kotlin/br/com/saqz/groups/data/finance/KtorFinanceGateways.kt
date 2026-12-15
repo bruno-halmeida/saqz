@@ -193,6 +193,10 @@ private data class FinanceOverviewGroupTransport(
     val balanceCents: Long,
     val pendingMonthlyCount: Int,
     val hasBillingConfigured: Boolean,
+    /** Do período pedido; ausentes no servidor antigo. */
+    val inCents: Long? = null,
+    val outCents: Long? = null,
+    val pendingCents: Long? = null,
 )
 
 @Serializable
@@ -533,6 +537,9 @@ private fun FinanceOverviewTransport.toDomain() = FinanceOverview(
                 pendingMonthlyCount = it.pendingMonthlyCount,
                 hasBillingConfigured = it.hasBillingConfigured,
             ),
+            inCents = it.inCents,
+            outCents = it.outCents,
+            pendingCents = it.pendingCents,
         )
     },
     recentTransactions = recentTransactions.map {

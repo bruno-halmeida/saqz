@@ -30,6 +30,9 @@ data class FinanceOverviewGroupResponse(
     val balanceCents: Long,
     val pendingMonthlyCount: Int,
     val hasBillingConfigured: Boolean,
+    val inCents: Long,
+    val outCents: Long,
+    val pendingCents: Long,
 )
 
 data class FinanceOverviewTransactionResponse(
@@ -85,6 +88,9 @@ private fun FinanceOverviewReadModel.toResponse() = FinanceOverviewResponse(
             balanceCents = it.balanceCents,
             pendingMonthlyCount = it.pendingMonthlyCount,
             hasBillingConfigured = it.hasBillingConfigured,
+            inCents = it.inCents,
+            outCents = it.outCents,
+            pendingCents = it.pendingCents,
         )
     },
     recentTransactions = recentTransactions.map(FinanceOverviewTransaction::toResponse),

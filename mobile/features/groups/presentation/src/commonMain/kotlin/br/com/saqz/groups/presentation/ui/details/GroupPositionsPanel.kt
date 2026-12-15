@@ -76,7 +76,8 @@ internal object GroupPositionsPanelTags {
 /**
  * Quadros `Grupo` e `GrupoCompleto` (DEB-109): no cartão do próximo jogo de quem administra, em jogo com posições, o
  * placar vira uma linha compacta (sem "Sem resposta", que já está em "Esperando você") e, abaixo, a meia quadra do
- * 5-1 com o que falta em cada posição.
+ * 5-1 com o que falta em cada posição. Mora no rodapé claro do `SaqzMatchCard`: painel branco com texto escuro e as
+ * marcas no azul da marca.
  */
 @Composable
 internal fun GroupPositionsPanel(
@@ -87,11 +88,11 @@ internal fun GroupPositionsPanel(
 ) {
     val colors = SaqzTheme.colors
     val metrics = SaqzTheme.metrics
-    val muted = colors.onPrimary.copy(alpha = MutedAlpha)
+    val muted = colors.textSecondary
     Column(
         modifier.fillMaxWidth()
             .clip(RoundedCornerShape(metrics.cardRadius))
-            .background(colors.onPrimary.copy(alpha = PanelAlpha))
+            .background(colors.surface)
             // Como o placar de 4 colunas: o painel inteiro abre a lista de presença do jogo.
             .saqzTapTarget(stringResource(Res.string.home_admin_cd_scoreboard_open), onClick)
             .padding(metrics.blockGap)
@@ -99,7 +100,7 @@ internal fun GroupPositionsPanel(
         verticalArrangement = Arrangement.spacedBy(metrics.blockGap),
     ) {
         CompactScore(attendance)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.onPrimary.copy(alpha = LineAlpha)))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(Res.string.group_court_title), style = SaqzTheme.typography.eyebrow, color = muted)
             if (court.allComplete) {
@@ -108,11 +109,11 @@ internal fun GroupPositionsPanel(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(metrics.subGrid),
                 ) {
-                    SaqzIcon(SaqzIcons.Check, tint = colors.onPrimary, size = SmallIcon)
+                    SaqzIcon(SaqzIcons.Check, tint = colors.successForeground, size = SmallIcon)
                     Text(
                         stringResource(Res.string.group_court_all_complete),
                         style = SaqzTheme.typography.caption.copy(fontWeight = FontWeight(600)),
-                        color = colors.onPrimary,
+                        color = colors.textPrimary,
                     )
                 }
             }
@@ -127,9 +128,9 @@ internal fun GroupPositionsPanel(
 private fun CompactScore(attendance: AttendanceSummaryUi) {
     val colors = SaqzTheme.colors
     val items = listOf(
-        Triple(attendance.going, Res.string.home_admin_score_going, colors.accent),
-        Triple(attendance.notGoing, Res.string.home_admin_score_out, colors.onPrimary),
-        Triple(attendance.waiting, Res.string.home_admin_score_waiting, colors.onPrimary),
+        Triple(attendance.going, Res.string.home_admin_score_going, colors.primary),
+        Triple(attendance.notGoing, Res.string.home_admin_score_out, colors.textPrimary),
+        Triple(attendance.waiting, Res.string.home_admin_score_waiting, colors.textPrimary),
     )
     FlowRow(
         Modifier.fillMaxWidth().testTag(GroupPositionsPanelTags.Score),
@@ -145,7 +146,7 @@ private fun CompactScore(attendance: AttendanceSummaryUi) {
                     append(text)
                 },
                 style = SaqzTheme.typography.support,
-                color = colors.onPrimary.copy(alpha = MutedAlpha),
+                color = colors.textSecondary,
             )
         }
     }
@@ -155,8 +156,8 @@ private fun CompactScore(attendance: AttendanceSummaryUi) {
 @Composable
 private fun HalfCourt(court: GroupCourtUi) {
     val colors = SaqzTheme.colors
-    val line = colors.onPrimary.copy(alpha = LineAlpha)
-    val net = colors.onPrimary.copy(alpha = MutedAlpha)
+    val line = colors.border
+    val net = colors.textSecondary
     Column(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(CourtRadius))
@@ -186,7 +187,7 @@ private fun HalfCourt(court: GroupCourtUi) {
 @Composable
 private fun CourtSpot(spot: CourtSpotUi, modifier: Modifier = Modifier) {
     val colors = SaqzTheme.colors
-    val muted = colors.onPrimary.copy(alpha = MutedAlpha)
+    val muted = colors.textSecondary
     val label = spot.position.singularLabel()
     // Uma frase por lugar ("Central: 3 de 4, falta 1"), no lugar de ler "3/4" e "Falta 1" soltos.
     val description = when {
@@ -204,7 +205,7 @@ private fun CourtSpot(spot: CourtSpotUi, modifier: Modifier = Modifier) {
         Text(
             label,
             style = SaqzTheme.typography.caption.copy(fontWeight = FontWeight(600)),
-            color = colors.onPrimary,
+            color = colors.textPrimary,
             textAlign = TextAlign.Center,
         )
         when {
@@ -221,7 +222,7 @@ private fun CourtSpot(spot: CourtSpotUi, modifier: Modifier = Modifier) {
                 if (!spot.complete) {
                     SaqzStatusChip(
                         pluralStringResource(Res.plurals.group_court_missing, spot.missing, spot.missing),
-                        tone = SaqzChipTone.WarningInverse,
+                        tone = SaqzChipTone.Warning,
                     )
                 }
             }
@@ -234,11 +235,11 @@ private fun CourtSpot(spot: CourtSpotUi, modifier: Modifier = Modifier) {
 private fun SpotMark(complete: Boolean, modifier: Modifier = Modifier) {
     val colors = SaqzTheme.colors
     if (complete) {
-        Box(modifier.background(colors.accent, CircleShape), contentAlignment = Alignment.Center) {
-            SaqzIcon(SaqzIcons.Check, tint = colors.textPrimary, size = MarkIcon)
+        Box(modifier.background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
+            SaqzIcon(SaqzIcons.Check, tint = colors.onPrimary, size = MarkIcon)
         }
     } else {
-        DashedCircle(colors.accent, modifier)
+        DashedCircle(colors.primary, modifier)
     }
 }
 
@@ -261,7 +262,7 @@ private fun DashedCircle(color: Color, modifier: Modifier = Modifier) {
 private fun Legend(court: GroupCourtUi) {
     val colors = SaqzTheme.colors
     val metrics = SaqzTheme.metrics
-    val muted = colors.onPrimary.copy(alpha = MutedAlpha)
+    val muted = colors.textSecondary
     FlowRow(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(metrics.horizontalPadding),
@@ -269,11 +270,11 @@ private fun Legend(court: GroupCourtUi) {
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(metrics.subGrid)) {
-            Box(Modifier.size(LegendSize).background(colors.accent, CircleShape))
+            Box(Modifier.size(LegendSize).background(colors.primary, CircleShape))
             Text(stringResource(Res.string.group_court_legend_complete), style = SaqzTheme.typography.compactMeta, color = muted)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(metrics.subGrid)) {
-            DashedCircle(colors.accent, Modifier.size(LegendSize))
+            DashedCircle(colors.primary, Modifier.size(LegendSize))
             Text(stringResource(Res.string.group_court_legend_open), style = SaqzTheme.typography.compactMeta, color = muted)
         }
         if (court.waiting.isNotEmpty()) {
@@ -294,9 +295,6 @@ private fun Legend(court: GroupCourtUi) {
     }
 }
 
-private const val MutedAlpha = 0.88f
-private const val PanelAlpha = 0.12f
-private const val LineAlpha = 0.24f
 private const val EmptyAlpha = 0.55f
 private val CourtRadius = 4.dp
 private val CourtStroke = 2.dp

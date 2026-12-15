@@ -40,11 +40,17 @@ class JdbcFinanceOverviewRepositoryIntegrationTest {
 
         val adminGroup = overview.groups.first { it.id == fixture.adminGroup }
         assertEquals(250, adminGroup.balanceCents)
+        assertEquals(300, adminGroup.inCents)
+        assertEquals(50, adminGroup.outCents)
+        assertEquals(0, adminGroup.pendingCents)
         assertEquals(0, adminGroup.pendingMonthlyCount)
         assertFalse(adminGroup.hasBillingConfigured)
 
         val ownerGroup = overview.groups.first { it.id == fixture.ownerGroup }
         assertEquals(1350, ownerGroup.balanceCents)
+        assertEquals(1600, ownerGroup.inCents)
+        assertEquals(250, ownerGroup.outCents)
+        assertEquals(500, ownerGroup.pendingCents)
         assertEquals(2, ownerGroup.pendingMonthlyCount)
         assertTrue(ownerGroup.hasBillingConfigured)
         assertTrue(overview.groups.none { it.id == fixture.athleteGroup })
@@ -84,6 +90,7 @@ class JdbcFinanceOverviewRepositoryIntegrationTest {
         assertEquals(0, overview.totals.inCents)
         assertEquals(0, overview.totals.outCents)
         assertEquals(0, overview.totals.pendingCents)
+        assertTrue(overview.groups.all { it.inCents == 0L && it.outCents == 0L && it.pendingCents == 0L })
         assertEquals(2, overview.groups.first { it.id == fixture.ownerGroup }.pendingMonthlyCount)
         assertTrue(overview.recentTransactions.isEmpty())
     }

@@ -129,6 +129,15 @@ class FinanceTest {
         override suspend fun totals(groupId: GroupId) = SaqzResult.Success(totals())
     }
 
+    @Test
+    fun `overview period balance is in minus out and absent without both group numbers`() {
+        assertEquals(80_000L, FinanceOverviewTotals(150_000, 124_000, 44_000, 22_000).periodBalanceCents)
+        val status = FinanceOverviewGroupStatus(pendingMonthlyCount = 0, hasBillingConfigured = false)
+        assertEquals(-5_000L, FinanceOverviewGroup("g", "G", 10_000, status, inCents = 1_000, outCents = 6_000).periodBalanceCents)
+        assertNull(FinanceOverviewGroup("g", "G", 10_000, status, inCents = 1_000).periodBalanceCents)
+        assertNull(FinanceOverviewGroup("g", "G", 10_000, status).periodBalanceCents)
+    }
+
     private companion object {
         val GROUP = GroupId("group-1")
     }

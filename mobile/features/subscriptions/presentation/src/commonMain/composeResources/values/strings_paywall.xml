@@ -56,4 +56,7 @@
     <string name="paywall_coupon_pending">Esse cupom libera em alguns minutos.</string>
     <string name="paywall_coupon_failed">Não deu para validar o cupom. Tente de novo.</string>
     <string name="paywall_notice_coupon_redeem">Confirme o código na App Store. Quando voltar, seu plano aparece aqui.</string>
+    <string name="paywall_trial_title">Planos do Saqz</string>
+    <string name="paywall_trial_preview">Seu teste vai até %1$s. Compare os preços da loja agora. Quando o teste terminar, volte a Meu plano para assinar.</string>
+    <string name="paywall_recommended">Recomendado para seu grupo</string>
 </resources>

@@ -1,8 +1,5 @@
 package br.com.saqz.androidapp
 
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -21,12 +18,12 @@ internal class AttendanceOrderE2eTest : InstalledE2e("attendance-order") {
 
         login("owner")
         openGroup()
-        // O fixture entrega o dono CONFIRMADO: o hero mostra o painel, e os botões só voltam em "Alterar".
+        // O fixture entrega o dono CONFIRMADO: o cartão mostra o selo "Você vai", e os botões só voltam ao tocá-lo.
+        waitAnswer("Você vai")
         click("group-game-response-change", scroll = true)
         click("group-game-response-not-going", scroll = true)
-        waitText("Você não vai jogar.")
+        waitAnswer("Não vou")
         waitEnabled("group-game-response-change")
-        ui.onNodeWithText("Você não vai jogar.").performScrollTo().assertIsDisplayed()
 
         assertEquals("CONFIRMED", api("athlete", path).getJSONObject("ownAttendance").getString("status"))
         assertEquals("WAITLISTED", api("reserve", path).getJSONObject("ownAttendance").getString("status"))

@@ -1,104 +1,74 @@
 package br.com.saqz.groups.presentation.ui.details
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import br.com.saqz.groups.presentation.ui.list.GroupMonogram
+import br.com.saqz.designsystem.SaqzMatchCard
+import br.com.saqz.groups.presentation.photo.GroupCoverAlignment
+import br.com.saqz.groups.presentation.photo.GroupRemotePhotoRoot
+import br.com.saqz.groups.resources.group_org_invite_people
+import br.com.saqz.groups.resources.group_org_next_game
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import br.com.saqz.designsystem.SaqzButton
-import br.com.saqz.designsystem.SaqzButtonSize
 import br.com.saqz.designsystem.SaqzButtonVariant
 import br.com.saqz.designsystem.SaqzCard
-import br.com.saqz.designsystem.SaqzCardTone
-import br.com.saqz.designsystem.SaqzHeroCard
 import br.com.saqz.designsystem.SaqzIcon
 import br.com.saqz.designsystem.SaqzIcons
-import br.com.saqz.designsystem.SaqzSwitch
 import br.com.saqz.designsystem.theme.SaqzTheme
-import br.com.saqz.groups.domain.athlete.AthleteMembershipType
-import br.com.saqz.groups.domain.attendance.AttendanceStatus
 import br.com.saqz.groups.presentation.details.GroupDetailsIntent
-import br.com.saqz.groups.presentation.details.GroupDetailsResponseStatus
 import br.com.saqz.groups.presentation.details.GroupDetailsState
-import br.com.saqz.groups.presentation.details.GroupOnboarding
 import br.com.saqz.groups.presentation.details.NextGameUi
 import br.com.saqz.groups.presentation.home.HomeWaitlistKind
-import br.com.saqz.groups.presentation.ui.components.AttendanceScoreBoard
-import br.com.saqz.groups.presentation.ui.components.AttendanceScoreBoardTags
-import br.com.saqz.groups.presentation.ui.components.HeroAlertLine
-import br.com.saqz.groups.presentation.ui.components.HeroAttendanceControls
-import br.com.saqz.groups.presentation.ui.components.HeroFeeNote
-import br.com.saqz.groups.presentation.ui.components.HeroAttendanceTags
-import br.com.saqz.groups.presentation.ui.components.HeroAttendanceTexts
-import br.com.saqz.groups.presentation.ui.components.HeroIconGap
-import br.com.saqz.groups.presentation.ui.components.HeroInlineIconSize
-import br.com.saqz.groups.presentation.ui.components.HeroLineIconSize
-import br.com.saqz.groups.presentation.ui.components.HeroOutlineAlpha
-import br.com.saqz.groups.presentation.ui.components.HeroResponseLine
-import br.com.saqz.groups.presentation.ui.components.HeroRosterRow
-import br.com.saqz.groups.presentation.ui.home.HomeAdminTags
 import br.com.saqz.groups.presentation.ui.home.HomeWaitlistBellCard
 import br.com.saqz.groups.presentation.ui.home.HomeWaitlistConfirmedSection
 import br.com.saqz.groups.presentation.ui.home.HomeWaitlistPositionLine
 import br.com.saqz.groups.presentation.ui.home.HomeWaitlistQueueSection
 import br.com.saqz.groups.presentation.ui.home.HomeWaitlistUpsellCard
 import br.com.saqz.groups.resources.Res
-import br.com.saqz.groups.presentation.ui.components.lateNoticeText
-import br.com.saqz.groups.resources.game_response_confirmed
-import br.com.saqz.groups.resources.game_detail_confirmed_over_capacity
-import br.com.saqz.groups.resources.game_response_confirmed_summary
-import br.com.saqz.groups.resources.game_response_declined
-import br.com.saqz.groups.resources.game_response_no
-import br.com.saqz.groups.resources.game_response_request_failed
-import br.com.saqz.groups.resources.subscription_paused_athlete
-import br.com.saqz.groups.resources.game_response_retry_roster
-import br.com.saqz.groups.resources.game_response_roster_stale
-import br.com.saqz.groups.resources.game_response_yes
 import br.com.saqz.groups.resources.group_details_hero_empty_admin
 import br.com.saqz.groups.resources.group_details_hero_first_body
 import br.com.saqz.groups.resources.group_details_hero_first_trial_body
 import br.com.saqz.groups.resources.group_details_hero_first_title
-import br.com.saqz.groups.resources.group_details_map_failure
-import br.com.saqz.groups.resources.group_details_venue_map
-import br.com.saqz.groups.resources.group_details_view_game
 import br.com.saqz.groups.resources.home_admin_shortcuts_create_game
-import br.com.saqz.groups.resources.home_admin_shortcuts_invite
-import br.com.saqz.groups.resources.home_attendance_cancel
-import br.com.saqz.groups.resources.home_attendance_change
-import br.com.saqz.groups.resources.home_game_next
 import br.com.saqz.groups.resources.home_no_game_description
 import br.com.saqz.groups.resources.home_no_game_hero_title
-import br.com.saqz.groups.resources.home_spots_left
 import br.com.saqz.groups.resources.onboarding_create_action
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Tudo que é do próximo jogo DESTE grupo: o hero azul da Início (segundo uso do `SaqzHeroCard`),
- * a confirmação automática, a intro do atleta, o guia do gestor e — em espera — a fila.
+ * Tudo que é do próximo jogo DESTE grupo: o cartão do jogo do organizador (`SaqzMatchCard`), a intro do atleta e — em
+ * espera — a fila.
  *
- * O bloco sempre emite: sem jogo o hero vira o convite a marcar (gestor) ou o aviso de que
- * ainda não há jogo (membro). "Avisar quem falta" mora no [GroupWaitingBlock].
+ * O bloco sempre emite: sem jogo o cartão vira o convite a marcar (gestor) ou o aviso de que ainda não há jogo
+ * (membro). "Avisar quem falta" mora no [GroupWaitingBlock].
  */
 @Composable
 internal fun GroupHeroBlock(
     state: GroupDetailsState,
     onIntent: (GroupDetailsIntent) -> Unit,
     modifier: Modifier = Modifier,
-    onboardingGroup: Boolean = false,
+    onlyOwnedGroup: Boolean = false,
 ) {
     val game = state.nextGame
     Column(
@@ -108,228 +78,74 @@ internal fun GroupHeroBlock(
         if (game != null) {
             GroupGameHero(state = state, game = game, onIntent = onIntent)
         } else {
-            GroupNoGameHero(state = state, onIntent = onIntent, onboardingGroup = onboardingGroup)
+            GroupNoGameHero(state = state, onIntent = onIntent, onlyOwnedGroup = onlyOwnedGroup)
         }
         if (state.athleteIntroVisible && !state.isAdmin && !state.responding) {
             AthleteOnboardingCard(state.athleteShareFailed, onIntent)
-        }
-        // Onboarding de organizador só no primeiro grupo criado pela conta. A lista de passos
-        // continua a da Início (passo 1 feito) e some quando os três estão feitos; o acerto do
-        // primeiro jogo segue como card, porque depende de um jogo encerrar.
-        if (state.isAdmin && onboardingGroup) {
-            GroupOnboardingSteps(state = state, onIntent = onIntent)
-            (state.onboarding as? GroupOnboarding.ReviewFinances)?.let { GroupOnboardingCard(it, onIntent) }
         }
         if (game != null) GroupWaitlistExtras(state = state, game = game)
     }
 }
 
+/**
+ * O cartão do próximo jogo (`SaqzMatchCard`): a foto do grupo só aqui, "Próximo jogo" com a resposta à direita, a data,
+ * o horário, o local (abre o mapa quando o jogo tem endereço) e "Ver lista". O rodapé claro leva a resposta e os avisos.
+ */
 @Composable
 private fun GroupGameHero(
     state: GroupDetailsState,
     game: NextGameUi,
     onIntent: (GroupDetailsIntent) -> Unit,
 ) {
-    SaqzHeroCard(
-        kicker = stringResource(Res.string.home_game_next),
-        title = game.display,
-        meta = game.meta,
-        trailing = { HeroViewGameLink(onClick = { onIntent(GroupDetailsIntent.ViewGame) }) },
+    // Trocar a resposta abre os botões no rodapé; volta sozinho quando a resposta muda.
+    var editing by remember(state.memberResponse?.status) { mutableStateOf(false) }
+    val photoUrl = state.header?.photoUrl
+    val hasAddress = game.address.isNotEmpty()
+    SaqzMatchCard(
+        title = stringResource(Res.string.group_org_next_game),
+        day = game.day,
+        month = game.month,
+        weekday = game.weekday,
+        time = game.time.ifEmpty { game.display },
+        venue = game.venue,
+        confirmed = game.confirmedCount,
+        capacity = game.capacity,
+        onRoster = { onIntent(GroupDetailsIntent.ViewGame) },
         modifier = Modifier.testTag(GroupDetailsTags.Hero),
-    ) {
-        if (game.address.isNotEmpty()) {
-            HeroAddress(
-                address = game.address,
-                mapFailed = state.mapFailed,
-                onOpenMap = { onIntent(GroupDetailsIntent.OpenVenueMap) },
-            )
-        }
-        val attendance = state.attendance
-        val court = attendance?.court
-        // Jogo com posições: placar compacto e a meia quadra (DEB-109); sem posições, o placar de sempre.
-        if (state.isAdmin && attendance != null && court != null) {
-            GroupPositionsPanel(attendance, court, onClick = { onIntent(GroupDetailsIntent.ViewGame) })
-        } else if (state.isAdmin && attendance != null) {
-            AttendanceScoreBoard(
-                going = attendance.going,
-                out = attendance.notGoing,
-                waiting = attendance.waiting,
-                pending = attendance.pending,
-                onClick = { onIntent(GroupDetailsIntent.ViewGame) },
-                tags = GroupScoreBoardTags,
-            )
-        }
-        // Depois do prazo, com o jogo por começar, quem explica é o aviso do seletor.
-        HeroResponseLine(
-            confirmationOpen = game.confirmationOpen,
-            responseOpen = game.responseOpen,
-            closedByDeadline = game.closedByDeadline,
-            openText = game.deadlineLine,
-        )
-        // Dono e admin respondem presença no mesmo lugar que o atleta: o papel administrativo
-        // muda o que ele gerencia, não o fato de que ele joga.
-        HeroAttendanceControls(
-            status = state.memberResponse?.status?.toAttendanceStatus(),
-            confirmationOpen = game.canRespond && !state.rosterRefreshing,
-            lateNotice = if (!game.confirmationOpen) lateNoticeText(game.promotionMode) else null,
-            responding = state.responding,
-            responseFailed = state.responseFailed || state.responsePlanPaused,
-            responseOffline = state.responseOffline,
-            waitlistKind = state.waitlist?.kind,
-            spotsOpen = game.confirmedCount < game.capacity,
-            waitlistPosition = state.memberResponse?.waitlistPosition,
-            onRespond = { onIntent(GroupDetailsIntent.Respond(it)) },
-            onViewGame = { onIntent(GroupDetailsIntent.ViewGame) },
-            texts = HeroAttendanceTexts(
-                yes = stringResource(Res.string.game_response_yes),
-                no = stringResource(Res.string.game_response_no),
-                confirmed = stringResource(Res.string.game_response_confirmed),
-                declined = stringResource(Res.string.game_response_declined),
-                change = stringResource(Res.string.home_attendance_change),
-                cancel = stringResource(Res.string.home_attendance_cancel),
-                error = stringResource(
-                    if (state.responsePlanPaused) Res.string.subscription_paused_athlete else Res.string.game_response_request_failed,
-                ),
-            ),
-            tags = GroupHeroAttendanceTags,
-        )
-        if (state.membershipType == AthleteMembershipType.AVULSO && game.hasGameFee && game.canRespond) {
-            HeroFeeNote(GroupDetailsTags.HeroFeeNote)
-        }
-        if (state.rosterStale) {
-            HeroRosterStale(
-                refreshing = state.rosterRefreshing,
-                enabled = !state.rosterRefreshing && !state.responding,
-                onRetry = { onIntent(GroupDetailsIntent.RetryRoster) },
-            )
-        }
-        // O gestor já tem o placar; em espera, as seções abaixo do hero já mostram o roster.
-        if (!state.isAdmin && state.waitlist == null) {
-            val scarce = game.availableSpots in 1..SpotsLeftMax && state.memberResponse == null &&
-                game.confirmationOpen && game.responseOpen
-            HeroRosterRow(
-                names = game.confirmedNames,
-                photos = game.confirmedPhotos,
-                summary = if (game.confirmedCount > game.capacity) {
-                    pluralStringResource(
-                        Res.plurals.game_detail_confirmed_over_capacity,
-                        game.capacity,
-                        game.confirmedCount,
-                        game.capacity,
-                    )
-                } else {
-                    pluralStringResource(
-                        Res.plurals.game_response_confirmed_summary,
-                        game.capacity,
-                        game.confirmedCount,
-                        game.capacity,
-                    )
-                },
-                spotsLeft = if (scarce) {
-                    pluralStringResource(Res.plurals.home_spots_left, game.availableSpots, game.availableSpots)
-                } else {
-                    null
-                },
-            )
-        }
-    }
-}
-
-/** "Ver jogo ›" no canto do kicker: o atalho para a tela do jogo, branco sobre o azul. */
-@Composable
-private fun HeroViewGameLink(onClick: () -> Unit) {
-    SaqzButton(
-        label = stringResource(Res.string.group_details_view_game),
-        onClick = onClick,
-        modifier = Modifier.testTag(GroupDetailsTags.ViewGame),
-        variant = SaqzButtonVariant.Ghost,
-        size = SaqzButtonSize.Sm,
-        contentColor = SaqzTheme.colors.onPrimary,
-        trailingContent = { tint -> SaqzIcon(SaqzIcons.ChevronRight, tint = tint, size = HeroInlineIconSize) },
-    )
-}
-
-/**
- * O endereço DO JOGO (não o da quadra padrão) com "Ver no mapa". A falha de abrir o mapa fica
- * colada na linha que a causou.
- */
-@Composable
-private fun HeroAddress(
-    address: String,
-    mapFailed: Boolean,
-    onOpenMap: () -> Unit,
-) {
-    val colors = SaqzTheme.colors
-    val metrics = SaqzTheme.metrics
-    val muted = colors.onPrimary.copy(alpha = HeroAddressAlpha)
-    val mapLabel = stringResource(Res.string.group_details_venue_map)
-    Column(verticalArrangement = Arrangement.spacedBy(HeroIconGap)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(HeroIconGap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SaqzIcon(SaqzIcons.Pin, tint = muted, size = HeroLineIconSize)
-            Text(
-                text = address,
-                style = SaqzTheme.typography.support.copy(fontWeight = FontWeight.SemiBold),
-                color = muted,
-                modifier = Modifier.weight(1f),
-            )
-            // Mesmo estilo do "Ver jogo ›": o sublinhado do Text vinha preto e grosso no iOS.
-            SaqzButton(
-                label = mapLabel,
-                onClick = onOpenMap,
-                modifier = Modifier.testTag(GroupDetailsTags.HeroMap),
-                variant = SaqzButtonVariant.Ghost,
-                size = SaqzButtonSize.Sm,
-                contentColor = colors.onPrimary,
-            )
-        }
-        if (mapFailed) {
-            HeroAlertLine(
-                text = stringResource(Res.string.group_details_map_failure),
-                tag = GroupDetailsTags.HeroMapFailure,
-            )
-        }
-    }
-}
-
-@Composable
-private fun HeroRosterStale(
-    refreshing: Boolean,
-    enabled: Boolean,
-    onRetry: () -> Unit,
-) {
-    HeroAlertLine(
-        text = stringResource(Res.string.game_response_roster_stale),
-        tag = GroupDetailsTags.HeroRosterStale,
-        action = {
-            SaqzButton(
-                label = stringResource(Res.string.game_response_retry_roster),
-                onClick = onRetry,
-                modifier = Modifier.testTag(GroupDetailsTags.HeroRosterRetry),
-                variant = SaqzButtonVariant.Ghost,
-                size = SaqzButtonSize.Sm,
-                enabled = enabled,
-                loading = refreshing,
-                contentColor = SaqzTheme.colors.onPrimary,
-            )
+        onVenue = if (hasAddress) ({ onIntent(GroupDetailsIntent.OpenVenueMap) }) else null,
+        photo = photoUrl?.let { url ->
+            @Composable {
+                GroupRemotePhotoRoot(photoUrl = url, modifier = Modifier.fillMaxSize(), alignment = GroupCoverAlignment) {
+                    // Sem foto (ou se ela não carregar) entra o monograma do nome do grupo, sem imagem inventada.
+                    GroupMonogram(name = state.header?.name.orEmpty(), modifier = Modifier.fillMaxSize(), textSize = PhotoInitials)
+                }
+            }
         },
-    )
+        status = { GroupMatchStatus(state = state, game = game, onToggleEditing = { editing = !editing }) },
+        rosterModifier = Modifier.testTag(GroupDetailsTags.ViewGame),
+        venueModifier = if (hasAddress) Modifier.testTag(GroupDetailsTags.HeroMap) else Modifier,
+    ) {
+        GroupMatchFooter(
+            state = state,
+            game = game,
+            editing = editing,
+            onStopEditing = { editing = false },
+            onIntent = onIntent,
+        )
+    }
 }
 
 /**
- * Sem jogo: o membro só é avisado; o gestor ganha os dois verbos dele dentro do hero, como na
- * Início. No grupo recém-criado ([GroupOnboarding.CreateGame]) o hero É o guia: um botão só.
+ * Sem jogo: o ícone do calendário, "Sem jogo marcado" e a frase de cada papel. O gestor ganha "Marcar jogo" e
+ * "Convidar pessoas"; o primeiro grupo sem jogos ("Grupo criado!") tem só a ação de marcar a primeira partida.
  */
 @Composable
 private fun GroupNoGameHero(
     state: GroupDetailsState,
     onIntent: (GroupDetailsIntent) -> Unit,
-    onboardingGroup: Boolean,
+    onlyOwnedGroup: Boolean,
 ) {
-    val first = state.isAdmin && onboardingGroup && state.onboarding == GroupOnboarding.CreateGame
+    val first = state.isAdmin && onlyOwnedGroup && state.needsFirstGame
     val title = if (first) Res.string.group_details_hero_first_title else Res.string.home_no_game_hero_title
     val trialDays = state.trialDays.takeIf { first }
     val meta = when {
@@ -338,18 +154,37 @@ private fun GroupNoGameHero(
         state.isAdmin -> stringResource(Res.string.group_details_hero_empty_admin)
         else -> stringResource(Res.string.home_no_game_description)
     }
-    SaqzHeroCard(
-        // "Grupo criado!" não é um próximo jogo: sem eyebrow nesse estado.
-        kicker = if (first) null else stringResource(Res.string.home_game_next),
-        title = stringResource(title),
-        meta = meta,
-        modifier = Modifier.testTag(GroupDetailsTags.Hero),
-        content = if (state.isAdmin) {
-            { HeroNoGameActions(first = first, onIntent = onIntent) }
-        } else {
-            null
-        },
-    )
+    val colors = SaqzTheme.colors
+    val metrics = SaqzTheme.metrics
+    SaqzCard(modifier = Modifier.testTag(GroupDetailsTags.Hero)) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = metrics.blockGap),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(metrics.blockGap),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(NoGameBadge)
+                    .background(colors.primary.copy(alpha = NoGameBadgeAlpha), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                SaqzIcon(SaqzIcons.Calendar, tint = colors.primary, size = NoGameIcon)
+            }
+            Text(
+                text = stringResource(title),
+                style = SaqzTheme.typography.title,
+                color = colors.textPrimary,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = meta,
+                style = SaqzTheme.typography.support,
+                color = colors.textSecondary,
+                textAlign = TextAlign.Center,
+            )
+            if (state.isAdmin) HeroNoGameActions(first = first, onIntent = onIntent)
+        }
+    }
 }
 
 @Composable
@@ -357,29 +192,26 @@ private fun HeroNoGameActions(
     first: Boolean,
     onIntent: (GroupDetailsIntent) -> Unit,
 ) {
-    val colors = SaqzTheme.colors
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(SaqzTheme.metrics.grid),
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = SaqzTheme.metrics.subGrid),
+        verticalArrangement = Arrangement.spacedBy(SaqzTheme.metrics.grid),
     ) {
         SaqzButton(
             label = stringResource(
                 if (first) Res.string.onboarding_create_action else Res.string.home_admin_shortcuts_create_game,
             ),
             onClick = { onIntent(GroupDetailsIntent.CreateNextGame) },
-            modifier = Modifier.weight(1f).testTag(GroupDetailsTags.CreateNextGame),
-            variant = SaqzButtonVariant.Accent,
+            modifier = Modifier.testTag(GroupDetailsTags.CreateNextGame),
+            variant = SaqzButtonVariant.Primary,
             fullWidth = true,
         )
         if (!first) {
             SaqzButton(
-                label = stringResource(Res.string.home_admin_shortcuts_invite),
+                label = stringResource(Res.string.group_org_invite_people),
                 onClick = { onIntent(GroupDetailsIntent.InviteByLink) },
-                modifier = Modifier.weight(1f).testTag(GroupDetailsTags.HeroInvite),
-                variant = SaqzButtonVariant.Ghost,
+                modifier = Modifier.testTag(GroupDetailsTags.HeroInvite),
+                variant = SaqzButtonVariant.Secondary,
                 fullWidth = true,
-                contentColor = colors.onPrimary,
-                borderColor = colors.onPrimary.copy(alpha = HeroOutlineAlpha),
             )
         }
     }
@@ -413,34 +245,10 @@ private fun ColumnScope.GroupWaitlistExtras(state: GroupDetailsState, game: Next
     }
 }
 
-private fun GroupDetailsResponseStatus.toAttendanceStatus() = when (this) {
-    GroupDetailsResponseStatus.Confirmed -> AttendanceStatus.Confirmed
-    GroupDetailsResponseStatus.Declined -> AttendanceStatus.Declined
-    GroupDetailsResponseStatus.Waitlisted -> AttendanceStatus.Waitlisted
-}
-
-private val GroupHeroAttendanceTags = HeroAttendanceTags(
-    yes = GroupGameResponseTags.Going,
-    no = GroupGameResponseTags.NotGoing,
-    change = GroupGameResponseTags.Change,
-    cancel = GroupGameResponseTags.Cancel,
-    error = GroupGameResponseTags.Error,
-)
-
-// As tags do placar são as da Início, como as de `HomeWaitlistTags`: as duas telas nunca estão
-// na mesma árvore de semântica, e o inventário de tags do detalhe não tem placar.
-private val GroupScoreBoardTags = AttendanceScoreBoardTags(
-    going = HomeAdminTags.ScoreGoing,
-    out = HomeAdminTags.ScoreOut,
-    waiting = HomeAdminTags.ScoreWaiting,
-    pending = HomeAdminTags.ScorePending,
-)
-
-/** Escassez que muda comportamento: abaixo disso aparece "Restam N vagas" (mesmo corte da Início). */
-private const val SpotsLeftMax = 3
-
-/** Endereço e nota da taxa: branco a 82%, um degrau abaixo do prazo (90%). */
-private const val HeroAddressAlpha = 0.82f
+private val NoGameBadge = 56.dp
+private val PhotoInitials = 40.sp
+private val NoGameIcon = 26.dp
+private const val NoGameBadgeAlpha = 0.12f
 
 @Preview
 @Composable

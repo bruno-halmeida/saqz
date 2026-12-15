@@ -299,7 +299,7 @@ internal object ChangePlanPreviewData {
                 plan = Plan.Titular,
                 name = "Titular",
                 priceLabel = UiText.Raw("R$ 39,90/mês"),
-                benefits = listOf(UiText.Raw("1 grupo"), UiText.Raw("Até 25 atletas por grupo")),
+                benefits = listOf(UiText.Raw("1 grupo"), UiText.Raw("1 jogo por semana"), UiText.Raw("Atletas ilimitados")),
                 isCurrent = false,
             ),
             ChangePlanCardUi(
@@ -312,7 +312,7 @@ internal object ChangePlanPreviewData {
             ChangePlanCardUi(
                 plan = Plan.Ilimitado,
                 name = "Ilimitado",
-                priceLabel = UiText.Raw("R$ 89,90/mês"),
+                priceLabel = UiText.Raw("R$ 99,90/mês"),
                 benefits = listOf(UiText.Raw("Grupos ilimitados"), UiText.Raw("Atletas ilimitados")),
                 isCurrent = false,
             ),

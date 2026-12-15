@@ -113,7 +113,10 @@ data class AppStorePaywallState(
     val couponSheet: PaywallCouponSheet? = null,
     /** O resgate do código foi aberto na App Store: na volta ao app, o plano é reconsultado. */
     val awaitingRedeem: Boolean = false,
+    val trial: br.com.saqz.subscriptions.domain.trial.TrialAccess? = null,
 ) {
+    val previewOnly: Boolean get() = trial != null
+
     fun couponFor(plan: Plan): PaywallCouponUi? = coupon?.takeIf { it.plan == plan && it.cycle == cycle }
 
     val isBusy: Boolean get() = purchasingProductId != null || isRestoring || isConfirming || isSubscribed

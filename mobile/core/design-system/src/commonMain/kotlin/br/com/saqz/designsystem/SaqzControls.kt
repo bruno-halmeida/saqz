@@ -305,6 +305,7 @@ fun SaqzSegmented(
     modifier: Modifier = Modifier,
     optionTags: List<String> = emptyList(),
     vertical: Boolean = false,
+    tonal: Boolean = false,
 ) {
     if (vertical) {
         SaqzVerticalSegmented(
@@ -320,13 +321,16 @@ fun SaqzSegmented(
     val colors = SaqzTheme.colors
     val motion = SaqzTheme.motion
     val dismissKeyboard = rememberSaqzDismissKeyboard()
+    val trackShape = if (tonal) RoundedCornerShape(SaqzTheme.metrics.cardRadius) else CircleShape
+    val thumbShape = if (tonal) RoundedCornerShape(SaqzTheme.metrics.inputRadius) else CircleShape
+    val selectedLabel = if (tonal) colors.primary else colors.surface
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(44.dp)
-            .clip(CircleShape)
-            .background(colors.surface, CircleShape)
-            .border(1.dp, colors.border, CircleShape)
+            .height(if (tonal) 50.dp else 44.dp)
+            .clip(trackShape)
+            .background(if (tonal) colors.border else colors.surface, trackShape)
+            .border(1.dp, colors.border, trackShape)
             .padding(4.dp),
     ) {
         val slot = maxWidth / options.size.coerceAtLeast(1)
@@ -341,7 +345,7 @@ fun SaqzSegmented(
                     .offset(x = thumb)
                     .width(slot)
                     .height(maxHeight)
-                    .background(colors.primary, CircleShape),
+                    .background(if (tonal) colors.surface else colors.primary, thumbShape),
             )
         }
         Row(modifier = Modifier.fillMaxWidth()) {
@@ -350,7 +354,7 @@ fun SaqzSegmented(
                 // `.2s ease` do export — não existe token de 200ms para texto. Se a
                 // diferença aparecer, nasce um par próprio em SaqzMotionPolicy.
                 val label by animateColorAsState(
-                    targetValue = if (index == selected) colors.surface else colors.textPrimary,
+                    targetValue = if (index == selected) selectedLabel else colors.textPrimary,
                     animationSpec = tween(motion.thumbDurationMillis, easing = motion.emphasized),
                     label = "segmentedLabel",
                 )

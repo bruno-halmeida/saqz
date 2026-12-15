@@ -19,6 +19,23 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalTestApi::class)
 class AppStorePaywallScreenTest {
     @Test
+    fun freeTrialShowsStorePricesWithoutPurchaseOrRedemption() = runComposeUiTest {
+        val trial = StoreTrial().ownerTrial().value
+        setContent {
+            SaqzTheme {
+                AppStorePaywallScreen(
+                    state = AppStorePaywallPreviewData.ready.copy(trial = trial),
+                    onIntent = {}, onBack = {}, onOpenTerms = {}, onOpenPrivacy = {},
+                )
+            }
+        }
+        onNodeWithText("Planos do Saqz").assertExists()
+        onNodeWithText("R$ 39,90 por mês").assertExists()
+        onNodeWithTag(AppStorePaywallTags.CouponOpen).assertDoesNotExist()
+        onNodeWithTag(AppStorePaywallTags.PurchasePrefix + "app.saqz.titular.mensal").assertDoesNotExist()
+    }
+
+    @Test
     fun `annual plan shows the total yearly price with renewal terms and links`() = runComposeUiTest {
         var terms = 0
         var privacy = 0

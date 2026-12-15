@@ -104,6 +104,9 @@ data class FinanceOverviewGroup(
     val balanceCents: Long,
     val pendingMonthlyCount: Int,
     val hasBillingConfigured: Boolean,
+    val inCents: Long,
+    val outCents: Long,
+    val pendingCents: Long,
 )
 
 enum class FinanceOverviewTransactionKind { MONTHLY, LAUNCH }

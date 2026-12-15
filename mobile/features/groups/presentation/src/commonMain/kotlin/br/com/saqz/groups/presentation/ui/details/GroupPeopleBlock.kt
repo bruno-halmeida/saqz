@@ -1,11 +1,31 @@
 package br.com.saqz.groups.presentation.ui.details
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import br.com.saqz.designsystem.SaqzButton
+import br.com.saqz.designsystem.SaqzButtonVariant
+import br.com.saqz.designsystem.SaqzChipTone
+import br.com.saqz.designsystem.SaqzOrganizerAction
+import br.com.saqz.designsystem.SaqzStatusChip
+import br.com.saqz.groups.resources.group_details_mural_notice_preview
+import br.com.saqz.groups.resources.group_org_manage_title
+import br.com.saqz.groups.resources.group_org_members
+import br.com.saqz.groups.resources.group_org_notices
+import br.com.saqz.groups.resources.group_org_whatsapp
+import br.com.saqz.groups.resources.group_org_whatsapp_connected
+import br.com.saqz.groups.resources.home_admin_shortcuts_create_game
+import br.com.saqz.groups.resources.home_admin_shortcuts_invite
 import br.com.saqz.groups.presentation.photo.avatarSlot
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -29,6 +49,7 @@ import br.com.saqz.designsystem.SaqzDivider
 import br.com.saqz.designsystem.SaqzIcon
 import br.com.saqz.designsystem.SaqzIcons
 import br.com.saqz.designsystem.SaqzSectionHeader
+import br.com.saqz.designsystem.saqzViewport
 import br.com.saqz.designsystem.theme.SaqzTheme
 import br.com.saqz.groups.domain.communication.GroupWhatsAppStatus
 import br.com.saqz.groups.presentation.details.GroupDetailsIntent
@@ -38,13 +59,8 @@ import br.com.saqz.groups.presentation.ui.components.WaitingRow
 import br.com.saqz.groups.resources.Res
 import br.com.saqz.groups.resources.group_details_group_cash
 import br.com.saqz.groups.resources.group_details_home_court_title
-import br.com.saqz.groups.resources.group_details_invite_link
 import br.com.saqz.groups.resources.group_details_leave
-import br.com.saqz.groups.resources.group_details_manage_invite_meta
-import br.com.saqz.groups.resources.group_details_manage_members
 import br.com.saqz.groups.resources.group_details_manage_schedule
-import br.com.saqz.groups.resources.group_details_manage_title
-import br.com.saqz.groups.resources.group_details_manage_whatsapp
 import br.com.saqz.groups.resources.group_details_map_failure
 import br.com.saqz.groups.resources.group_details_names_more
 import br.com.saqz.groups.resources.group_details_names_two
@@ -57,11 +73,6 @@ import br.com.saqz.groups.resources.moderation_report_group
 import br.com.saqz.groups.resources.reports_row_meta
 import br.com.saqz.groups.resources.reports_row_meta_locked
 import br.com.saqz.groups.resources.reports_title
-import br.com.saqz.groups.resources.whatsapp_binding_status_active
-import br.com.saqz.groups.resources.whatsapp_binding_status_broken
-import br.com.saqz.groups.resources.whatsapp_binding_status_disabled
-import br.com.saqz.groups.resources.whatsapp_binding_status_none
-import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 private const val CrowdAvatarMax = 4
@@ -96,15 +107,16 @@ internal fun GroupShellRow(
     }
 }
 
-/** Membro vê a "Galera" (uma linha que abre a lista); gestor vê a "Gestão" (quatro portas). */
+/** Membro vê a "Galera" (uma linha que abre a lista); gestor vê "Gerenciar grupo". */
 @Composable
 internal fun GroupPeopleBlock(
     state: GroupDetailsState,
     onIntent: (GroupDetailsIntent) -> Unit,
     modifier: Modifier = Modifier,
+    heroOffersInvite: Boolean = false,
 ) {
     if (state.isAdmin) {
-        GroupManageSection(state = state, onIntent = onIntent, modifier = modifier)
+        GroupManageSection(state = state, onIntent = onIntent, modifier = modifier, heroOffersInvite = heroOffersInvite)
     } else {
         GroupCrowdSection(state = state, onIntent = onIntent, modifier = modifier)
     }
@@ -137,8 +149,7 @@ private fun GroupCrowdSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(SaqzTheme.metrics.blockGap),
     ) {
-        SaqzSectionHeader(title = stringResource(Res.string.group_details_people_title))
-        SaqzCard(modifier = Modifier.testTag(GroupDetailsTags.ViewAllMembers), padded = false) {
+        GroupPeopleCard(stringResource(Res.string.group_details_people_title), GroupDetailsTags.ViewAllMembers) {
             GroupShellRow(
                 icon = SaqzIcons.Users,
                 title = peopleCount(state.memberCount) ?: stringResource(Res.string.group_details_people_fallback),
@@ -147,6 +158,25 @@ private fun GroupCrowdSection(
                 onClick = { onIntent(GroupDetailsIntent.ViewAllMembers) },
                 leading = avatars,
             )
+        }
+    }
+}
+
+/** Em duas colunas este título fica na altura da faixa azul e precisa do fundo claro do cartão. */
+@Composable
+private fun GroupPeopleCard(title: String, tag: String, content: @Composable ColumnScope.() -> Unit) {
+    val wide = saqzViewport().columns
+    val metrics = SaqzTheme.metrics
+    Column(verticalArrangement = Arrangement.spacedBy(metrics.blockGap)) {
+        if (!wide) SaqzSectionHeader(title)
+        SaqzCard(modifier = Modifier.testTag(tag), padded = false) {
+            if (wide) {
+                SaqzSectionHeader(
+                    title,
+                    modifier = Modifier.padding(start = metrics.horizontalPadding, top = metrics.horizontalPadding),
+                )
+            }
+            content()
         }
     }
 }
@@ -173,63 +203,79 @@ private fun crowdNames(names: List<String>, memberCount: Int): String? {
 }
 
 /**
- * A linha do caixa existe sempre que `cashbox != null`, mesmo sem resumo: o resumo vem de outra
- * chamada e a falha dela não pode esconder a porta. A tag `group-details-cashbox` só existe aqui.
+ * "Gerenciar grupo": as portas do gestor numa lista compacta — membros, jogos e horários, caixa, mural de avisos,
+ * WhatsApp conectado e relatórios — e, embaixo, "Marcar jogo" e "Convidar". Cada destino aparece uma vez só na tela: o
+ * WhatsApp que ainda não está ativo mora no alerta do topo; "Marcar jogo" sai daqui quando a agenda já o oferece.
+ *
+ * A linha do caixa existe sempre que `cashbox != null`, mesmo sem resumo: o resumo vem de outra chamada e a falha dela
+ * não pode esconder a porta. A tag `group-details-cashbox` só existe aqui.
  */
 @Composable
 private fun GroupManageSection(
     state: GroupDetailsState,
     onIntent: (GroupDetailsIntent) -> Unit,
     modifier: Modifier = Modifier,
+    heroOffersInvite: Boolean = false,
 ) {
+    val colors = SaqzTheme.colors
     Column(
         modifier = modifier.fillMaxWidth().testTag(GroupDetailsTags.People),
         verticalArrangement = Arrangement.spacedBy(SaqzTheme.metrics.blockGap),
     ) {
-        SaqzSectionHeader(title = stringResource(Res.string.group_details_manage_title))
-        SaqzCard(modifier = Modifier.testTag(GroupDetailsTags.Manage), padded = false) {
-            GroupShellRow(
+        GroupPeopleCard(stringResource(Res.string.group_org_manage_title), GroupDetailsTags.Manage) {
+            GroupManageRow(
                 icon = SaqzIcons.Users,
-                title = stringResource(Res.string.group_details_manage_members),
+                title = stringResource(Res.string.group_org_members),
                 meta = peopleCount(state.memberCount),
                 tag = GroupDetailsTags.ManageMembers,
                 onClick = { onIntent(GroupDetailsIntent.ManageMembers) },
             )
             SaqzDivider()
-            GroupShellRow(
+            GroupManageRow(
                 icon = SaqzIcons.Calendar,
                 title = stringResource(Res.string.group_details_manage_schedule),
                 meta = state.scheduleSummary,
                 tag = GroupDetailsTags.ManageSchedule,
                 onClick = { onIntent(GroupDetailsIntent.ManageSchedule) },
             )
-            SaqzDivider()
-            GroupShellRow(
-                icon = SaqzIcons.Mail,
-                title = stringResource(Res.string.group_details_invite_link),
-                meta = stringResource(Res.string.group_details_manage_invite_meta),
-                tag = GroupDetailsTags.ManageInviteLink,
-                onClick = { onIntent(GroupDetailsIntent.InviteByLink) },
-            )
-            // O grupo do WhatsApp sobe para a Gestão, com status: morava escondido em Editar grupo.
-            state.whatsApp?.let { status ->
-                SaqzDivider()
-                GroupShellRow(
-                    icon = SaqzIcons.MessageSquare,
-                    title = stringResource(Res.string.group_details_manage_whatsapp),
-                    meta = stringResource(status.label()),
-                    tag = GroupDetailsTags.ManageWhatsApp,
-                    onClick = { onIntent(GroupDetailsIntent.OpenWhatsApp) },
-                )
-            }
             state.cashbox?.let { cashbox ->
                 SaqzDivider()
-                GroupShellRow(
-                    icon = SaqzIcons.CreditCard,
+                GroupManageRow(
+                    icon = SaqzIcons.Wallet,
                     title = stringResource(Res.string.group_details_group_cash),
                     meta = cashbox.summary,
                     tag = GroupDetailsTags.Cashbox,
                     onClick = { onIntent(GroupDetailsIntent.OpenCashbox) },
+                    tint = colors.successForeground,
+                    tintFill = colors.success,
+                )
+            }
+            SaqzDivider()
+            val notice = state.latestNotice
+            GroupManageRow(
+                icon = SaqzIcons.Megaphone,
+                title = stringResource(Res.string.group_org_notices),
+                meta = if (notice != null) {
+                    stringResource(Res.string.group_details_mural_notice_preview, notice.author, notice.body, notice.timestamp)
+                } else {
+                    null
+                },
+                tag = GroupDetailsTags.ShortcutNotices,
+                onClick = { onIntent(GroupDetailsIntent.OpenNotices) },
+                metaMaxLines = NoticePreviewLines,
+            )
+            // Só o grupo já conectado vira linha; nos outros estados o alerta do topo é a porta (com a ação certa).
+            if (state.whatsApp == GroupWhatsAppStatus.ACTIVE) {
+                SaqzDivider()
+                GroupManageRow(
+                    icon = SaqzIcons.MessageSquare,
+                    title = stringResource(Res.string.group_org_whatsapp),
+                    meta = null,
+                    tag = GroupDetailsTags.ManageWhatsApp,
+                    onClick = { onIntent(GroupDetailsIntent.OpenWhatsApp) },
+                    tint = colors.successForeground,
+                    tintFill = colors.success,
+                    pill = { SaqzStatusChip(stringResource(Res.string.group_org_whatsapp_connected), tone = SaqzChipTone.Success) },
                 )
             }
             // Relatórios são do plano Ilimitado: o servidor diz se o grupo tem direito. Sem ele a linha
@@ -237,7 +283,7 @@ private fun GroupManageSection(
             state.reportsEnabled?.let { enabled ->
                 val openPlans = LocalOpenSubscriptionPlans.current
                 SaqzDivider()
-                GroupShellRow(
+                GroupManageRow(
                     icon = if (enabled) SaqzIcons.FileText else SaqzIcons.Lock,
                     title = stringResource(Res.string.reports_title),
                     meta = stringResource(
@@ -248,8 +294,120 @@ private fun GroupManageSection(
                 )
             }
         }
+        GroupManageActions(state = state, onIntent = onIntent, showInvite = !heroOffersInvite)
     }
 }
+
+/**
+ * "Marcar jogo" e "Convidar" lado a lado. Sem jogo, o "Marcar jogo" é do cartão vazio, e o "Convidar" também quando o
+ * cartão o oferece ([showInvite] falso); o "Marcar jogo" também sai quando a agenda já mostra a ação no cabeçalho.
+ */
+@Composable
+private fun GroupManageActions(
+    state: GroupDetailsState,
+    onIntent: (GroupDetailsIntent) -> Unit,
+    showInvite: Boolean,
+) {
+    val agendaOffersCreate = state.agenda.isNotEmpty() || state.hasPastGames
+    val showCreate = state.nextGame != null && !agendaOffersCreate
+    if (!showCreate && !showInvite) return
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(SaqzTheme.metrics.grid),
+    ) {
+        if (showCreate) {
+            SaqzButton(
+                label = stringResource(Res.string.home_admin_shortcuts_create_game),
+                onClick = { onIntent(GroupDetailsIntent.CreateNextGame) },
+                modifier = Modifier.weight(1f).testTag(GroupDetailsTags.CreateNextGame),
+                variant = SaqzButtonVariant.Secondary,
+                fullWidth = true,
+                leadingContent = { tint -> SaqzIcon(SaqzIcons.Calendar, tint = tint, size = ActionIcon) },
+            )
+        }
+        if (showInvite) {
+            SaqzButton(
+                label = stringResource(Res.string.home_admin_shortcuts_invite),
+                onClick = { onIntent(GroupDetailsIntent.InviteByLink) },
+                modifier = Modifier.weight(1f).testTag(GroupDetailsTags.ManageInviteLink),
+                variant = SaqzButtonVariant.Secondary,
+                fullWidth = true,
+                leadingContent = { tint -> SaqzIcon(SaqzIcons.UserPlus, tint = tint, size = ActionIcon) },
+            )
+        }
+    }
+}
+
+/**
+ * Linha compacta de "Gerenciar grupo": ícone num círculo suave, título (e a meta, quando há), o selo opcional e o
+ * chevron. A linha inteira é o alvo de toque; a descrição para o leitor de tela é o título seguido da meta.
+ */
+@Composable
+private fun GroupManageRow(
+    icon: ImageVector,
+    title: String,
+    meta: String?,
+    tag: String,
+    onClick: () -> Unit,
+    metaMaxLines: Int = 1,
+    tint: Color = SaqzTheme.colors.primary,
+    tintFill: Color = SaqzTheme.colors.primary,
+    pill: (@Composable () -> Unit)? = null,
+) {
+    val colors = SaqzTheme.colors
+    val metrics = SaqzTheme.metrics
+    val description = listOfNotNull(title, meta).joinToString(". ")
+    SaqzOrganizerAction(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = ManageRowMinHeight)
+            .semantics { contentDescription = description }
+            .testTag(tag),
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(start = metrics.horizontalPadding)
+                .size(ManageIconBadge)
+                .background(tintFill.copy(alpha = ManageIconAlpha), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            SaqzIcon(icon, tint = tint, size = ManageIcon)
+        }
+        Column(
+            modifier = Modifier.weight(1f).padding(horizontal = metrics.blockGap, vertical = metrics.grid),
+            verticalArrangement = Arrangement.spacedBy(metrics.subGrid / 2),
+        ) {
+            Text(
+                text = title,
+                style = SaqzTheme.typography.body.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textPrimary,
+            )
+            if (meta != null) {
+                Text(
+                    text = meta,
+                    style = SaqzTheme.typography.support,
+                    color = colors.textSecondary,
+                    maxLines = metaMaxLines,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        pill?.invoke()
+        SaqzIcon(
+            SaqzIcons.ChevronRight,
+            tint = colors.textSecondary,
+            modifier = Modifier.padding(start = metrics.subGrid, end = metrics.horizontalPadding),
+        )
+    }
+}
+
+private val ManageRowMinHeight = 64.dp
+private val ManageIconBadge = 40.dp
+private val ManageIcon = 20.dp
+private val ActionIcon = 18.dp
+private const val ManageIconAlpha = 0.12f
+private const val NoticePreviewLines = 2
 
 /**
  * "Onde a gente joga": a quadra padrão, só quando NÃO há jogo marcado — com jogo, o endereço e
@@ -382,11 +540,4 @@ private fun GroupShellMemberPreview() = SaqzTheme {
 @Composable
 private fun GroupShellManagerPreview() = SaqzTheme {
     GroupDetailsScreen(state = GroupShellPreviewData.manager, onBack = {}, onIntent = {})
-}
-
-private fun GroupWhatsAppStatus.label(): StringResource = when (this) {
-    GroupWhatsAppStatus.ACTIVE -> Res.string.whatsapp_binding_status_active
-    GroupWhatsAppStatus.DISABLED -> Res.string.whatsapp_binding_status_disabled
-    GroupWhatsAppStatus.BROKEN -> Res.string.whatsapp_binding_status_broken
-    GroupWhatsAppStatus.NONE -> Res.string.whatsapp_binding_status_none
 }
