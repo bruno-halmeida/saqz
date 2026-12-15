@@ -1,6 +1,6 @@
 // Conta e gravação do onboarding da web (saqz.app/criar/), sem DOM: a página liga os botões e mostra os avisos.
-// Mesmo caminho do /comecar/ (Firebase Auth com Google ou e-mail e senha, depois PUT /api/session) e, em seguida,
-// a gravação de uma vez: (cupom, se houver) POST /subscriptions/trial/coupon → POST /api/onboarding/group-and-game.
+// Depois do login, PUT /api/session informa se falta o celular. Só nesse caso usamos PATCH /api/session/profile.
+// Em seguida aplicamos o cupom, se houver, e gravamos grupo e jogo juntos em POST /api/onboarding/group-and-game.
 // Nada vai para o banco antes do login. A gravação repete o mesmo draftId: erro ou repetição nunca criam dois grupos.
 // O login é com o Google, a Apple (o mesmo projeto Firebase do app) ou e-mail e senha.
 // criarEntrada é o mesmo login sem a gravação: quem volta sem sessão à Lista no grupo e ao Pronto (/criar/lista/).
@@ -143,6 +143,27 @@
     return erro;
   }
 
+  // Mesmo contrato de PhoneNumber.from no servidor. Não corte dígitos de números inválidos.
+  function digitosDoTelefone(texto) {
+    var bruto = String(texto || "").trim();
+    var d = bruto.replace(/\D/g, "");
+    if ((bruto.startsWith("+") || d.length === 13) && d.startsWith("55")) return d.slice(2);
+    return d;
+  }
+  function telefoneValido(texto) {
+    var bruto = String(texto || "").trim();
+    if (!/^(?:\+55)?[\d\s().-]+$/.test(bruto)) return false;
+    return /^(?:1[1-9]|[2-9]\d)9\d{8}$/.test(digitosDoTelefone(bruto));
+  }
+  function formatarTelefone(texto) {
+    var bruto = String(texto || "");
+    var d = digitosDoTelefone(bruto);
+    if (d.length > 11 || (/[^\d\s().-]/.test(bruto) && !telefoneValido(bruto))) return bruto;
+    if (!d) return "";
+    if (d.length <= 2) return "(" + d;
+    return "(" + d.slice(0, 2) + ") " + d.slice(2, 7) + (d.length > 7 ? "-" + d.slice(7) : "");
+  }
+
   /**
    * deps:
    *  auth                   instância do firebase.auth()
@@ -152,7 +173,7 @@
    *  pedido()               corpo de POST /api/onboarding/group-and-game (draftId fixo do rascunho)
    *  cupom()                código do cupom do rascunho ("" sem cupom)
    *  sessao                 sessionStorage (marca da ida ao Google por redirecionamento)
-   *  aviso(evento)          { tipo: "entrando" | "salvando" | "salvo" | "erro" | "livre", ... }
+   *  aviso(evento)          { tipo: "entrando" | "telefone" | "salvando" | "salvo" | "erro" | "livre", ... }
    *  track(nome, params)    medição (no-op sem o carregador da landing)
    */
   function criarFluxo(deps) {
@@ -161,6 +182,7 @@
     var exclusivo = umPorVez();
     var marca = marcador(deps.sessao, MARCA_REDIRECT);
     var tentativa = 0;
+    var pendente = null;
     // Conta que nasceu nesta página: a nova tentativa depois de um erro continua sendo "Conta criada".
     var contasNovas = {};
 
@@ -189,7 +211,10 @@
 
     function sessao(user) {
       return chamar(user, "/api/session", "PUT", {}).then(function (resposta) {
-        if (resposta.ok) return;
+        if (resposta.ok) return corpo(resposta).then(function (dados) {
+          if (!dados || !dados.user) throw falha("FALHA");
+          return dados.user;
+        });
         return corpo(resposta).then(function (problema) {
           if (resposta.status === 401) throw falha("SESSAO");
           if (problema.code === "ACCOUNT_SUSPENDED") throw falha("SUSPENSA");
@@ -197,6 +222,24 @@
           throw falha("FALHA");
         });
       });
+    }
+
+    function precisaTelefone(perfil) {
+      return perfil.phoneRequired !== false && !String(perfil.phone || "").trim();
+    }
+
+    async function salvarTelefone(user, telefone) {
+      var resposta;
+      try {
+        resposta = await chamar(user, "/api/session/profile", "PATCH", { phone: digitosDoTelefone(telefone) });
+      } catch (erro) {
+        throw falha("TELEFONE_REDE");
+      }
+      if (resposta.status === 401) throw falha("SESSAO");
+      if (resposta.status === 400 || resposta.status === 422) throw falha("TELEFONE_INVALIDO");
+      if (resposta.status === 403) throw falha("SUSPENSA");
+      var dados = await corpo(resposta);
+      if (!resposta.ok || !dados || !dados.user || precisaTelefone(dados.user)) throw falha("TELEFONE_REDE");
     }
 
     // Cupom antes do grupo: o CreateGroup aplica ao começar o teste grátis. 400 e 409 chegam antes de existir grupo.
@@ -232,26 +275,42 @@
     }
 
     /** Grava com a conta que já entrou. Repetível: o draftId do rascunho não muda entre tentativas. */
-    function gravar(user, opcoes) {
+    async function gravar(user, opcoes) {
       var minha = ++tentativa;
       var conta = opcoes || {};
       if (conta.contaNova) contasNovas[user.uid] = true;
       function vigente() { return minha === tentativa && auth.currentUser === user; }
       avisar({ tipo: "salvando" });
-      return prepararNome(user, conta.nome)
-        .then(function () { return sessao(user); })
-        .then(function () { return cupom(user); })
-        .then(function () { return grupoEJogo(user); })
-        .then(function (resultado) {
+      try {
+        await prepararNome(user, conta.nome);
+        if (!vigente()) return;
+        var perfil = await sessao(user);
+        if (!vigente()) return;
+        if (precisaTelefone(perfil)) {
+          // A conta já existe. A continuação não pode repetir o login nem consumir o cupom antes do perfil.
+          pendente = { user: user, metodo: conta.metodo };
+          if (!conta.telefone) { avisar({ tipo: "telefone" }); return; }
+          if (!telefoneValido(conta.telefone)) throw falha("TELEFONE_INVALIDO");
+          await salvarTelefone(user, conta.telefone);
           if (!vigente()) return;
-          medir("group_created", { method: conta.metodo || "sessao", replay: !resultado.criado });
-          avisar({ tipo: "salvo", resultado: resultado, contaNova: Boolean(conta.contaNova || contasNovas[user.uid]) });
-        })
-        .catch(function (erro) {
-          if (!vigente()) return;
-          if (erro && erro.codigo === "SESSAO") Promise.resolve().then(function () { return auth.signOut(); }).catch(function () {});
-          avisar({ tipo: "erro", codigo: (erro && erro.codigo) || "FALHA", campos: erro && erro.campos });
-        });
+        }
+        pendente = null;
+        await cupom(user);
+        if (!vigente()) return;
+        var resultado = await grupoEJogo(user);
+        if (!vigente()) return;
+        medir("group_created", { method: conta.metodo || "sessao", replay: !resultado.criado });
+        avisar({ tipo: "salvo", resultado: resultado, contaNova: Boolean(conta.contaNova || contasNovas[user.uid]) });
+      } catch (erro) {
+        if (!vigente()) return;
+        var codigo = (erro && erro.codigo) || "FALHA";
+        if (codigo === "TELEFONE_INVALIDO" || codigo === "TELEFONE_REDE") {
+          avisar({ tipo: "telefone", codigo: codigo });
+          return;
+        }
+        if (codigo === "SESSAO") Promise.resolve().then(function () { return auth.signOut(); }).catch(function () {});
+        avisar({ tipo: "erro", codigo: codigo, campos: erro && erro.campos });
+      }
     }
 
     function gravarComProvedor(credencial, metodo) {
@@ -290,17 +349,21 @@
       } catch (ignorado) {}
     }
 
-    /** modo "criar" (nome, e-mail e senha) ou "entrar" (e-mail e senha). A página valida os campos antes. */
-    function comEmail(modo, nome, email, senha) {
+    /** Ao entrar, apenas a resposta da sessão decide se é preciso pedir o WhatsApp. */
+    function comEmail(modo, nome, email, senha, telefone) {
       return exclusivo(function () {
         var criar = modo === "criar";
+        if (criar && !telefoneValido(telefone)) {
+          avisar({ tipo: "erro", codigo: "TELEFONE_INVALIDO", login: true });
+          return;
+        }
         avisar({ tipo: "entrando", metodo: "email" });
         medir("signup_start", { method: "email", mode: criar ? "signup" : "login" });
         var metodo = criar ? "createUserWithEmailAndPassword" : "signInWithEmailAndPassword";
         return tentar(function () { return auth[metodo](email, senha); }).then(function (credencial) {
           medir(criar ? "sign_up" : "login", { method: "email" });
           if (criar) pedirConfirmacao(credencial.user);
-          return gravar(credencial.user, { nome: criar ? nome : null, contaNova: criar, metodo: "email" });
+          return gravar(credencial.user, { nome: criar ? nome : null, telefone: criar ? telefone : null, contaNova: criar, metodo: "email" });
         }, function (erro) {
           avisar({ tipo: "erro", codigo: erroDeLogin(erro && erro.code), login: true });
         });
@@ -308,16 +371,18 @@
     }
 
     /** Já entrou (voltou da assinatura, do Google ou de outra página do saqz.app): grava com esta conta. */
-    function comContaAtual() {
+    function comContaAtual(telefone) {
       return exclusivo(function () {
         var user = auth.currentUser;
         if (!user) { avisar({ tipo: "livre" }); return; }
-        return gravar(user, { metodo: "sessao" });
+        var continuar = pendente && pendente.user === user;
+        return gravar(user, { metodo: continuar ? pendente.metodo : "sessao", telefone: continuar ? telefone : null });
       });
     }
 
     function sair() {
       tentativa += 1;
+      pendente = null;
       return Promise.resolve().then(function () { return auth.signOut(); });
     }
 
@@ -411,6 +476,9 @@
     criarFluxo: criarFluxo,
     criarEntrada: criarEntrada,
     criarProvedorApple: criarProvedorApple,
+    digitosDoTelefone: digitosDoTelefone,
+    telefoneValido: telefoneValido,
+    formatarTelefone: formatarTelefone,
     contaVisivel: contaVisivel,
     emailOcultoDaApple: emailOcultoDaApple,
     aparelhoApple: aparelhoApple,

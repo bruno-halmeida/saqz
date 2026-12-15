@@ -3,9 +3,8 @@
 // - Lista no grupo: o link do grupo do WhatsApp vai no PUT do whatsapp-binding. 200 vai ao Pronto (a lista sai no grupo
 //   pela fila); 202 espera a aprovação, e o "conferir" repete o mesmo PUT; o GET do vínculo diz em que pé está.
 // - Eu mando a lista: o texto pronto vem de POST .../whatsapp-share e sai pelo compartilhar do celular ou pelo wa.me.
-// - Pronto: o placar e quem confirmou (atualiza a cada 30 s com a aba à vista e ao voltar a ela), o WhatsApp do dono
-//   para os avisos (PATCH /api/session/profile, pode pular) e o app como opção.
-// O grupo fica guardado no navegador (logica.js): quem volta outro dia, pelo /criar/ ou por aqui, cai no Pronto.
+// - Pronto mostra o placar, as confirmações ao vivo e o acesso ao app.
+//
 // Sem sessão (saiu para copiar o link no WhatsApp, outro navegador, sessão vencida): a tela de entrar, com o mesmo login
 // do /criar/ (conta.js); depois de entrar, a página volta ao passo do grupo. Conta que não é dona do grupo: avisa.
 (function () {
@@ -514,7 +513,6 @@
     $("placar-vagas").textContent = "/" + jogo.capacity;
     $("pronto-eu-mando").hidden = !emMaos;
     $("baixar-app").href = L.lojaDoApp(navigator.userAgent, config);
-    pintarAvisos(false);
     atualizarLista();
     iniciarAtualizacao();
     conferirTeste();
@@ -640,58 +638,6 @@
       atualizarLista();
       conferirTeste();
     }
-  }
-
-  // Avisos no WhatsApp do dono.
-  function pintarAvisos(acabouDeSalvar) {
-    var user = conta && conta.user;
-    var telefone = user && user.phone;
-    if (telefone) {
-      $("form-avisos").hidden = true;
-      $("avisos-titulo").textContent = "Avisos no seu WhatsApp";
-      $("avisos-ok-texto").textContent = acabouDeSalvar && !user.accountVerified
-        ? "Mandamos uma mensagem para " + L.telefoneDaConta(telefone) + " no WhatsApp. Toque no link dela para confirmar o número."
-        : "Os avisos vão para o WhatsApp " + L.telefoneDaConta(telefone) + ".";
-      $("avisos-ok").hidden = false;
-      $("avisos").hidden = false;
-      return;
-    }
-    $("avisos").hidden = registro.avisos === "pulou";
-    $("form-avisos").hidden = false;
-    $("avisos-ok").hidden = true;
-  }
-  function erroDoTelefone(texto) {
-    $("erro-telefone").textContent = texto || "";
-    $("erro-telefone").hidden = !texto;
-    $("entrada-telefone").classList.toggle("invalida", Boolean(texto));
-  }
-  function mascararTelefone() {
-    var campo = $("telefone");
-    var noFim = campo.selectionStart === null || campo.selectionStart >= campo.value.length;
-    var formatado = L.formatarTelefone(campo.value);
-    if (noFim && formatado !== campo.value) campo.value = formatado;
-  }
-  function salvarTelefone(evento) {
-    evento.preventDefault();
-    if ($("receber").disabled) return;
-    var digitos = L.digitosDoTelefone($("telefone").value);
-    if (!L.telefoneValido(digitos)) { erroDoTelefone("Informe o WhatsApp com DDD, só os números."); focar($("telefone")); return; }
-    erroDoTelefone("");
-    $("receber").disabled = true;
-    api("PATCH", "/api/session/profile", { phone: digitos }).then(function (r) {
-      $("receber").disabled = false;
-      if (r.ok && r.dados && r.dados.user) { conta = r.dados; pintarAvisos(true); return; }
-      if (r.status === 401) { sessaoVencida(); return; }
-      erroDoTelefone(r.status === 400 || r.status === 422
-        ? "Confira o número: DDD e os 8 ou 9 dígitos, sem o +55."
-        : "Não deu para salvar agora. Confira a internet e tente de novo.");
-    });
-  }
-  function pularAvisos() {
-    registro.avisos = "pulou";
-    guardar();
-    $("avisos").hidden = true;
-    focar($("pronto-titulo"));
   }
 
   // ---------- Entrar de novo ----------
@@ -832,9 +778,6 @@
       if (mensagem && mensagem.jogo === jogo.id) { mandar(botao); return; }
       prepararMensagem(function () { mandar(botao); });
     });
-    $("form-avisos").addEventListener("submit", salvarTelefone);
-    $("telefone").addEventListener("input", mascararTelefone);
-    $("pular-avisos").addEventListener("click", pularAvisos);
     $("ver-lista").addEventListener("click", function () {
       var abrir = $("ver-lista").getAttribute("aria-expanded") !== "true";
       $("ver-lista").setAttribute("aria-expanded", String(abrir));

@@ -1,6 +1,6 @@
 // Lista no grupo e Pronto do onboarding na web (saqz.app/criar/lista/, fatia 4): o que não depende da página.
 // O grupo guardado no navegador (para quem volta outro dia cair no Pronto), o link do grupo do WhatsApp, as respostas do
-// vínculo, o exemplo da lista, o texto do "Eu mando a lista" em partes, o compartilhar, o telefone e o placar do Pronto.
+// vínculo, o exemplo da lista, o texto do "Eu mando a lista" em partes, o compartilhar e o placar do Pronto.
 // Sem DOM: o mesmo arquivo roda na página e nos testes (node --test adm-web/tests/criar-*.test.cjs).
 (function (root, factory) {
   var api = factory();
@@ -16,7 +16,7 @@
   var MODOS = ["saqz", "eu-mando"];
 
   // ---------- O grupo guardado no navegador ----------
-  // { v, groupId, gameId, modo: null | "saqz" | "eu-mando", link: link do grupo que pediu aprovação, avisos: null | "pulou",
+  // { v, groupId, gameId, modo: null | "saqz" | "eu-mando", link: link do grupo que pediu aprovação,
   //   nome: o nome do grupo, para a tela de entrar dizer qual grupo está salvo quando a sessão caiu }
   function normalizarGrupo(cru) {
     if (!cru || typeof cru !== "object" || !UUID.test(String(cru.groupId)) || !UUID.test(String(cru.gameId))) return null;
@@ -27,7 +27,6 @@
       gameId: String(cru.gameId),
       modo: MODOS.indexOf(cru.modo) >= 0 ? cru.modo : null,
       link: typeof cru.link === "string" && linkDoGrupo(cru.link) ? cru.link : null,
-      avisos: cru.avisos === "pulou" ? "pulou" : null,
       nome: nome && nome.length <= 80 ? nome : null,
     };
   }
@@ -44,11 +43,11 @@
     try { armazenamento.setItem(CHAVE, JSON.stringify(limpo)); } catch (ignorado) {}
     return limpo;
   }
-  /** Mesmo grupo: mantém o que já se sabia dele (modo, link, avisos); outro grupo começa do zero. */
+  /** Mesmo grupo: mantém o que já se sabia dele (modo e link); outro grupo começa do zero. */
   function grupoDaPagina(guardado, groupId, gameId) {
     if (guardado && guardado.groupId === groupId) {
       return normalizarGrupo({
-        groupId: groupId, gameId: gameId || guardado.gameId, modo: guardado.modo, link: guardado.link, avisos: guardado.avisos,
+        groupId: groupId, gameId: gameId || guardado.gameId, modo: guardado.modo, link: guardado.link,
         nome: guardado.nome,
       });
     }
@@ -223,25 +222,6 @@
     });
   }
 
-  // ---------- Telefone (mesma máscara do /comecar/ e da página de links: DDD + número, sem +55 no campo) ----------
-  function digitosDoTelefone(texto) {
-    var d = String(texto || "").replace(/\D/g, "");
-    if (d.length > 11 && d.indexOf("55") === 0) d = d.slice(2);
-    return d.slice(0, 11);
-  }
-  function formatarTelefone(digitos) {
-    var d = digitosDoTelefone(digitos);
-    if (!d) return "";
-    if (d.length <= 2) return "(" + d;
-    var ddd = "(" + d.slice(0, 2) + ") ";
-    var resto = d.slice(2);
-    var corte = d.length === 11 ? 5 : 4;
-    return resto.length <= corte ? ddd + resto : ddd + resto.slice(0, corte) + "-" + resto.slice(corte);
-  }
-  function telefoneValido(digitos) { return /^\d{10,11}$/.test(String(digitos || "")); }
-  /** O telefone da conta (+5511966665555) do jeito que a pessoa lê. */
-  function telefoneDaConta(phone) { return phone ? formatarTelefone(phone) : ""; }
-
   // ---------- Pronto: placar e quem confirmou ----------
   function iniciais(nome) {
     var partes = String(nome || "").trim().split(/\s+/).filter(Boolean);
@@ -306,10 +286,6 @@
     urlDoWhatsApp: urlDoWhatsApp,
     usaCompartilharDoCelular: usaCompartilharDoCelular,
     compartilhar: compartilhar,
-    digitosDoTelefone: digitosDoTelefone,
-    formatarTelefone: formatarTelefone,
-    telefoneValido: telefoneValido,
-    telefoneDaConta: telefoneDaConta,
     iniciais: iniciais,
     placar: placar,
     jogoAtual: jogoAtual,

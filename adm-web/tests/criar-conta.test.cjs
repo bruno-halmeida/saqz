@@ -19,7 +19,7 @@ function montar(opcoes = {}) {
   const medidas = [];
   const sessao = new Map();
   const respostas = Object.assign({
-    'PUT /api/session': () => resposta(200, { user: {} }),
+    'PUT /api/session': () => resposta(200, { user: { phone: '+5511999990000', phoneRequired: false } }),
     'POST /subscriptions/trial/coupon': () => resposta(200, {}),
     'POST /api/onboarding/group-and-game': () => resposta(201, RESULTADO),
     'POST /api/email-verification/request': () => resposta(202),
@@ -217,15 +217,117 @@ test('sessão recusada não chega a gravar', async () => {
   assert.equal(ultimo(t.avisos).codigo, 'SUSPENSA');
 });
 
-test('e-mail: cria a conta com o nome, pede a confirmação do e-mail e grava', async () => {
+const SEM_TELEFONE = { user: { phone: null, phoneRequired: true } };
+const COM_TELEFONE = { user: { phone: '+5511987654321', phoneRequired: false } };
+
+test('celular brasileiro aceita +55 e DDD, sem cortar números inválidos ou aceitar fixo', () => {
+  for (const valor of ['11987654321', '(11) 98765-4321', '5511987654321', '+55 (11) 98765-4321']) {
+    assert.equal(C.formatarTelefone(valor), '(11) 98765-4321');
+    assert.equal(C.digitosDoTelefone(valor), '11987654321');
+    assert.equal(C.telefoneValido(valor), true);
+  }
+  assert.equal(C.formatarTelefone('55998765432'), '(55) 99876-5432');
+  for (const valor of ['', '119', '1133334444', '11887654321', '00987654321', '119876543210', '+11987654321', '+1 11987654321', '11+987654321', '559987654321']) {
+    assert.equal(C.telefoneValido(C.formatarTelefone(valor)), false, valor);
+  }
+});
+
+test('e-mail: valida o WhatsApp antes de abrir a conta', async () => {
   const t = montar();
-  t.fluxo.comEmail('criar', 'Ana Souza', 'ana@exemplo.com', 'segredo123');
-  await flush(); await flush(); await flush(); await flush();
+  await t.fluxo.comEmail('criar', 'Ana Souza', 'ana@exemplo.com', 'segredo123', '1133334444');
+  assert.equal(t.auth.currentUser, null);
+  assert.equal(ultimo(t.avisos).codigo, 'TELEFONE_INVALIDO');
+  assert.deepEqual(t.chamadas, []);
+});
+
+test('e-mail: cria a conta com nome e celular e salva o perfil antes do cupom e do jogo', async () => {
+  const t = montar({ cupom: 'TESTE', respostas: {
+    'PUT /api/session': () => resposta(200, SEM_TELEFONE),
+    'PATCH /api/session/profile': () => resposta(200, COM_TELEFONE),
+  } });
+  await t.fluxo.comEmail('criar', 'Ana Souza', 'ana@exemplo.com', 'segredo123', '+55 (11) 98765-4321');
   assert.deepEqual(t.user.perfil, [{ displayName: 'Ana Souza' }]);
   assert.ok(t.user.tokens.includes(true), 'token novo leva o nome ao backend');
-  assert.deepEqual(rotas(t.chamadas).sort(), ['POST /api/email-verification/request', 'POST /api/onboarding/group-and-game', 'PUT /api/session'].sort());
+  assert.ok(rotas(t.chamadas).includes('POST /api/email-verification/request'));
+  assert.deepEqual(rotas(t.chamadas).filter(r => !r.includes('verification')), [
+    'PUT /api/session', 'PATCH /api/session/profile', 'POST /subscriptions/trial/coupon', 'POST /api/onboarding/group-and-game',
+  ]);
+  const perfil = t.chamadas.find(c => c.chave.startsWith('PATCH'));
+  assert.deepEqual(perfil.corpo, { phone: '11987654321' });
+  assert.equal(perfil.pedido.headers.Authorization, 'Bearer token-1');
+  assert.deepEqual(ultimo(t.chamadas).corpo, PEDIDO);
+  assert.doesNotMatch(JSON.stringify([t.medidas, t.avisos]), /98765/);
   assert.equal(ultimo(t.avisos).tipo, 'salvo');
   assert.equal(ultimo(t.avisos).contaNova, true);
+});
+
+for (const metodo of ['google', 'apple', 'email', 'sessao']) {
+  test(metodo + ' sem celular: pede apenas o número, continua na mesma conta e ignora toque duplo', async () => {
+    const t = montar({ conectado: metodo === 'sessao', novo: true, cupom: 'TESTE', respostas: {
+      'PUT /api/session': () => resposta(200, SEM_TELEFONE),
+      'PATCH /api/session/profile': () => resposta(200, COM_TELEFONE),
+    } });
+    if (metodo === 'google') await t.fluxo.comGoogle();
+    if (metodo === 'apple') await t.fluxo.comApple();
+    if (metodo === 'email') await t.fluxo.comEmail('entrar', '', 'ana@exemplo.test', 'segredo123', '11900000000');
+    if (metodo === 'sessao') await t.fluxo.comContaAtual();
+    assert.deepEqual(ultimo(t.avisos), { tipo: 'telefone' });
+    assert.deepEqual(rotas(t.chamadas), ['PUT /api/session']);
+    await Promise.all([t.fluxo.comContaAtual('11987654321'), t.fluxo.comContaAtual('11987654321')]);
+    assert.deepEqual(rotas(t.chamadas).filter(r => !r.startsWith('PUT')), [
+      'PATCH /api/session/profile', 'POST /subscriptions/trial/coupon', 'POST /api/onboarding/group-and-game',
+    ]);
+    assert.equal(t.auth.popups, ['google', 'apple'].includes(metodo) ? 1 : 0);
+    assert.equal(ultimo(t.avisos).tipo, 'salvo');
+    assert.equal(ultimo(t.avisos).contaNova, ['google', 'apple'].includes(metodo));
+    assert.equal(t.medidas.find(m => m.nome === 'group_created').params.method, metodo);
+  });
+}
+
+test('a volta pelo redirecionamento respeita o número preenchido em outro aparelho enquanto a tela estava aberta', async () => {
+  let consultas = 0;
+  const t = montar({ respostas: { 'PUT /api/session': () => resposta(200, ++consultas === 1 ? SEM_TELEFONE : COM_TELEFONE) } });
+  t.sessao.set(C.MARCA_REDIRECT, 'apple');
+  await t.fluxo.retomarLogin();
+  assert.equal(ultimo(t.avisos).tipo, 'telefone');
+  await t.fluxo.comContaAtual('11988887777');
+  assert.equal(ultimo(t.avisos).tipo, 'salvo');
+  assert.ok(!rotas(t.chamadas).some(r => r.startsWith('PATCH')));
+});
+
+test('celular recusado, perfil incompleto e rede instável não consomem cupom nem criam grupo', async () => {
+  const respostas = [() => resposta(400), () => resposta(200, SEM_TELEFONE), () => Promise.reject(new Error('offline')), () => resposta(200, COM_TELEFONE)];
+  const t = montar({ cupom: 'TESTE', respostas: {
+    'PUT /api/session': () => resposta(200, SEM_TELEFONE),
+    'PATCH /api/session/profile': () => respostas.shift()(),
+  } });
+  await t.fluxo.comEmail('criar', 'Ana', 'ana@exemplo.test', 'segredo123', '11911112222');
+  assert.deepEqual(ultimo(t.avisos), { tipo: 'telefone', codigo: 'TELEFONE_INVALIDO' });
+  for (let n = 0; n < 2; n++) {
+    await t.fluxo.comContaAtual('11987654321');
+    assert.deepEqual(ultimo(t.avisos), { tipo: 'telefone', codigo: 'TELEFONE_REDE' });
+    assert.ok(!rotas(t.chamadas).some(r => r.includes('coupon') || r.includes('group-and-game')));
+  }
+  await t.fluxo.comContaAtual('11987654321');
+  assert.equal(ultimo(t.avisos).tipo, 'salvo');
+  assert.equal(t.medidas.filter(m => m.nome === 'sign_up').length, 1);
+  assert.equal(ultimo(t.avisos).contaNova, true);
+});
+
+test('sair enquanto salva o perfil não cria jogo nem consome cupom na conta anterior', async () => {
+  let terminar;
+  const t = montar({ cupom: 'TESTE', respostas: {
+    'PUT /api/session': () => resposta(200, SEM_TELEFONE),
+    'PATCH /api/session/profile': () => new Promise(resolve => { terminar = resolve; }),
+  } });
+  await t.fluxo.comGoogle();
+  const envio = t.fluxo.comContaAtual('11987654321');
+  await flush();
+  await t.fluxo.sair();
+  terminar(resposta(200, COM_TELEFONE));
+  await envio;
+  assert.equal(ultimo(t.chamadas).chave, 'PATCH /api/session/profile');
+  assert.ok(!t.avisos.some(a => a.tipo === 'salvo'));
 });
 
 test('e-mail: quem já tem conta entra sem mudar o nome e sem novo e-mail de confirmação', async () => {
@@ -248,7 +350,7 @@ test('e-mail: erros do Firebase viram avisos do formulário, sem chamar a API', 
   };
   for (const [firebase, codigo] of Object.entries(casos)) {
     const t = montar({ erroDeLogin: firebase });
-    t.fluxo.comEmail('criar', 'Ana', 'ana@exemplo.com', 'segredo123');
+    t.fluxo.comEmail('criar', 'Ana', 'ana@exemplo.com', 'segredo123', '11987654321');
     await flush();
     assert.deepEqual(ultimo(t.avisos), { tipo: 'erro', codigo, login: true }, firebase);
     assert.deepEqual(t.chamadas, []);
@@ -258,7 +360,7 @@ test('e-mail: erros do Firebase viram avisos do formulário, sem chamar a API', 
 test('conta criada numa tentativa que falhou continua "nova" quando a repetição grava', async () => {
   let vezes = 0;
   const t = montar({ respostas: { 'POST /api/onboarding/group-and-game': () => (++vezes === 1 ? resposta(500) : resposta(201, RESULTADO)) } });
-  t.fluxo.comEmail('criar', 'Ana Souza', 'ana@exemplo.com', 'segredo123');
+  t.fluxo.comEmail('criar', 'Ana Souza', 'ana@exemplo.com', 'segredo123', '11987654321');
   await flush(); await flush(); await flush(); await flush();
   assert.equal(ultimo(t.avisos).codigo, 'FALHA');
   t.fluxo.comContaAtual();

@@ -157,7 +157,7 @@ function pagina({ scripts, pathname, search = '', hash = '', local, sessao = mem
     scrollTo() {}, setInterval: () => 1, clearInterval() {}, matchMedia: () => ({ matches: toque }), open: () => null,
     fetch: async (url, opcoes = {}) => {
       const [status, corpo] = await api(opcoes.method || 'GET', url.replace('https://api.saqz.test', ''), opcoes.body && JSON.parse(opcoes.body));
-      return { status, ok: status >= 200 && status < 300, text: async () => (corpo === undefined ? '' : JSON.stringify(corpo)) };
+      return { status, ok: status >= 200 && status < 300, json: async () => corpo, text: async () => (corpo === undefined ? '' : JSON.stringify(corpo)) };
     },
   });
   ctx.window = ctx;
@@ -411,8 +411,8 @@ test('Eu mando a lista: fechar a lista de apps do celular não conta como enviad
 test('as duas páginas carregam o medicao.js antes do próprio script, com a versão nova', () => {
   const criar = fs.readFileSync(path.join(__dirname, '..', 'criar/index.html'), 'utf8');
   const lista = fs.readFileSync(path.join(__dirname, '..', 'criar/lista/index.html'), 'utf8');
-  assert.match(criar, /analytics\.js" defer><\/script>[\s\S]*medicao\.js\?v=1" defer><\/script>[\s\S]*criar\.js\?v=15"/);
-  assert.match(lista, /analytics\.js" defer><\/script>[\s\S]*\.\.\/medicao\.js\?v=1" defer><\/script>[\s\S]*lista\.js\?v=8"/);
+  assert.match(criar, /analytics\.js" defer><\/script>[\s\S]*medicao\.js\?v=1" defer><\/script>[\s\S]*criar\.js\?v=16"/);
+  assert.match(lista, /analytics\.js" defer><\/script>[\s\S]*\.\.\/medicao\.js\?v=1" defer><\/script>[\s\S]*lista\.js\?v=9"/);
 });
 
 test('/criar/: título da conta personalizado com o nome do grupo e botão Mostrar/Ocultar senha', async () => {
@@ -427,6 +427,40 @@ test('/criar/: título da conta personalizado com o nome do grupo e botão Mostr
   await p.tocar('ver-email-senha');
   assert.equal(p.$('email-senha').type, 'password');
   assert.equal(p.$('ver-email-senha').textContent, 'Mostrar');
+});
+
+test('/criar/: completa o WhatsApp na conta sem repetir o passo ou guardar o telefone no navegador e na medição', async () => {
+  const local = memoria(), sessao = memoria();
+  rascunhoCompleto(local);
+  const user = { uid: 'fb', displayName: 'Ana', getIdToken: async () => 'token' };
+  const auth = { currentUser: user, onAuthStateChanged: cb => cb(user) };
+  const gravacoes = [];
+  const api = async (metodo, caminho, corpo) => {
+    if (caminho === '/api/session') return [200, { user: { phone: null, phoneRequired: true } }];
+    gravacoes.push([metodo, caminho, corpo]);
+    if (caminho === '/api/session/profile') return [200, { user: { phone: '+55' + corpo.phone, phoneRequired: false } }];
+    if (caminho === '/api/onboarding/group-and-game') return [201, { group: { id: GRUPO }, game: { id: JOGO } }];
+    return [404];
+  };
+  const p = pagina({ scripts: PAGINA_CRIAR, pathname: '/criar/', hash: '#conta', local, sessao, api, firebase: { apps: [1], auth: () => auth } });
+  p.disparar('conta-conectada', 'submit');
+  await esperar();
+  assert.equal(p.$('telefone-perfil').hidden, false);
+  assert.equal(p.$('acoes-entrar').hidden, true);
+  assert.equal(p.$('salvar-conectado').textContent, 'Salvar e continuar');
+  p.disparar('conta-conectada', 'submit');
+  assert.equal(p.$('erro-telefone').hidden, false);
+  assert.deepEqual(gravacoes, []);
+  p.$('telefone').value = '11987654321';
+  p.disparar('telefone', 'input');
+  assert.equal(p.$('erro-telefone').hidden, true);
+  p.disparar('conta-conectada', 'submit');
+  await esperar();
+  assert.deepEqual(gravacoes[0], ['PATCH', '/api/session/profile', { phone: '11987654321' }]);
+  assert.equal(gravacoes[1][1], '/api/onboarding/group-and-game');
+  assert.equal(p.location.substituida, 'lista/?grupo=' + GRUPO + '&jogo=' + JOGO);
+  assert.deepEqual(p.passos(), ['onboarding_conta']);
+  assert.doesNotMatch(JSON.stringify([p.eventos, [...local.dados], [...sessao.dados], gravacoes[1]]), /98765/);
 });
 
 test('espera da aprovação: voltar do WhatsApp confere sozinho sem mostrar erro se ainda 202 e avança ao Pronto quando 200', async () => {

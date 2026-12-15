@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@110,800&family=Anton&family=Inter:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="../criar.css?v=16">
+  <link rel="stylesheet" href="../criar.css?v=17">
   <link rel="stylesheet" href="guia.css?v=2">
 </head>
 <body class="lista-final">
@@ -238,7 +238,7 @@
       </aside>
     </section>
 
-    <!-- Pronto (canvas Nova-pronto): o placar do jogo, os avisos no WhatsApp do dono e quem confirmou. -->
+    <!-- Pronto (canvas Nova-pronto): o placar do jogo e quem confirmou. -->
     <section class="tela painel" id="tela-pronto" aria-labelledby="pronto-titulo" hidden>
       <header class="placar">
         <svg class="bola-fundo" width="210" height="210" viewBox="0 0 1254 1254" fill="#FFFFFF" aria-hidden="true" focusable="false"><use href="#saqz-bola"></use></svg>
@@ -256,31 +256,6 @@
         </dl>
       </header>
       <div class="pronto-corpo">
-        <div class="cartao avisos" id="avisos">
-          <div class="cartao-topo">
-            <span class="icone-redondo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></span>
-            <span class="cartao-topo-texto">
-              <span class="cartao-titulo" id="avisos-titulo">Receba os avisos no seu WhatsApp</span>
-              <span class="apoio">Avisamos no seu WhatsApp quando alguém entrar no grupo pelo link.</span>
-            </span>
-          </div>
-          <form class="avisos-form" id="form-avisos" novalidate>
-            <div class="campo">
-              <label for="telefone">Seu WhatsApp com DDD</label>
-              <div class="entrada" id="entrada-telefone">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
-                <input id="telefone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="(11) 98765-4321" aria-describedby="erro-telefone">
-              </div>
-              <p class="erro-campo" id="erro-telefone" role="alert" hidden></p>
-            </div>
-            <button class="btn" id="receber" type="submit">Receber os avisos</button>
-            <button class="link" id="pular-avisos" type="button">Agora não</button>
-          </form>
-          <div class="aviso ok" id="avisos-ok" role="status" hidden>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"></path></svg>
-            <span id="avisos-ok-texto"></span>
-          </div>
-        </div>
         <aside id="resultado-teste" hidden aria-live="polite">
           <strong id="resultado-titulo"></strong>
           <p id="resultado-texto"></p>
@@ -333,8 +308,8 @@
   <script src="../../assets/analytics.js" defer></script>
   <script src="../rascunho.js?v=8" defer></script>
   <script src="../medicao.js?v=1" defer></script>
-  <script src="../conta.js?v=4" defer></script>
-  <script src="logica.js?v=3" defer></script>
-  <script src="lista.js?v=8" defer></script>
+  <script src="../conta.js?v=5" defer></script>
+  <script src="logica.js?v=4" defer></script>
+  <script src="lista.js?v=9" defer></script>
 </body>
 </html>

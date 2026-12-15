@@ -48,12 +48,13 @@
   var tela = null;
   var edicao = null;
   var errosPendentesDoJogo = null;
-  // Conta: parado | entrando | salvando | erro.
+  // Conta: parado | entrando | telefone | salvando | erro.
   var estadoConta = "parado";
   var erroConta = null;
   var usuario = null;
   var fluxo = null;
   var emailAberto = false;
+  var ERRO_TELEFONE = "Digite o DDD e o celular no formato (11) 98765-4321.";
   var interno = C.navegadorInterno(navigator.userAgent);
 
   function guardar() { R.guardar(local, rascunho); }
@@ -542,9 +543,14 @@
 
   function pintarConta() {
     var nomeGrupo = (R.nomeDoGrupo(rascunho) || "").trim();
-    if ($("conta-titulo")) {
-      $("conta-titulo").textContent = nomeGrupo ? "Falta só salvar o grupo " + nomeGrupo : "Falta só a sua conta";
-    }
+    var faltaTelefone = estadoConta === "telefone";
+    $("conta-titulo").textContent = faltaTelefone ? "Falta só o seu WhatsApp" :
+      (nomeGrupo ? "Falta só salvar o grupo " + nomeGrupo : "Falta só a sua conta");
+    $("conta-sub").hidden = faltaTelefone;
+    $("telefone-perfil").hidden = !faltaTelefone;
+    var destino = $(faltaTelefone ? "telefone-perfil" : "telefone-cadastro");
+    if ($("campo-telefone").parentNode !== destino) destino.appendChild($("campo-telefone"));
+    $("telefone").disabled = !faltaTelefone && modoEmail() !== "criar";
     var carregando = ocupado();
     $("conta-salvando").hidden = !carregando;
     $("conta-salvando-texto").textContent = estadoConta === "entrando" ? "Entrando…" : "Salvando o seu jogo…";
@@ -557,7 +563,7 @@
       var codigo = estadoConta === "erro" && erroConta ? erroConta.codigo : null;
       var repetir = codigo && REPETIVEIS.indexOf(codigo) >= 0;
       $("salvar-conectado").hidden = Boolean(codigo) && !repetir;
-      $("salvar-conectado").textContent = repetir
+      $("salvar-conectado").textContent = faltaTelefone ? "Salvar e continuar" : repetir
         ? (entrouComGoogle(usuario) ? "Tentar de novo com o Google" : "Tentar de novo")
         : "Salvar o jogo nesta conta";
       // Com o e-mail oculto da Apple, o endereço do relay não diz nada: aparece o nome.
@@ -570,7 +576,8 @@
 
   function mostrarErroDoLogin(codigo) {
     emailAberto = true;
-    ["erro-email", "erro-email-email", "erro-email-senha", "erro-email-nome"].forEach(function (id) { $(id).hidden = true; });
+    ["erro-email", "erro-email-email", "erro-email-senha", "erro-email-nome", "erro-telefone"].forEach(function (id) { $(id).hidden = true; });
+    if (codigo === "TELEFONE_INVALIDO") return mostrarErroDoCampo("telefone", ERRO_TELEFONE);
     if (codigo === "EMAIL_JA_EXISTE") {
       todos('input[name="modo-email"]').forEach(function (radio) { radio.checked = radio.value === "entrar"; });
       pintarModoEmail();
@@ -590,8 +597,22 @@
   }
 
   function aoAviso(evento) {
-    if (evento.tipo === "entrando") { estadoConta = "entrando"; erroConta = null; }
+    if (evento.tipo === "entrando") {
+      estadoConta = "entrando";
+      erroConta = null;
+      if (evento.metodo !== "email") limparTelefone();
+    }
     else if (evento.tipo === "salvando") { estadoConta = "salvando"; erroConta = null; }
+    else if (evento.tipo === "telefone") {
+      estadoConta = "telefone";
+      erroConta = null;
+      pintarConta();
+      var aviso = evento.codigo === "TELEFONE_REDE" ? "Não foi possível salvar o número. Tente de novo." :
+        (evento.codigo === "TELEFONE_INVALIDO" ? ERRO_TELEFONE : null);
+      mostrarErroDoCampo("telefone", aviso);
+      if (!aviso) focar($("telefone"));
+      return;
+    }
     else if (evento.tipo === "livre") { estadoConta = "parado"; }
     else if (evento.tipo === "salvo") { concluir(evento); return; }
     else if (evento.tipo === "erro") {
@@ -659,10 +680,30 @@
   }
 
   function modoEmail() { var marcado = radioMarcado("modo-email"); return marcado ? marcado.value : "criar"; }
+  function limparTelefone() {
+    $("telefone").value = "";
+    mostrarErroDoCampo("telefone", null);
+  }
+  function mascararTelefone() {
+    var campo = $("telefone");
+    var noFim = campo.selectionStart === null || campo.selectionStart === campo.value.length;
+    if (noFim) campo.value = C.formatarTelefone(campo.value);
+    mostrarErroDoCampo("telefone", null);
+  }
+  function salvarConectado(evento) {
+    evento.preventDefault();
+    if (ocupado() || !fluxo) return;
+    var telefone = estadoConta === "telefone" ? $("telefone").value : null;
+    if (telefone !== null && !C.telefoneValido(telefone)) return mostrarErroDoCampo("telefone", ERRO_TELEFONE);
+    fluxo.comContaAtual(telefone);
+  }
   function pintarModoEmail() {
     var criar = modoEmail() === "criar";
     $("email-titulo").textContent = criar ? "Crie sua conta" : "Entre na sua conta";
     $("campo-email-nome").hidden = !criar;
+    $("telefone-cadastro").hidden = !criar;
+    $("telefone").disabled = !criar;
+    if (!criar) limparTelefone();
     $("email-senha").setAttribute("autocomplete", criar ? "new-password" : "current-password");
     $("senha-apoio").hidden = !criar;
     $("email-enviar").textContent = criar ? "Criar conta e salvar o jogo" : "Entrar e salvar o jogo";
@@ -674,14 +715,16 @@
     var nome = $("email-nome").value.replace(/\s+/g, " ").trim();
     var email = $("email-email").value.trim();
     var senha = $("email-senha").value;
+    var telefone = criar ? $("telefone").value : null;
     $("erro-email").hidden = true;
     var erros = {
       "email-nome": criar && (nome.length < 2 || nome.length > 80) ? "Diga seu nome (de 2 a 80 letras)." : null,
       "email-email": /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? null : "Confira o e-mail.",
+      telefone: criar && !C.telefoneValido(telefone) ? ERRO_TELEFONE : null,
       "email-senha": criar ? (senha.length < 8 ? "Use pelo menos 8 caracteres." : null) : (senha ? null : "Digite a senha."),
     };
     var primeiro = null;
-    ["email-nome", "email-email", "email-senha"].forEach(function (id) {
+    ["email-nome", "email-email", "telefone", "email-senha"].forEach(function (id) {
       $("erro-" + id).textContent = erros[id] || "";
       $("erro-" + id).hidden = !erros[id];
       $("entrada-" + id).classList.toggle("invalida", Boolean(erros[id]));
@@ -690,7 +733,7 @@
     });
     $("senha-apoio").hidden = !criar || Boolean(erros["email-senha"]);
     if (primeiro) { focar($(primeiro)); return; }
-    fluxo.comEmail(criar ? "criar" : "entrar", nome, email, senha);
+    fluxo.comEmail(criar ? "criar" : "entrar", nome, email, senha, telefone);
   }
 
   function abrirCupom(abrir) {
@@ -749,6 +792,8 @@
     }
     todos('input[name="modo-email"]').forEach(function (radio) { radio.addEventListener("change", pintarModoEmail); });
     $("form-email").addEventListener("submit", enviarEmail);
+    $("telefone").addEventListener("input", mascararTelefone);
+    $("conta-conectada").addEventListener("submit", salvarConectado);
     pintarModoEmail();
 
     var config = window.SAQZ_FIREBASE_CONFIG || {};
@@ -782,7 +827,6 @@
     });
     $("entrar-google").addEventListener("click", function () { if (!ocupado()) fluxo.comGoogle(); });
     $("entrar-apple").addEventListener("click", function () { if (!ocupado()) fluxo.comApple(); });
-    $("salvar-conectado").addEventListener("click", function () { if (!ocupado()) fluxo.comContaAtual(); });
     $("conta-erro-sem-cupom").addEventListener("click", function () {
       rascunho.coupon = "";
       guardar();
@@ -791,11 +835,21 @@
     });
     $("outra-conta").addEventListener("click", function () {
       if (ocupado()) return;
+      limparTelefone();
+      $("email-senha").value = "";
       estadoConta = "parado";
       erroConta = null;
       fluxo.sair().then(pintarConta, pintarConta);
     });
     auth.onAuthStateChanged(function (user) {
+      if (usuario && (!user || usuario.uid !== user.uid)) {
+        limparTelefone();
+        $("email-senha").value = "";
+        if (user || !erroConta || erroConta.codigo !== "SESSAO") {
+          estadoConta = "parado";
+          erroConta = null;
+        }
+      }
       usuario = user;
       pintarConta();
     });

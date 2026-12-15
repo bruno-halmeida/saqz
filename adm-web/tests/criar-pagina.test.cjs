@@ -116,7 +116,7 @@ test('animação em CSS: 14 s em loop, só transform e opacity, e parada com mov
   assert.match(js, /transform: translateY\(-/);
 });
 
-test('conta: Google principal, e-mail sempre visível, 21 dias sem cartão, cupom e sem telefone', () => {
+test('conta: Google principal, e-mail sempre visível, 21 dias sem cartão, cupom e celular no cadastro', () => {
   const conta = secao('tela-conta');
   assert.match(conta, /Passo 2 de 3 · Sua conta/);
   assert.match(conta, /Falta só a sua conta/);
@@ -133,7 +133,11 @@ test('conta: Google principal, e-mail sempre visível, 21 dias sem cartão, cupo
   // Termos e Privacidade do saqz.app em aba nova: não tiram a pessoa do fluxo (e valem também fora do saqz.app).
   assert.match(conta, /<a href="https:\/\/saqz\.app\/termos\/" target="_blank" rel="noopener">Termos<\/a> e a <a href="https:\/\/saqz\.app\/privacidade\/" target="_blank" rel="noopener">Política de privacidade/);
   assert.doesNotMatch(html, /href="\/(termos|privacidade)\/"/);
-  assert.doesNotMatch(html, /<input[^>]*type="tel"|autocomplete="tel|<label[^>]*>\s*(Telefone|Celular|WhatsApp)/i, 'o telefone não é pedido aqui');
+  assert.equal((html.match(/type="tel"/g) || []).length, 1);
+  assert.match(conta, /id="form-email"[\s\S]*id="telefone-cadastro"[\s\S]*<label for="telefone">Seu WhatsApp com DDD<\/label>/);
+  assert.match(conta, /id="telefone" type="tel"[^>]*autocomplete="tel-national"[^>]*required/);
+  assert.match(conta, /Para receber avisos sobre seu grupo e seus jogos\./);
+  assert.match(conta, /id="conta-conectada"[\s\S]*id="telefone-perfil" hidden/);
   assert.match(conta, /Não deu para salvar|conta-erro/);
 });
 
@@ -243,23 +247,16 @@ test('Eu mando a lista (Nova-lista-eu-mando): texto do backend, compartilhar do 
   assert.doesNotMatch(listaJs, /innerHTML|insertAdjacentHTML|outerHTML/);
 });
 
-test('Pronto (Nova-pronto): placar, avisos no WhatsApp do dono (pode pular), quem confirmou e o app', () => {
+test('Pronto (Nova-pronto): placar, quem confirmou e o app, sem repetir o cadastro', () => {
   const tela = secaoDaLista('tela-pronto');
   assert.ok(tela.includes('Sua lista está no grupo'));
   for (const rotulo of ['<dt>Vão</dt>', '<dt>Espera</dt>', '<dt>Não vai</dt>']) assert.ok(tela.includes(rotulo), rotulo);
-  assert.ok(tela.includes('Receba os avisos no seu WhatsApp'));
-  // Decisão do PO: o WhatsApp do dono serve para o aviso de quem entra pelo link; nada de lista fechando, desistência,
-  // espera ou mensalidade.
-  assert.ok(tela.includes('<span class="apoio">Avisamos no seu WhatsApp quando alguém entrar no grupo pelo link.</span>'));
-  assert.doesNotMatch(tela, /lista fechar|desistir|entrar na espera|mensalidade|mensalista/i);
-  assert.ok(tela.includes('<label for="telefone">Seu WhatsApp com DDD</label>'));
-  assert.ok(tela.includes('Receber os avisos'));
-  assert.ok(tela.includes('Agora não'));
+  assert.doesNotMatch(tela, /form-avisos|Receber os avisos|id="telefone"|type="tel"|pular-avisos|avisos-ok/);
+  assert.doesNotMatch(listaJs, /\/api\/session\/profile|salvarTelefone|pintarAvisos/);
   assert.ok(tela.includes('<h2>Quem confirmou</h2>'));
   assert.ok(tela.includes('Complete o seu grupo no app'));
-  // A sugestão de completar fica depois de quem confirmou e dos avisos, sem disputar com a lista.
+  // A sugestão de completar fica depois de quem confirmou, sem disputar com a lista.
   assert.ok(tela.indexOf('id="baixar-app"') > tela.indexOf('<h2>Quem confirmou</h2>'));
-  assert.match(listaJs, /api\("PATCH", "\/api\/session\/profile", \{ phone: digitos \}\)/);
   assert.match(listaJs, /api\("GET", rotaDoJogo\(\) \+ "\/attendance\/roster"\)/);
   // Atualiza sozinho a cada 30 s com a aba à vista e ao voltar a ela, sem exagero.
   assert.match(listaJs, /var ATUALIZAR_MS = 30000;/);
@@ -268,7 +265,7 @@ test('Pronto (Nova-pronto): placar, avisos no WhatsApp do dono (pode pular), que
 });
 
 test('quem volta outro dia cai no Pronto: o grupo fica guardado e o /criar/ sem rascunho manda para lá', () => {
-  assert.match(lista, /<script src="\.\.\/conta\.js\?v=4" defer><\/script>\s*<script src="logica\.js\?v=3" defer><\/script>\s*<script src="lista\.js\?v=8" defer><\/script>/);
+  assert.match(lista, /<script src="\.\.\/conta\.js\?v=5" defer><\/script>\s*<script src="logica\.js\?v=4" defer><\/script>\s*<script src="lista\.js\?v=9" defer><\/script>/);
   assert.match(listaJs, /var guardado = L\.lerGrupo\(local\);/);
   assert.match(js, /var GRUPO_CRIADO = "saqz-criar-grupo";/);
   assert.match(js, /if \(grupoJaCriado\(params\)\) \{ window\.location\.replace\("lista\/"\); return; \}/);
@@ -276,7 +273,7 @@ test('quem volta outro dia cai no Pronto: o grupo fica guardado e o /criar/ sem 
   assert.ok(lista.includes('<a class="link outro-grupo" href="../#jogo">Criar outro grupo</a>'));
 });
 
-test('computador: Lista e Eu mando com a mensagem ao lado; Pronto com quem confirmou ao lado dos avisos', () => {
+test('computador: Lista e Eu mando com a mensagem ao lado; Pronto com quem confirmou ao lado do acesso ao app', () => {
   const ultimo = css.slice(css.indexOf('@media (min-width: 760px) {'));
   assert.match(ultimo, /#tela-eu-mando \.mensagem-aqui \{ display: none; \}/);
   assert.match(ultimo, /grid-template-columns: minmax\(0, 1\.1fr\) minmax\(0, 1fr\);/);

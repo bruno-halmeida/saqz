@@ -22,14 +22,14 @@ test('o grupo fica guardado no navegador e volta igual; lixo e ids inválidos n�
   const m = memoria();
   L.guardarGrupo(m, { groupId: GRUPO, gameId: JOGO, modo: 'eu-mando', link: 'https://chat.whatsapp.com/AbCdEf123456', avisos: 'pulou', nome: ' Vôlei de quinta ' });
   assert.deepEqual(L.lerGrupo(m), {
-    v: 1, groupId: GRUPO, gameId: JOGO, modo: 'eu-mando', link: 'https://chat.whatsapp.com/AbCdEf123456', avisos: 'pulou', nome: 'Vôlei de quinta',
+    v: 1, groupId: GRUPO, gameId: JOGO, modo: 'eu-mando', link: 'https://chat.whatsapp.com/AbCdEf123456', nome: 'Vôlei de quinta',
   });
   m.setItem(L.CHAVE, '{nada');
   assert.equal(L.lerGrupo(m), null);
   m.setItem(L.CHAVE, JSON.stringify({ groupId: 'x', gameId: JOGO }));
   assert.equal(L.lerGrupo(m), null);
   L.guardarGrupo(m, { groupId: GRUPO, gameId: JOGO, modo: 'qualquer', link: 'não é link', avisos: 'sim', nome: 'x'.repeat(81) });
-  assert.deepEqual(L.lerGrupo(m), { v: 1, groupId: GRUPO, gameId: JOGO, modo: null, link: null, avisos: null, nome: null });
+  assert.deepEqual(L.lerGrupo(m), { v: 1, groupId: GRUPO, gameId: JOGO, modo: null, link: null, nome: null });
   // Armazenamento bloqueado (aba anônima do Safari antigo) não derruba a página.
   const travado = { getItem() { throw new Error('bloqueado'); }, setItem() { throw new Error('bloqueado'); } };
   assert.equal(L.lerGrupo(travado), null);
@@ -40,9 +40,9 @@ test('o mesmo grupo mantém o que já se sabia dele; outro grupo começa do zero
   const guardado = { groupId: GRUPO, gameId: JOGO, modo: 'eu-mando', link: null, avisos: 'pulou', nome: 'Vôlei de quinta' };
   assert.equal(L.grupoDaPagina(guardado, GRUPO, OUTRO).modo, 'eu-mando');
   assert.equal(L.grupoDaPagina(guardado, GRUPO, OUTRO).gameId, OUTRO);
-  assert.equal(L.grupoDaPagina(guardado, GRUPO, OUTRO).avisos, 'pulou');
+  assert.equal('avisos' in L.grupoDaPagina(guardado, GRUPO, OUTRO), false, 'descarta o campo antigo');
   assert.equal(L.grupoDaPagina(guardado, GRUPO, OUTRO).nome, 'Vôlei de quinta');
-  assert.deepEqual(L.grupoDaPagina(guardado, OUTRO, JOGO), { v: 1, groupId: OUTRO, gameId: JOGO, modo: null, link: null, avisos: null, nome: null });
+  assert.deepEqual(L.grupoDaPagina(guardado, OUTRO, JOGO), { v: 1, groupId: OUTRO, gameId: JOGO, modo: null, link: null, nome: null });
 });
 
 test('link do grupo: o link, o código sozinho ou o convite inteiro colado do WhatsApp', () => {
@@ -150,22 +150,6 @@ test('compartilhar: fechar a lista de apps fica na tela; erro do navegador cai n
   const quebrou = { share: () => { throw new TypeError('sem suporte'); } };
   assert.equal(await L.compartilhar('x', { navigator: quebrou, telaDeToque: true, abrir }), 'abriu');
   assert.deepEqual(abertos, ['https://wa.me/?text=x', 'https://wa.me/?text=x']);
-});
-
-test('telefone do dono: só DDD e número no campo, sem +55; o da conta aparece formatado', () => {
-  assert.equal(L.digitosDoTelefone('(11) 98765-4321'), '11987654321');
-  assert.equal(L.digitosDoTelefone('+55 11 98765-4321'), '11987654321');
-  assert.equal(L.digitosDoTelefone('119876543210000'), '11987654321');
-  assert.equal(L.formatarTelefone('11987654321'), '(11) 98765-4321');
-  assert.equal(L.formatarTelefone('1133334444'), '(11) 3333-4444');
-  assert.equal(L.formatarTelefone('119'), '(11) 9');
-  assert.equal(L.formatarTelefone('1'), '(1');
-  assert.equal(L.formatarTelefone(''), '');
-  assert.ok(L.telefoneValido('11987654321'));
-  assert.ok(L.telefoneValido('1133334444'));
-  assert.ok(!L.telefoneValido('119876543'));
-  assert.equal(L.telefoneDaConta('+5511966665555'), '(11) 96666-5555');
-  assert.equal(L.telefoneDaConta(null), '');
 });
 
 test('placar do Pronto: vão, espera e não vai; o dono aparece como você e o convidado com quem trouxe', () => {

@@ -199,6 +199,7 @@ h1:focus { outline: none; }
 .salvando { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; font-size: 15px; font-weight: 600; color: var(--azul); }
 .giro { width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid rgba(6, 56, 223, 0.2); border-top-color: var(--azul); animation: giro 0.9s linear infinite; }
 @keyframes giro { to { transform: rotate(360deg); } }
+#telefone-perfil { margin-bottom: 6px; }
 .conectado { display: flex; flex-direction: column; gap: 10px; }
 
 /* Ajuste do jogo (o Editar da prévia): folha que sobe do rodapé */
@@ -344,7 +345,7 @@ body:has(.saqz-consent:not([hidden])) .rodape { padding-bottom: 120px; }
 .bolha-link { color: #046A9C; text-decoration: underline; }
 .bolha-carregando { color: var(--apoio); }
 
-/* Pronto: o placar azul em cima (o nome do grupo, o jogo e os números) e, embaixo, os avisos e quem confirmou. */
+/* Pronto: o placar azul em cima (o nome do grupo, o jogo e os números) e, embaixo, quem confirmou. */
 #tela-pronto { gap: 0; }
 .placar { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 12px; padding: 16px 20px 20px; background: var(--azul); color: var(--branco); }
 .placar .bola-fundo { right: -58px; top: -6px; opacity: 0.2; }
@@ -359,11 +360,6 @@ body:has(.saqz-consent:not([hidden])) .rodape { padding-bottom: 120px; }
 .placar-numeros small { font-family: Inter, sans-serif; font-size: 13px; line-height: 16px; font-weight: 600; letter-spacing: 0; color: rgba(255, 255, 255, 0.6); }
 .placar-numeros .vao::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 44px; margin-left: -22px; height: 4px; border-radius: 4px 4px 0 0; background: var(--lima); }
 .pronto-corpo { display: flex; flex-direction: column; gap: 20px; padding: 20px 16px 24px; }
-.avisos { gap: 14px; }
-.cartao-topo { display: flex; align-items: flex-start; gap: 12px; }
-.cartao-topo-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.avisos-form { display: flex; flex-direction: column; gap: 14px; }
-.avisos-form .link { align-self: center; margin-top: -6px; }
 .confirmados { display: flex; flex-direction: column; gap: 8px; }
 .confirmados-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .confirmados-topo h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; }
@@ -462,7 +458,7 @@ body:has(.saqz-consent:not([hidden])) .rodape { padding-bottom: 120px; }
 }
 
 /* Computador: Lista no grupo e Eu mando com o campo e as ações de um lado e a mensagem do outro; o Pronto com o placar
-   em cima e quem confirmou ao lado dos avisos no WhatsApp. */
+   em cima e quem confirmou ao lado do acesso ao app. */
 @media (min-width: 760px) {
   .ao-vivo .conversa-aviso { margin-bottom: 12px; }
   .ao-vivo .bolha strong { font-weight: 600; }
