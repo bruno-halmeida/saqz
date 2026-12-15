@@ -166,14 +166,16 @@
   function exemploDaLista(dados) {
     var esporte = dados.modalidade === "FOOTVOLLEY" ? "futevôlei" : "vôlei";
     var dono = String(dados.dono || "").trim() || "Você";
+    var vagas = Number.isInteger(dados.vagas) && dados.vagas > 0 && dados.vagas <= 100 ? dados.vagas : 12;
     return {
       intro: dono + " colocou a lista do " + esporte + " aqui. Toque em Vou para confirmar.",
-      linhas: [
-        "Jogo: " + quandoNaLista(dados.data, dados.hora),
-        "Local: " + (dados.local || ""),
-        "Vagas: 1/" + (dados.vagas || 12),
-      ],
-      confirmados: [dono],
+      jogo: quandoNaLista(dados.data, dados.hora),
+      local: [dados.local, dados.quadra].filter(Boolean).join(" · "),
+      endereco: dados.endereco || "",
+      vagas: "1/" + vagas,
+      confirmados: Array.from({ length: vagas }, function (_, i) {
+        return (i + 1) + "." + (i === 0 ? " " + dono : "");
+      }),
     };
   }
 

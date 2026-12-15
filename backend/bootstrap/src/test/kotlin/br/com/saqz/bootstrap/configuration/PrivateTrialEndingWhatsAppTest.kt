@@ -3,6 +3,8 @@ package br.com.saqz.bootstrap.configuration
 import br.com.saqz.groups.application.communication.NotificationWhatsAppSender
 import br.com.saqz.groups.application.communication.WhatsAppDelivery
 import br.com.saqz.groups.application.communication.WhatsAppNotification
+import br.com.saqz.subscriptions.application.ReminderWhatsAppButton
+import br.com.saqz.subscriptions.application.ReminderWhatsAppMessage
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
@@ -31,29 +33,54 @@ class PrivateTrialEndingWhatsAppTest {
         PrivateTrialEndingWhatsApp({ phone }, { if (enabled) sender else null }, job)
 
     @Test
-    fun `texto sem Saqz ganha o prefixo`() {
-        whatsApp().send(owner, "Seu teste termina amanhã. Assine para a galera não ficar sem lista: https://saqz.app/assinar")
+    fun `o texto sai como veio, sem prefixo, e o destino web vai em botao e nao no texto`() {
+        val text = "*⏰ Seu teste termina hoje às 12h*\n\nCom o Saqz, você envia a lista no WhatsApp e a turma responde nos botões."
+        whatsApp().send(owner, ReminderWhatsAppMessage(text, ReminderWhatsAppButton("Escolher plano", "https://saqz.app/assinar/")))
 
-        assertEquals(
-            listOf("Saqz: Seu teste termina amanhã. Assine para a galera não ficar sem lista: https://saqz.app/assinar"),
-            sent.map { it.body },
-        )
-        assertEquals("+5511987654321", sent.single().phone)
+        val message = sent.single()
+        assertEquals(text, message.body)
+        assertEquals("+5511987654321", message.phone)
+        assertEquals("Escolher plano", message.button?.label)
+        assertEquals("https://saqz.app/assinar/", message.button?.url)
+        assertEquals("Escolher plano|https://saqz.app/assinar/", message.button?.choice())
+        assertTrue("http" !in message.body)
+        assertEquals(null, message.followUp)
+        assertEquals(null, message.imageUrl)
     }
 
     @Test
-    fun `texto que ja fala do Saqz sai como veio`() {
-        val body = "Seu pagamento do Saqz está pendente. Seus grupos serão congelados em breve se não houver pagamento. Pagar agora: https://www.asaas.com/i/abc"
-        whatsApp("subscription_past_due").send(owner, body)
+    fun `mensagem sem destino web sai puro, sem botao e sem prefixo`() {
+        val body = "*💳 Pagamento pendente*\n\n*Assinatura do Saqz*\n\nPara manter os envios no WhatsApp, pague a fatura da assinatura."
+        whatsApp("subscription_past_due").send(owner, ReminderWhatsAppMessage(body))
 
         assertEquals(listOf(body), sent.map { it.body })
+        assertEquals(listOf(null), sent.map { it.button })
+    }
+
+    @Test
+    fun `botao de fatura do Asaas e de orientacoes das lojas chegam ao sender como botao de URL`() {
+        val invoice = "https://www.asaas.com/i/abc123"
+        whatsApp("subscription_past_due").send(owner, ReminderWhatsAppMessage("a", ReminderWhatsAppButton("Abrir fatura", invoice)))
+        whatsApp("subscription_past_due").send(owner, ReminderWhatsAppMessage("b", ReminderWhatsAppButton("Ver orientações", "https://saqz.app/assinar/orientacoes/?loja=apple")))
+        whatsApp("subscription_past_due").send(owner, ReminderWhatsAppMessage("c", ReminderWhatsAppButton("Ver orientações", "https://saqz.app/assinar/orientacoes/?loja=google")))
+
+        assertEquals(
+            listOf(
+                "Abrir fatura|$invoice",
+                "Ver orientações|https://saqz.app/assinar/orientacoes/?loja=apple",
+                "Ver orientações|https://saqz.app/assinar/orientacoes/?loja=google",
+            ),
+            sent.map { it.button?.choice() },
+        )
+        assertTrue(sent.none { "http" in it.body })
     }
 
     @Test
     fun `sem WhatsApp ligado ou sem telefone nada sai`() {
-        whatsApp(enabled = false).send(owner, "Seu teste termina hoje.")
-        whatsApp(phone = null).send(owner, "Seu teste termina hoje.")
-        whatsApp(phone = "  ").send(owner, "Seu teste termina hoje.")
+        val message = ReminderWhatsAppMessage("Seu teste termina hoje.", ReminderWhatsAppButton("Ver planos", "https://saqz.app/assinar/"))
+        whatsApp(enabled = false).send(owner, message)
+        whatsApp(phone = null).send(owner, message)
+        whatsApp(phone = "  ").send(owner, message)
 
         assertTrue(sent.isEmpty())
     }
@@ -61,8 +88,8 @@ class PrivateTrialEndingWhatsAppTest {
     @Test
     fun `a falha de entrega entra no log com o rotulo do proprio aviso`() {
         delivery = WhatsAppDelivery.Failed
-        whatsApp("trial_ending").send(owner, "Seu teste termina hoje.")
-        whatsApp("subscription_past_due").send(owner, "Seu pagamento do Saqz continua pendente.")
+        whatsApp("trial_ending").send(owner, ReminderWhatsAppMessage("Seu teste termina hoje."))
+        whatsApp("subscription_past_due").send(owner, ReminderWhatsAppMessage("Seu pagamento do Saqz continua pendente."))
 
         assertEquals(
             listOf("trial_ending_whatsapp_failed delivery=Failed", "subscription_past_due_whatsapp_failed delivery=Failed"),

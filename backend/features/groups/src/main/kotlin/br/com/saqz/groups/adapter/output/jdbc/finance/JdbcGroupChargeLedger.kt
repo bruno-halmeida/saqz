@@ -82,17 +82,21 @@ class JdbcGroupChargeLedger(dataSource: DataSource) : GroupChargeLedger {
         "$SELECT WHERE c.group_id=:group AND c.member_user_id=:member AND c.kind='MONTHLY' AND c.billing_month=:month",
     ).param("group", groupId).param("member", memberId).param("month", month.withDayOfMonth(1)).query(::map).optional().orElse(null)
 
-    override fun finishedGames(from: Instant, until: Instant): List<FinishedGame> = jdbc.sql("""
-        SELECT g.group_id,g.id,g.local_date,g.starts_at + make_interval(mins => g.duration_minutes) AS ends_at,g.venue_name,g.venue_court
+    override fun finishedGames(from: Instant, until: Instant) = finishedGames(from, until, manualPix = false)
+
+    internal fun finishedGames(from: Instant, until: Instant, manualPix: Boolean): List<FinishedGame> = jdbc.sql("""
+        SELECT g.group_id,g.id,g.local_date,g.local_time,g.starts_at + make_interval(mins => g.duration_minutes) AS ends_at,g.venue_name,g.venue_court
         FROM games g JOIN access_groups a ON a.id=g.group_id AND a.deleted_at IS NULL
-        WHERE g.status='PUBLISHED' AND g.starts_at + make_interval(mins => g.duration_minutes) >= :from
+        WHERE g.status IN ('PUBLISHED','COMPLETED') AND g.starts_at + make_interval(mins => g.duration_minutes) >= :from
           AND g.starts_at + make_interval(mins => g.duration_minutes) < :until
-          AND EXISTS (SELECT 1 FROM group_charges c WHERE c.game_id=g.id AND c.kind='GAME' AND c.status='PENDING')
+          AND EXISTS (SELECT 1 FROM group_charges c WHERE c.game_id=g.id AND c.kind='GAME' AND c.status='PENDING'
+              AND coalesce(c.payable_cents,c.amount_cents)>0)
+          ${if (manualPix) manualCandidates("a", "m.settle_game_id=g.id") else ""}
         ORDER BY ends_at,g.id
     """.trimIndent()).param("from", Timestamp.from(from)).param("until", Timestamp.from(until)).query { rs, _ ->
         FinishedGame(rs.getObject("group_id", UUID::class.java), rs.getObject("id", UUID::class.java),
             rs.getObject("local_date", LocalDate::class.java), rs.getTimestamp("ends_at").toInstant(), rs.getString("venue_name"),
-            rs.getString("venue_court"))
+            rs.getString("venue_court"), rs.getObject("local_time", java.time.LocalTime::class.java))
     }.list()
 
     override fun gameDebts(groupId: UUID, gameId: UUID): Map<UUID, Long> = jdbc.sql("""
@@ -101,13 +105,26 @@ class JdbcGroupChargeLedger(dataSource: DataSource) : GroupChargeLedger {
     """.trimIndent()).param("group", groupId).param("game", gameId)
         .query { rs, _ -> rs.getObject("member_user_id", UUID::class.java) to rs.getLong("total") }.list().toMap()
 
-    override fun monthlyDueOn(date: LocalDate): Map<UUID, Map<UUID, Long>> = jdbc.sql("""
+    override fun monthlyDueOn(date: LocalDate) = monthlyDueOn(date, manualPix = false)
+
+    internal fun monthlyDueOn(date: LocalDate, manualPix: Boolean): Map<UUID, Map<UUID, Long>> = jdbc.sql("""
         SELECT c.group_id,c.member_user_id,sum(coalesce(c.payable_cents,c.amount_cents)) AS total
         FROM group_charges c JOIN access_groups g ON g.id=c.group_id AND g.deleted_at IS NULL
-        WHERE c.kind='MONTHLY' AND c.status='PENDING' AND c.due_date=:date GROUP BY c.group_id,c.member_user_id
-    """.trimIndent()).param("date", date).query { rs, _ ->
+        WHERE c.kind='MONTHLY' AND c.status='PENDING' AND c.due_date=:date
+          AND c.billing_month=:month AND coalesce(c.payable_cents,c.amount_cents)>0
+          ${if (manualPix) manualCandidates("g", "m.settle_month=c.billing_month") else ""}
+        GROUP BY c.group_id,c.member_user_id
+    """.trimIndent()).param("date", date).param("month", date.withDayOfMonth(1)).query { rs, _ ->
         Triple(rs.getObject("group_id", UUID::class.java), rs.getObject("member_user_id", UUID::class.java), rs.getLong("total"))
     }.list().groupBy({ it.first }, { it.second to it.third }).mapValues { it.value.toMap() }
+
+    /** Evita reler os membros de todos os grupos a cada minuto depois de enfileirar o aviso. */
+    private fun manualCandidates(group: String, target: String) = """
+        AND nullif(trim($group.pix_key),'') IS NOT NULL
+        AND EXISTS (SELECT 1 FROM group_whatsapp_bindings b WHERE b.group_id=$group.id AND b.enabled AND b.broken_at IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM group_messages m WHERE m.group_id=$group.id AND m.channel='PAYMENT'
+            AND m.event_kind='SETTLE_TIME' AND $target)
+    """
 
     override fun record(id: UUID, groupId: UUID, direction: String, origin: String, description: String, amountCents: Long,
                         date: LocalDate, actorId: UUID, at: Instant) {

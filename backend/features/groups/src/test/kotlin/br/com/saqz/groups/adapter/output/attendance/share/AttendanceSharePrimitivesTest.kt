@@ -55,6 +55,19 @@ class AttendanceSharePrimitivesTest {
     }
 
     @Test
+    fun `guest link opens the game form on the Saqz site with only the attendance code`() {
+        val link = PublicAttendanceLinkFactory(URI("https://join.saqz.app")).guest(code)
+
+        assertEquals("https", link.scheme)
+        assertEquals("saqz.app", link.host)
+        assertEquals("/criar/jogo/", link.path)
+        assertEquals("convidado=${code.value}", link.rawQuery)
+        val dev = PublicAttendanceLinkFactory(URI("https://links.test"), URI("https://web.test"))
+        assertEquals("web.test", dev.guest(code).host)
+        assertEquals("links.test", dev.confirm(code).host)
+    }
+
+    @Test
     fun `long link contains no group game member contact attendance or finance metadata`() {
         val factory = PublicAttendanceLinkFactory(URI("https://join.saqz.app"))
         val confirm = factory.confirm(code)

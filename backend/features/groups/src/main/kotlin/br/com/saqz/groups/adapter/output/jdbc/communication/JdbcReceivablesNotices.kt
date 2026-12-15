@@ -4,6 +4,10 @@ import br.com.saqz.sharedkernel.group.PaymentNoticeKind
 import br.com.saqz.sharedkernel.group.PrivateWhatsApp
 import br.com.saqz.sharedkernel.group.ReceivablesNotices
 import br.com.saqz.sharedkernel.group.SettleTarget
+import br.com.saqz.sharedkernel.group.SettleReminder
+import br.com.saqz.groups.application.communication.gameDetails
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import org.springframework.jdbc.core.simple.JdbcClient
 import java.util.UUID
 import javax.sql.DataSource
@@ -43,15 +47,29 @@ class JdbcReceivablesNotices(dataSource: DataSource) : ReceivablesNotices {
     }
 
     /** Hora do acerto no grupo do WhatsApp (FIN-013): sem destinatários na central; o gatilho da V197 põe na fila do grupo. */
-    override fun groupWhatsApp(groupId: UUID, text: String, buttonLabel: String, buttonUrl: String, requestId: UUID) {
+    override fun groupWhatsApp(reminder: SettleReminder, buttonUrl: String?) {
+        val game = reminder.game
+        val text = if (game != null) {
+            gameDetails(game.localDate, game.localTime, game.venueName, game.court)
+        } else {
+            val due = requireNotNull(reminder.dueOn)
+            val month = due.format(DateTimeFormatter.ofPattern("MMMM", Locale.forLanguageTag("pt-BR")))
+            "📅 *Mensalidade de $month*\n⏳ *Vencimento:* ${due.format(DateTimeFormatter.ofPattern("dd/MM"))}"
+        }
+        val label = when {
+            buttonUrl == null -> "Copiar chave Pix"
+            game != null -> "Pagar meu jogo"
+            else -> "Pagar mensalidade"
+        }
         jdbc.sql("""
             INSERT INTO group_messages (id, group_id, author_id, author_name, channel, request_id, body, event_kind,
-                whatsapp_button_label, whatsapp_button_url)
+                whatsapp_button_label, whatsapp_button_url, settle_game_id, settle_month)
             SELECT :id, g.id, g.owner_user_id, u.display_name, CAST('PAYMENT' AS group_message_channel), :request, :body, 'SETTLE_TIME',
-                :label, :url
+                :label, :url, :game, :month
             FROM access_groups g JOIN access_users u ON u.id = g.owner_user_id WHERE g.id = :group AND g.deleted_at IS NULL
             ON CONFLICT DO NOTHING
-        """.trimIndent()).param("id", UUID.randomUUID()).param("group", groupId).param("request", requestId)
-            .param("body", text.take(2000)).param("label", buttonLabel.take(40)).param("url", buttonUrl).update()
+        """.trimIndent()).param("id", UUID.randomUUID()).param("group", reminder.groupId).param("request", reminder.requestId)
+            .param("body", text).param("label", label).param("url", buttonUrl, java.sql.Types.VARCHAR)
+            .param("game", game?.gameId, java.sql.Types.OTHER).param("month", reminder.month, java.sql.Types.DATE).update()
     }
 }

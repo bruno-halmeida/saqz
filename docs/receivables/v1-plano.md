@@ -51,7 +51,7 @@ Sem flag nova (FIN-009): as travas são `saqz.receivables.launch-enabled`, o con
   `payment_code_charges`: as cobranças cobertas.
 - Só cobranças `PENDING` do próprio atleta no grupo (as dos convidados dele também, `member_user_id` = ele).
 - **Pix:** QR estático da subconta com `value`, `allowsMultiplePayments=false`, `externalReference` = id do código, sem
-  expiração remota curta (o copia e cola vai no WhatsApp e pode ser pago dias depois). Reaproveita o código `PENDING` do
+  expiração remota curta. O atleta solicita o código ao escolher Pix no site ou no aplicativo. Reaproveita o código `PENDING` do
   mesmo atleta para o mesmo conjunto de cobranças.
 - **Cartão:** cliente do Asaas por (conta, atleta) criado sob demanda com nome do perfil e CPF; cobrança `CREDIT_CARD`
   com `externalReference` = id do código e divisão da comissão (`split[].fixedValue`); devolve o `invoiceUrl`.
@@ -151,7 +151,7 @@ Atleta (o próprio, logado):
 - Cancelar: motivo obrigatório (`STOP_PLAYING`, `PREFER_PIX`, `CARD_PROBLEM`, `TOO_EXPENSIVE`, `OTHER`, `PREFER_NOT_SAY`);
   continua mensalista; push ao gestor "Thiago Melo cancelou o automático" · "As próximas mensalidades dele chegam para
   pagar por Pix."
-- Recusado: push e WhatsApp particular ao atleta com o copia e cola; push ao gestor; cobrança fica em aberto.
+- Se o cartão for recusado, o atleta recebe um push e um WhatsApp com o botão “Pagar mensalidade”. O gestor recebe um push e a cobrança continua em aberto.
 - Rotas: `GET/POST /api/receivables/groups/{groupId}/recurrence` (`POST` → `{checkoutUrl}`),
   `POST .../recurrence/cancel` `{requestId,reason}`, `POST .../recurrence/card` → `{checkoutUrl}` (trocar o cartão),
   `GET /api/receivables/groups/{groupId}/recurrences?accountId=` (gestor: `[{memberUserId,status}]`, status `ACTIVE`,
@@ -159,21 +159,29 @@ Atleta (o próprio, logado):
 
 ## J · Hora do acerto e WhatsApp (F4, FIN-013)
 
-- Jogo: 30 min depois do fim (início + duração), só com diária e alguém devendo. Mensalistas: no dia de vencimento, 09:00.
-- Grupo do WhatsApp (vínculo ativo, NOT-008): imagem + texto e botão de URL no formato do lembrete de presença
-  (`/send/menu`). Jogo: "Jogo finalizado, hora do acerto" / botão "Pagar meu jogo". Mensal: "Mensalistas, hora do
-  acerto" / "Pagar mensalidade". Nunca diz quem deve.
-- Botão: link no padrão do link de presença (mesmo domínio e mesmas regras: sem app → loja; deslogado → login), com um
-  código por (grupo, jogo) ou (grupo, mês): `https://links.saqz.app/acerto/{codigo}` (como `/attendance/{codigo}`; o
-  `apple-app-site-association` e a página do links.saqz.app ficam com a F4, o intent filter e o iPhone com a F2). O app resolve com
-  `GET /api/receivables/settle-links/{codigo}` → `{groupId,gameId,billingMonth}` e abre o pagamento do atleta logado com as
-  cobranças em aberto daquele jogo (dele e dos convidados) ou daquela mensalidade, filtradas do `/me`. Quem não deve vê
-  "Você não tem nada em aberto aqui". Push "Hora do acerto" e "Cobrar" abrem o mesmo destino.
-- Push a cada devedor: "Hora do acerto" · "R$ 40,00 do jogo de terça no Vôlei do CERET. Toque para pagar." Quem está no
-  cartão não recebe a dos mensalistas.
-- WhatsApp particular ("Cobrar", FIN-005/NOT-005) em grupo ativo: sai a chave pessoal; entra o botão "Pagar no app" e,
-  **numa segunda mensagem**, só o copia e cola com o valor (código da seção B).
-- Sai mesmo depois das 22h (aprovado pelo dono).
+| Quem recebe | Quando | Imagem e texto | Recebimento automático | Pix do grupo |
+| --- | --- | --- | --- | --- |
+| Avulsos | 30 minutos após o fim do jogo | Avulsos, dia e hora do jogo, local e quadra | Pagar meu jogo | Copiar chave Pix |
+| Mensalistas | No vencimento, a partir das 9h de São Paulo | Mensalistas, mês e vencimento | Pagar mensalidade | Copiar chave Pix |
+
+O grupo vinculado recebe uma única mensagem por jogo ou mês, inclusive depois das 22h. Ela só sai se ainda houver
+uma pendência com valor positivo. Quem paga por débito automático fica fora do lembrete coletivo de mensalidade.
+A mensagem do grupo omite nomes e valores. O push individual conserva o valor e o destino no aplicativo.
+
+Com recebimento automático, o botão do WhatsApp abre `https://saqz.app/criar/jogo/?acerto={codigo}`.
+O site usa `GET /api/receivables/settle-links/{codigo}` com autenticação e confere o vínculo do atleta.
+A página filtra as pendências de `/me` pelo jogo, incluindo convidados da própria pessoa, ou pelo mês do link.
+Somente a escolha explícita do atleta inicia o pagamento. O lembrete particular “Cobrar” segue a mesma regra.
+Os links antigos de `/acerto/{codigo}` e o acesso dentro do aplicativo continuam válidos.
+
+Sem vínculo de recebimentos, o envio ao grupo exige uma chave Pix cadastrada. A fila lê a chave na entrega.
+Se o provedor rejeitar o botão de cópia, a chave segue sozinha na próxima mensagem. A baixa continua manual.
+Com um vínculo de recebimentos temporariamente indisponível, a fila evita publicar a chave pessoal.
+
+As páginas de `adm-web/criar/jogo/` e `adm-web/assinar/orientacoes/` precisam estar acessíveis pelo site.
+As imagens versionadas em `links-page/assets/` precisam estar acessíveis pelo domínio de links antes dos novos envios.
+O processamento automático depende da configuração de pagamentos existente. O agendamento do Pix do grupo
+depende da configuração de WhatsApp e funciona mesmo com o processamento automático desligado.
 
 ## Fora da v1
 

@@ -143,22 +143,6 @@ class AthletePayments(private val store: PaymentCodeStore, private val ledger: G
         }
     }
 
-    /**
-     * Código Pix interno (F3/F4: recusa do cartão e "Cobrar" no WhatsApp), sem requestId do app. Reaproveita o PENDING do
-     * mesmo conjunto; nulo quando não dá (sem chave, cobrança resolvida, Asaas fora), e a mensagem sai sem o copia e cola.
-     */
-    fun internalPix(groupId: UUID, payerId: UUID, chargeIds: List<UUID>): PixCode? {
-        val key = chargeIds.sortedBy { it.toString() }.joinToString(",")
-        // Cada passo numa transação nova: quem chama pode estar dentro de outra (fila do WhatsApp) e uma recusa aqui
-        // (PIX_NOT_READY, sem webhook, cobrança resolvida) não pode derrubar o commit dela.
-        val code = try { store.independent { prepare(groupId, payerId, PaymentMethod.PIX, chargeIds, key) } } catch (_: Exception) { return null }
-        if (code.status == "CREATING") {
-            // issue() grava cada passo em transação própria; a rede fica fora de qualquer transação.
-            try { issue(code) } catch (_: Exception) { return null }
-        }
-        return try { store.independent { refreshed(code.id) }.takeIf { it.status == "PENDING" }?.pix } catch (_: Exception) { null }
-    }
-
     fun get(codeId: UUID, request: FinancialRequest): FinancialResult<PaymentCodeView> = safely(request) {
         val code = store.transaction { store.find(codeId)?.takeIf { it.payerId == request.actorUserId } ?: fail(FinancialError.NOT_FOUND) }
         if (code.status == "CREATING") issue(code, recoverOnly = true)

@@ -114,6 +114,14 @@ class AdminWebCorsIntegrationTest {
             "$group/whatsapp-binding" to "GET",
             "$group/whatsapp-binding" to "PUT",
             "$game/whatsapp-share" to "POST",
+            "/api/attendance-links/resolve" to "POST",
+            "$game/attendance" to "GET",
+            "$game/attendance/guests" to "POST",
+            "/api/receivables/settle-links/0123456789abcdef" to "GET",
+            "/api/receivables/groups/${UUID.randomUUID()}/me" to "GET",
+            "/api/receivables/groups/${UUID.randomUUID()}/payment-codes" to "POST",
+            "/api/receivables/payment-codes/${UUID.randomUUID()}" to "GET",
+            "/api/receivables/me/document" to "PUT",
             "$game/attendance/roster" to "GET",
             "/api/session/profile" to "PATCH",
         ).forEach { (path, method) ->
@@ -122,6 +130,10 @@ class AdminWebCorsIntegrationTest {
             assertEquals(web, response.headers().firstValue("Access-Control-Allow-Origin").orElse(""), "$method $path")
             assertEquals(403, options(path, "https://malicioso.example", method).statusCode(), "$method $path")
         }
+        assertEquals(403, options("$game/attendance/guests", links, "POST").statusCode())
+        assertEquals(403, options("$game/attendance/guests", web, "DELETE").statusCode())
+        assertEquals(403, options("/api/receivables/me/document", links, "PUT").statusCode())
+        assertEquals(403, options("/api/receivables/me/document", web, "GET").statusCode())
         // O vínculo não ganha o liga/desliga do app, e o "Eu mando" e quem confirmou não ganham escrita.
         assertEquals(403, options("$group/whatsapp-binding", web, "PATCH").statusCode())
         assertEquals(403, options("$group/whatsapp-binding", web, "DELETE").statusCode())

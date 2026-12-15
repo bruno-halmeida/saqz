@@ -32,7 +32,7 @@ interface SubscriptionProvider {
     fun cancelPayment(accountId: UUID, paymentId: String): Boolean
 }
 
-/** URLs do link da hora do acerto (`https://links.saqz.app/acerto/{codigo}`). */
+/** URLs do link da hora do acerto (`https://saqz.app/criar/jogo/?acerto={codigo}`). */
 interface SettleLinkUrls {
     fun monthUrl(groupId: UUID, month: LocalDate): String
     fun gameUrl(groupId: UUID, gameId: UUID): String
@@ -219,7 +219,6 @@ class CardSubscriptions(private val store: SubscriptionStore, private val codes:
         val charge = store.transaction {
             ledger.monthlyCharge(subscription.groupId, subscription.memberId, month).also { store.refused(subscription.id, it?.id) }
         }
-        val pix = charge?.takeIf { it.status == "PENDING" }?.let { athletes.internalPix(subscription.groupId, subscription.memberId, listOf(it.id)) }
         val monthName = PaymentSettlement.month(month)
         val amount = brl(charge?.payableCents ?: payment.valueCents)
         store.transaction {
@@ -228,8 +227,8 @@ class CardSubscriptions(private val store: SubscriptionStore, private val codes:
             notices.publish(subscription.groupId, setOf(subscription.memberId), "Seu cartão não passou",
                 "A mensalidade de $monthName continua em aberto. Atualize o cartão ou pague por Pix.",
                 UUID.nameUUIDFromBytes("refused-athlete:${payment.id}".toByteArray()),
-                PrivateWhatsApp("Seu cartão não passou. A mensalidade de $monthName ($amount) continua em aberto.\n" +
-                    "Atualize o cartão no app ou pague com o código da próxima mensagem.", "Atualizar cartão", link, pix?.payload),
+                PrivateWhatsApp("Seu cartão não passou. A mensalidade de $monthName (*$amount*) continua em aberto.",
+                    "Pagar mensalidade", link),
                 SettleTarget(billingMonth = month), PaymentNoticeKind.REFUSED)
             notices.publish(subscription.groupId, ledger.managers(subscription.groupId) - subscription.memberId, "Cartão recusado",
                 "A mensalidade de $monthName de $name não passou no cartão. A pessoa já foi avisada.",
@@ -352,7 +351,7 @@ class CardSubscriptions(private val store: SubscriptionStore, private val codes:
                 "A partir de $day, $next no automático do seu cartão.",
                 UUID.nameUUIDFromBytes("subscription-change:${subscription.id}:$from:${subscription.nextAmountCents}".toByteArray()),
                 PrivateWhatsApp("A mensalidade muda de ${brl(subscription.amountCents)} para $next a partir de $day.\n" +
-                    "Ela continua no automático no seu cartão. Se quiser cancelar, é pelo app.", "Ver no app",
+                    "O débito automático continua no seu cartão.", "Ver mensalidade",
                     links.monthUrl(subscription.groupId, from.withDayOfMonth(1))),
                 SettleTarget(billingMonth = from.withDayOfMonth(1)), PaymentNoticeKind.PRICE_CHANGE)
             store.changeNotified(subscription.id, clock.instant())

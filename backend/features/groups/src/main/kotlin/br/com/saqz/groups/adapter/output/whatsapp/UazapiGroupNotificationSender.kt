@@ -7,17 +7,20 @@ import com.uazapi.sdk.UazapiClient
 import com.uazapi.sdk.exception.RateLimitException
 import com.uazapi.sdk.exception.UazapiApiException
 import com.uazapi.sdk.exception.UazapiConnectionException
+import com.uazapi.sdk.message.MediaMessage
+import com.uazapi.sdk.message.MediaType
 import com.uazapi.sdk.message.MenuMessage
 import com.uazapi.sdk.message.MenuType
 import com.uazapi.sdk.message.TextMessage
 import java.util.UUID
 
 /**
- * Entrega ao grupo por `/send/text` e, quando há botões (lembrete de presença), por `/send/menu`
- * com botões CTA de URL — a URL crua não aparece no texto. O destino é o JID do grupo
- * (`...@g.us`), então não há regex de telefone: JID não é número. A classificação de erro é
- * idêntica à do sender DM. Com [reminderImageUrl] o menu leva uma imagem de marca no topo; sem ela
- * (nula ou vazia) sai como antes, só com texto e botões.
+ * Entrega ao grupo por `/send/text`; com botões (lembrete de presença, hora do acerto), por `/send/menu` com botões CTA de
+ * URL ou de copiar — a URL crua não aparece no texto; com imagem e sem botões (cancelamento), por `/send/media` com o texto
+ * na legenda. O destino é o JID do grupo (`...@g.us`), então não há regex de telefone: JID não é número. A classificação de
+ * erro é idêntica à do sender DM. Com [reminderImageUrl] o menu leva uma imagem de marca no topo (a imagem da própria
+ * mensagem, quando vem, vale no lugar dela); sem ela (nula ou vazia) sai só com texto e botões. Recusa permanente do menu ou
+ * da imagem não perde o aviso: reenvia como texto (a chave Pix de um botão de copiar, em balão separado).
  */
 class UazapiGroupNotificationSender(
     private val client: UazapiClient,
@@ -27,7 +30,17 @@ class UazapiGroupNotificationSender(
         send(jid, messageId, text, buttons, null)
 
     override fun send(jid: String, messageId: UUID, text: String, buttons: List<WhatsAppGroupButton>, imageUrl: String?): WhatsAppDelivery =
-        if (buttons.isEmpty()) sendText(jid, messageId, text) else sendMenu(jid, messageId, text, buttons, imageUrl ?: reminderImageUrl)
+        when {
+            buttons.isNotEmpty() -> sendMenu(jid, messageId, text, buttons, imageUrl ?: reminderImageUrl)
+            imageUrl != null -> {
+                val result = deliver {
+                    client.messages().sendMedia(MediaMessage.builder(jid, MediaType.IMAGE, imageUrl).text(text)
+                        .trackSource("saqz").trackId("group-$messageId").asyncSend(false).build())
+                }
+                if (result == WhatsAppDelivery.Failed) sendText(jid, messageId, text) else result
+            }
+            else -> sendText(jid, messageId, text)
+        }
 
     private fun sendMenu(
         jid: String,
@@ -36,23 +49,28 @@ class UazapiGroupNotificationSender(
         buttons: List<WhatsAppGroupButton>,
         image: String?,
     ): WhatsAppDelivery {
-        val menu = MenuMessage.builder(jid, MenuType.BUTTON, text, buttons.map { "${it.label}|${it.url}" })
+        val menu = MenuMessage.builder(jid, MenuType.BUTTON, text, buttons.map { it.choice() })
             .trackSource("saqz").trackId("group-$messageId").asyncSend(false)
         image?.takeIf { it.isNotBlank() }?.let(menu::imageButton)
         val result = deliver { client.messages().sendMenu(menu.build()) }
         // Botão recusado de forma permanente (provider/cliente sem suporte): não perder o
         // lembrete — reenvia como texto com as URLs ao final.
         return if (result == WhatsAppDelivery.Failed) {
-            sendText(jid, messageId, "$text\n" + buttons.joinToString("\n") { "${it.label}: ${it.url}" })
+            val pix = buttons.singleOrNull()?.takeIf { it.copy }
+            if (pix == null) sendText(jid, messageId, "$text\n" + buttons.joinToString("\n") { "${it.label}: ${it.url}" })
+            else {
+                val first = send(jid, messageId, text, emptyList(), image)
+                if (first == WhatsAppDelivery.Accepted) sendText(jid, messageId, pix.url, "-pix") else first
+            }
         } else {
             result
         }
     }
 
-    private fun sendText(jid: String, messageId: UUID, body: String): WhatsAppDelivery = deliver {
+    private fun sendText(jid: String, messageId: UUID, body: String, suffix: String = ""): WhatsAppDelivery = deliver {
         client.messages().sendText(
             TextMessage.builder(jid, body)
-                .trackSource("saqz").trackId("group-$messageId")
+                .trackSource("saqz").trackId("group-$messageId$suffix")
                 .linkPreview(false).asyncSend(false).build(),
         )
     }

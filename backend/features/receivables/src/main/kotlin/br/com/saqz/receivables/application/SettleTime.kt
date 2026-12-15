@@ -6,11 +6,9 @@ import br.com.saqz.sharedkernel.group.GroupChargeLedger
 import br.com.saqz.sharedkernel.group.ReceivablesNotices
 import br.com.saqz.sharedkernel.group.SettleTarget
 import java.time.Clock
-import java.time.Duration
+import br.com.saqz.sharedkernel.group.SettleReminder
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 /** [groupName] é aditivo (rodada 2 da F2): o app abre o pagamento sem saber o nome do grupo. */
@@ -36,9 +34,9 @@ class SettleTime(private val ledger: GroupChargeLedger, private val codes: Payme
     fun run() { games(); monthly() }
 
     fun games() {
-        val until = clock.instant().minus(AFTER_END)
+        val until = clock.instant().minus(SettleReminder.AFTER_END)
         // Janela curta: um deploy depois de dias parado não dispara acerto de jogo antigo.
-        ledger.finishedGames(until.minus(Duration.ofHours(6)), until.plusMillis(1)).forEach { game ->
+        ledger.finishedGames(until.minus(SettleReminder.LOOKBACK), until.plusMillis(1)).forEach { game ->
             codes.transaction {
                 if (!active(game.groupId)) return@transaction
                 val debts = ledger.gameDebts(game.groupId, game.gameId).filterValues { it > 0 }
@@ -46,10 +44,7 @@ class SettleTime(private val ledger: GroupChargeLedger, private val codes: Payme
                 val group = ledger.group(game.groupId) ?: return@transaction
                 val url = links.announceGame(game.groupId, game.gameId) ?: return@transaction
                 val day = game.localDate
-                val place = game.venueName + (game.court?.takeIf { it.isNotBlank() }?.let { " — $it" } ?: "")
-                notices.groupWhatsApp(game.groupId, "${group.name}\nJogo finalizado, hora do acerto\n" +
-                    "${weekdayTitle(day)}, ${day.format(DAY)} · $place\nQuem jogou avulso paga pelo Saqz e a baixa sai na hora.",
-                    "Pagar meu jogo", url, UUID.nameUUIDFromBytes("settle-game-group:${game.gameId}".toByteArray()))
+                notices.groupWhatsApp(SettleReminder(game.groupId, game = game), url)
                 debts.forEach { (payer, cents) ->
                     notices.publish(game.groupId, setOf(payer), "Hora do acerto",
                         "${brl(cents)} do jogo de ${PaymentSettlement.weekday(day.dayOfWeek)} no ${group.name}. Toque para pagar.",
@@ -62,7 +57,7 @@ class SettleTime(private val ledger: GroupChargeLedger, private val codes: Payme
 
     fun monthly() {
         val now = clock.instant().atZone(zone)
-        if (now.toLocalTime() < LocalTime.of(9, 0)) return
+        if (now.toLocalTime() < SettleReminder.MONTHLY_START) return
         val today = now.toLocalDate()
         ledger.monthlyDueOn(today).forEach { (groupId, dues) ->
             codes.transaction {
@@ -74,9 +69,7 @@ class SettleTime(private val ledger: GroupChargeLedger, private val codes: Payme
                 val month = today.withDayOfMonth(1)
                 val url = links.announceMonth(groupId, month) ?: return@transaction
                 val monthName = PaymentSettlement.month(month)
-                notices.groupWhatsApp(groupId, "${group.name}\nMensalistas, hora do acerto\nMensalidade de $monthName · vence hoje\n" +
-                    "Pague pelo Saqz ou deixe no automático no cartão.", "Pagar mensalidade", url,
-                    UUID.nameUUIDFromBytes("settle-month-group:$groupId:$month".toByteArray()))
+                notices.groupWhatsApp(SettleReminder(groupId, dueOn = today), url)
                 debtors.forEach { (payer, cents) ->
                     notices.publish(groupId, setOf(payer), "Hora do acerto",
                         "${brl(cents)} da mensalidade de $monthName no ${group.name}. Toque para pagar.",
@@ -87,7 +80,7 @@ class SettleTime(private val ledger: GroupChargeLedger, private val codes: Payme
         }
     }
 
-    /** Link aberto pelo app (logado): só para quem é membro ativo do grupo. */
+    /** Link aberto com sessão no site ou no app: só para quem é membro ativo do grupo. */
     fun resolve(code: String, request: FinancialRequest): FinancialResult<SettleDestination> {
         val destination = codes.transaction {
             links.resolve(code)?.takeIf { ledger.isActiveMember(it.groupId, request.actorUserId) }
@@ -97,24 +90,20 @@ class SettleTime(private val ledger: GroupChargeLedger, private val codes: Payme
         return FinancialResult.Success(destination, request.requestId)
     }
 
-    /** "Cobrar" com recebimentos ativos (FIN-013): botão "Pagar no app" para o link daquele jogo ou mês e o copia e cola. */
+    /** "Cobrar" com recebimentos ativos (FIN-013): botão de pagamento web para o link daquele jogo ou mês. */
     fun collection(groupId: UUID, payerId: UUID, chargeIds: List<UUID>): ChargeCollection? {
         // Chamado de dentro da transação da fila do WhatsApp: tudo em transação nova e sem lançar para fora.
         val url = try {
             codes.independent {
                 if (!active(groupId)) return@independent null
-                val charge = ledger.lock(chargeIds).firstOrNull { it.groupId == groupId } ?: return@independent null
+                val charge = ledger.lock(chargeIds).singleOrNull {
+                    it.groupId == groupId && it.memberUserId == payerId && it.status == "PENDING" && it.payableCents > 0
+                } ?: return@independent null
                 charge.gameId?.let { links.gameUrl(groupId, it) } ?: links.monthUrl(groupId, (charge.billingMonth ?: charge.dueDate).withDayOfMonth(1))
             }
         } catch (_: Exception) { null } ?: return null
-        return ChargeCollection(url, athletes.internalPix(groupId, payerId, chargeIds)?.payload)
+        return ChargeCollection(url)
     }
 
     private fun active(groupId: UUID) = codes.receivingAccount(groupId)?.let(athletes::available) == true
-
-    companion object {
-        private val AFTER_END: Duration = Duration.ofMinutes(30)
-        private val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM")
-        fun weekdayTitle(date: LocalDate) = PaymentSettlement.weekday(date.dayOfWeek).replaceFirstChar { it.uppercase() }
-    }
 }

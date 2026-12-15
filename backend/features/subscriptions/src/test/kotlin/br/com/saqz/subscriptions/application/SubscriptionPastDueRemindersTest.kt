@@ -22,7 +22,7 @@ class SubscriptionPastDueRemindersTest {
 
     private val subscriptions = mutableListOf(asaas)
     private val published = mutableListOf<Pair<String, String>>()
-    private val whatsApp = mutableListOf<String>()
+    private val whatsApp = mutableListOf<ReminderWhatsAppMessage>()
     private val store = FakeStore()
     private var hasGroup = true
     private var payment: AsaasPaymentSnapshot? = AsaasPaymentSnapshot("pay_1", "OVERDUE", invoice)
@@ -35,7 +35,7 @@ class SubscriptionPastDueRemindersTest {
         return SubscriptionPastDueReminders(
             store,
             TrialEndingNotice { _, body, push -> hasGroup.also { if (it) published += body to push } },
-            { _, body -> whatsApp += body },
+            { _, message -> whatsApp += message },
             { if (gatewayAvailable) fakeGateway() else null },
             Clock.fixed(clockNow, ZoneOffset.UTC),
         ).run()
@@ -58,7 +58,20 @@ class SubscriptionPastDueRemindersTest {
             ),
             published.map { it.first },
         )
-        assertEquals(published.map { it.first }, whatsApp)
+        assertEquals(
+            listOf(
+                "*💳 Pagamento pendente*\n\n*Assinatura do Saqz*\n📅 Vencimento: *10/10*\n📋 Listas ativas até *17/10*\n\n" +
+                    "Para manter os envios no WhatsApp, pague a fatura da assinatura.",
+                "*💳 Sua assinatura segue pendente*\n\n*Assinatura do Saqz*\n📅 Vencimento: *10/10*\n📋 Listas ativas até *17/10*\n\n" +
+                    "Para evitar que as listas sejam pausadas, pague a fatura da assinatura.",
+                "*⏰ Último dia para regularizar*\n\n*Assinatura do Saqz*\n📅 Vencimento: *10/10*\n📋 Listas ativas até *17/10*\n\n" +
+                    "Para que o Saqz continue enviando as listas, pague a fatura hoje.",
+            ),
+            whatsApp.map { it.text },
+        )
+        // A fatura vai direto no botão, nunca no texto.
+        assertEquals(List(3) { ReminderWhatsAppButton("Abrir fatura", invoice) }, whatsApp.map { it.button })
+        assertTrue(whatsApp.none { "http" in it.text })
     }
 
     @Test
@@ -188,6 +201,7 @@ class SubscriptionPastDueRemindersTest {
 
         assertEquals(1, runAt("2026-10-13T13:00:00Z"))
         assertEquals(1, runAt("2026-10-16T13:00:00Z"))
+        assertTrue(whatsApp.last().text.startsWith("*⏰ Seu prazo termina amanhã*"))
         assertEquals(
             listOf(
                 "Seu pagamento do Saqz continua pendente. Seus grupos serão congelados em breve se não houver pagamento. Atualize a forma de pagamento na App Store.",
@@ -265,11 +279,135 @@ class SubscriptionPastDueRemindersTest {
         assertEquals(emptyList(), today("2026-10-18"))
     }
 
+    @Test
+    fun `fatura do Asaas so vai ao botao quando e link valido e seguro do proprio Asaas`() {
+        val unsafe = listOf(
+            "http://www.asaas.com/i/abc",                 // sem https
+            "https://asaas.com.evil.example/i/abc",       // domínio de fora
+            "https://evil.example/asaas.com/i/abc",
+            "https://user:senha@www.asaas.com/i/abc",     // credenciais na URL
+            "https://www.asaas.com:8443/i/abc",           // porta estranha
+            "javascript:alert(1)",
+            "https://www.asaas.com/i/a b",                // espaço
+            "   ",
+        )
+        for (link in unsafe) {
+            published.clear(); whatsApp.clear(); store.reset()
+            payment = AsaasPaymentSnapshot("pay_1", "OVERDUE", link)
+            assertEquals(1, runAt("2026-10-10T13:00:00Z"), link)
+            // Sem link seguro, central e WhatsApp saem sem o "Pagar agora" e sem botão.
+            assertEquals("Seu pagamento do Saqz está pendente. Seus grupos serão congelados em breve se não houver pagamento.", published.single().first, link)
+            assertEquals(null, whatsApp.single().button, link)
+            assertTrue("http" !in whatsApp.single().text && "Pagar" !in whatsApp.single().text, link)
+        }
+        // Subdomínio do Asaas continua valendo (a fatura de sandbox, por exemplo).
+        published.clear(); whatsApp.clear(); store.reset()
+        payment = AsaasPaymentSnapshot("pay_1", "OVERDUE", "https://sandbox.asaas.com/i/abc")
+        runAt("2026-10-10T13:00:00Z")
+        assertEquals(ReminderWhatsAppButton("Abrir fatura", "https://sandbox.asaas.com/i/abc"), whatsApp.single().button)
+    }
+
+    @Test
+    fun `sem fatura o WhatsApp sai so em texto, com as datas e sem botao`() {
+        overdue = null
+        runAt("2026-10-10T13:00:00Z")
+
+        assertEquals(null, whatsApp.single().button)
+        assertEquals(
+            "*💳 Pagamento pendente*\n\n*Assinatura do Saqz*\n📅 Vencimento: *10/10*\n📋 Listas ativas até *17/10*\n\n" +
+                "Para manter os envios no WhatsApp, pague a fatura da assinatura.",
+            whatsApp.single().text,
+        )
+    }
+
+    @Test
+    fun `cobranca ja paga nao manda WhatsApp`() {
+        payment = AsaasPaymentSnapshot("pay_1", "CONFIRMED", invoice)
+        assertEquals(0, runAt("2026-10-10T13:00:00Z"))
+        assertTrue(whatsApp.isEmpty())
+    }
+
+    @Test
+    fun `fatura vencida de outro dia nao diz hoje fora do ultimo dia`() {
+        val text = pastDueWhatsApp(PAST_DUE_LAST_DAY, asaas, invoice, LocalDate.parse("2026-10-16")).text
+        assertTrue(text.endsWith("Para que o Saqz continue enviando as listas, pague a fatura da assinatura."))
+        assertTrue(pastDueWhatsApp(PAST_DUE_LAST_DAY, asaas, invoice, LocalDate.parse("2026-10-17")).text.endsWith("pague a fatura hoje."))
+    }
+
+    private fun onStore(provider: PastDueProvider, dueDay: LocalDate? = LocalDate.parse("2026-10-10"), ends: String? = "2026-10-17T21:00:00Z") =
+        PastDueSubscription(owner, provider, since, dueDay, LocalDate.parse("2026-10-17"), accessEndsAt = ends?.let(Instant::parse))
+
+    @Test
+    fun `App Store segue o desenho, com o horario do fim, e leva as orientacoes da Apple no site`() {
+        subscriptions[0] = onStore(PastDueProvider.APP_STORE)
+        runAt("2026-10-10T13:00:00Z"); runAt("2026-10-13T13:00:00Z"); runAt("2026-10-17T13:00:00Z")
+
+        assertEquals(
+            listOf(
+                "*💳 Pagamento pendente*\n\n*Assinatura do Saqz*\n📅 Vencimento: *10/10*\n📋 Listas ativas até *17/10* às *18h*\n\n" +
+                    "Para manter os envios no WhatsApp, atualize a forma de pagamento na App Store.",
+                "*💳 Sua assinatura segue pendente*\n\n*Assinatura do Saqz*\n📅 Vencimento: *10/10*\n📋 Listas ativas até *17/10* às *18h*\n\n" +
+                    "Para evitar que as listas sejam pausadas, atualize a forma de pagamento na App Store.",
+                "*⏰ Último dia para regularizar*\n\n*Assinatura do Saqz*\n📅 Vencimento: *10/10*\n📋 Listas ativas até *17/10* às *18h*\n\n" +
+                    "Para que o Saqz continue enviando as listas, atualize a forma de pagamento na App Store.",
+            ),
+            whatsApp.map { it.text },
+        )
+        assertEquals(List(3) { ReminderWhatsAppButton("Ver orientações", "https://saqz.app/assinar/orientacoes/?loja=apple") }, whatsApp.map { it.button })
+        assertTrue(whatsApp.none { "http" in it.text })
+        // A central e o push seguem o texto de sempre, sem link.
+        assertTrue(published.none { "http" in it.first || "http" in it.second })
+    }
+
+    @Test
+    fun `Google Play so avisa o ultimo dia, sem vencimento, com o horario e as orientacoes do Google no site`() {
+        subscriptions[0] = onStore(PastDueProvider.GOOGLE_PLAY, dueDay = null)
+
+        assertEquals(0, runAt("2026-10-10T13:00:00Z"))
+        assertEquals(0, runAt("2026-10-13T13:00:00Z"))
+        assertEquals(1, runAt("2026-10-17T13:00:00Z"))
+
+        assertEquals(
+            "*⏰ Último dia para regularizar*\n\n*Assinatura do Saqz*\n📋 Listas ativas até *17/10* às *18h*\n\n" +
+                "Para que o Saqz continue enviando as listas, atualize a forma de pagamento no Google Play.",
+            whatsApp.single().text,
+        )
+        assertEquals(ReminderWhatsAppButton("Ver orientações", "https://saqz.app/assinar/orientacoes/?loja=google"), whatsApp.single().button)
+    }
+
+    @Test
+    fun `loja nunca cai na fatura do Asaas nem consulta o Asaas`() {
+        subscriptions[0] = onStore(PastDueProvider.APP_STORE)
+        payment = AsaasPaymentSnapshot("pay_1", "OVERDUE", invoice)
+        runAt("2026-10-10T13:00:00Z")
+
+        assertTrue(whatsApp.none { "asaas" in (it.button?.url ?: "") })
+        assertTrue(whatsApp.single().button!!.url.startsWith("https://saqz.app/assinar/orientacoes/"))
+    }
+
+    @Test
+    fun `loja sem horario do fim nao inventa a hora e a 1h usa a crase`() {
+        val noHour = pastDueWhatsApp(PAST_DUE_DAY_ZERO, onStore(PastDueProvider.APP_STORE, ends = null), null, LocalDate.parse("2026-10-10"))
+        assertTrue("📋 Listas ativas até *17/10*\n" in noHour.text && "às" !in noHour.text.substringBefore("Para manter"))
+
+        val oneAm = pastDueWhatsApp(PAST_DUE_LAST_DAY, onStore(PastDueProvider.APP_STORE, ends = "2026-10-17T04:00:00Z"), null, LocalDate.parse("2026-10-17"))
+        assertTrue("📋 Listas ativas até *17/10* à *1h*" in oneAm.text)
+    }
+
+    @Test
+    fun `o site nunca mostra horario do fim porque acaba na virada do dia`() {
+        val site = asaas.copy(accessEndsAt = Instant.parse("2026-10-18T03:00:00Z"))
+        val text = pastDueWhatsApp(PAST_DUE_DAY_ZERO, site, invoice, LocalDate.parse("2026-10-10")).text
+        assertTrue("📋 Listas ativas até *17/10*\n" in text)
+    }
+
     private inner class FakeStore : SubscriptionPastDueRepository {
         private val reservations = mutableSetOf<Pair<Instant, Int>>()
 
         /** Marcos reservados, de qualquer atraso. */
         val claimed get() = reservations.map { it.second }.toSet()
+
+        fun reset() = reservations.clear()
 
         override fun pastDue(now: Instant) = subscriptions.toList()
 

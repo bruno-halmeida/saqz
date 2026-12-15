@@ -188,7 +188,7 @@ class JdbcGroupCommunicationRepository(dataSource: DataSource) : GroupCommunicat
 
     /** "Avisar" manual vale do jogo publicado até o início, inclusive com o prazo vencido (PROM-009 / NOT-003). */
     override fun reminderGame(groupId: UUID, gameId: UUID): ReminderGame? = jdbc.sql(
-        "SELECT local_date, local_time, venue_name, confirmation_deadline, capacity, " +
+        "SELECT local_date, local_time, venue_name, venue_address, venue_court, starts_at, confirmation_deadline, capacity, " +
             "(SELECT mensalista_priority FROM access_groups WHERE id = games.group_id) AS mensalista_priority FROM games " +
             "WHERE group_id = :group AND id = :game " +
             "AND status = 'PUBLISHED' AND starts_at > now()",
@@ -199,6 +199,9 @@ class JdbcGroupCommunicationRepository(dataSource: DataSource) : GroupCommunicat
         confirmationDeadline = rs.getTimestamp("confirmation_deadline").toInstant(),
         capacity = rs.getInt("capacity"),
         mensalistaPriority = rs.getBoolean("mensalista_priority"),
+        address = rs.getString("venue_address"),
+        court = rs.getString("venue_court"),
+        startsAt = rs.getTimestamp("starts_at").toInstant(),
     ) }.optional().orElse(null)
 
     override fun reminderRoster(groupId: UUID, gameId: UUID): ReminderRoster {

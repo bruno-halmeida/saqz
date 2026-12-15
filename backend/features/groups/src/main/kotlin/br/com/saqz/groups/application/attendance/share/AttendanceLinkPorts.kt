@@ -52,4 +52,5 @@ interface AttendanceLinkFactory {
     fun confirm(code: AttendanceLinkCode): URI
 
     fun decline(code: AttendanceLinkCode): URI
+    fun guest(code: AttendanceLinkCode): URI
 }

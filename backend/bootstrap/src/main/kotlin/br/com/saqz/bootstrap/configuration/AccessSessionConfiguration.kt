@@ -454,13 +454,14 @@ class AccessSessionConfiguration {
         phones: PhoneConfirmationStore,
         whatsApp: ObjectProvider<NotificationWhatsAppSender>,
         @Value("\${saqz.public-api-url:https://api.saqz.app}") apiBaseUrl: String,
+        @Value("\${saqz.links.domain:https://links.saqz.app}") linksDomain: String,
     ) = RequestEmailVerification(
         links,
         mailer,
         sends,
         clock,
         phones = phones,
-        whatsApp = whatsApp.ifAvailable?.let { WhatsAppPhoneConfirmation(it, apiBaseUrl) },
+        whatsApp = whatsApp.ifAvailable?.let { WhatsAppPhoneConfirmation(it, apiBaseUrl, linksDomain) },
     )
 
     @Bean
@@ -872,8 +873,10 @@ class AccessSessionConfiguration {
     fun attendanceLinkRepository(dataSource: DataSource) = JdbcAttendanceLinkRepository(dataSource)
 
     @Bean
-    fun attendanceLinkFactory(@Value("\${saqz.links.domain}") linksDomain: String) =
-        PublicAttendanceLinkFactory(URI(linksDomain))
+    fun attendanceLinkFactory(
+        @Value("\${saqz.links.domain}") linksDomain: String,
+        @Value("\${saqz.web.domain:https://saqz.app}") webDomain: String,
+    ) = PublicAttendanceLinkFactory(URI(linksDomain), URI(webDomain))
 
     @Bean
     fun resolveAttendanceLink(

@@ -2,6 +2,7 @@ package br.com.saqz.sharedkernel.group
 
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.util.UUID
 
 /** Cobrança do grupo vista pelo recebimento pelo app. `payableCents` já resolve o nulo para o valor da cobrança. */
@@ -16,7 +17,7 @@ data class MonthlyMembership(val active: Boolean, val mensalista: Boolean, val f
 
 /** Jogo encerrado (início + duração) com diária em aberto: candidato à hora do acerto (FIN-013). */
 data class FinishedGame(val groupId: UUID, val gameId: UUID, val localDate: LocalDate, val endsAt: Instant,
-    val venueName: String, val court: String?)
+    val venueName: String, val court: String?, val localTime: LocalTime)
 
 /**
  * Cobranças e caixa do grupo para o recebimento pelo app (FIN-011, FIN-014). Implementada em grupos; todos os métodos

@@ -42,6 +42,7 @@ class NotificationWhatsAppWiringTest {
         runner.withPropertyValues("saqz.notifications.whatsapp.enabled=true", "saqz.admin.inbox.enabled=true").run { context ->
             assertNull(context.startupFailure)
             assertEquals(1, context.getBeansOfType(AdminWhatsAppController::class.java).size)
+            assertEquals(1, context.getBeansOfType(ManualPixReminders::class.java).size)
             assertEquals(1, context.getBeansOfType(AdminWhatsAppMessages::class.java).size)
             assertEquals(0, context.getBeansOfType(ScheduledAnnotationBeanPostProcessor::class.java).size)
         }
@@ -61,6 +62,7 @@ class NotificationWhatsAppWiringTest {
     @Test
     fun `whatsapp desligado nao registra a aba Mensagens mesmo com a chave`() {
         runner.withPropertyValues("saqz.notifications.whatsapp.enabled=false", "saqz.admin.inbox.enabled=true").run { context ->
+            assertEquals(0, context.getBeansOfType(ManualPixReminders::class.java).size)
             assertNull(context.startupFailure)
             assertEquals(0, context.getBeansOfType(AdminWhatsAppController::class.java).size)
             assertEquals(0, context.getBeansOfType(AdminWhatsAppMessages::class.java).size)
@@ -69,6 +71,7 @@ class NotificationWhatsAppWiringTest {
 
     @Configuration(proxyBeanMethods = false)
     class Doubles {
+        @Bean fun clock(): java.time.Clock = java.time.Clock.systemUTC()
         @Bean fun dataSource(): DataSource = Proxy.newProxyInstance(DataSource::class.java.classLoader, arrayOf(DataSource::class.java)) { _, method, _ ->
             dataSourceUses.incrementAndGet()
             error("banco não pode ser usado neste teste: ${method.name}")

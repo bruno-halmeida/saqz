@@ -32,7 +32,11 @@ class JdbcGroupReceivablesPricing(private val dataSource: DataSource, private va
     /** Sem a configuração de pagamentos (nulo), vale só o vínculo; erro na leitura conta como não pagável. */
     private fun payableNow(groupId: UUID): Boolean = runCatching { payable(groupId) != false }.getOrDefault(false)
 
-    private fun linked(groupId: UUID): Boolean = jdbc.sql(
+    override fun recurringMembers(groupId: UUID): Set<UUID> = jdbc.sql(
+        "SELECT member_user_id FROM card_subscriptions WHERE group_id=:group AND status='ACTIVE'",
+    ).param("group", groupId).query(UUID::class.java).list().filterNotNull().toSet()
+
+    override fun linked(groupId: UUID): Boolean = jdbc.sql(
         "SELECT count(*) FROM receivable_group_links WHERE group_id=:group AND enabled",
     ).param("group", groupId).query(Int::class.java).single() > 0
 

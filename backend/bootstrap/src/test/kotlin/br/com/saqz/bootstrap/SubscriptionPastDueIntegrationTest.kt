@@ -5,6 +5,8 @@ import br.com.saqz.postgrestesting.TestPostgres
 import br.com.saqz.subscriptions.adapter.output.jdbc.JdbcSubscriptionPastDueRepository
 import br.com.saqz.subscriptions.adapter.output.jdbc.JdbcSubscriptionRepository
 import br.com.saqz.subscriptions.application.AsaasBillingType
+import br.com.saqz.subscriptions.application.ReminderWhatsAppButton
+import br.com.saqz.subscriptions.application.ReminderWhatsAppMessage
 import br.com.saqz.subscriptions.application.SubscriptionPastDueReminders
 import br.com.saqz.subscriptions.domain.Plan
 import br.com.saqz.subscriptions.domain.Subscription
@@ -16,6 +18,7 @@ import java.sql.Timestamp
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -29,7 +32,7 @@ class SubscriptionPastDueIntegrationTest {
     private val owner = user("Dona")
     private val athlete = user("Rafa")
     private val group = UUID.randomUUID()
-    private val whatsApp = mutableListOf<String>()
+    private val whatsApp = mutableListOf<ReminderWhatsAppMessage>()
     private val now = Instant.now()
     private val dueDay get() = Subscription.pastDueDay(now.minus(Duration.ofDays(3)))
 
@@ -51,7 +54,7 @@ class SubscriptionPastDueIntegrationTest {
     }
 
     private fun job(at: Instant = now) = SubscriptionPastDueReminders(
-        JdbcSubscriptionPastDueRepository(source), JdbcTrialEndingNotice(source), { _, body -> whatsApp += body }, { null },
+        JdbcSubscriptionPastDueRepository(source), JdbcTrialEndingNotice(source), { _, message -> whatsApp += message }, { null },
         Clock.fixed(at, ZoneOffset.UTC),
     )
 
@@ -69,7 +72,19 @@ class SubscriptionPastDueIntegrationTest {
         )
         assertEquals(1, count("notification_push_queue"))
         assertTrue(pushEnabled())
-        assertEquals(listOf(message[2]), whatsApp)
+        // O WhatsApp é o desenho com botão: datas reais da carência no texto e a fatura só no botão (nunca a URL no texto).
+        fun day(date: LocalDate) = "%02d/%02d".format(date.dayOfMonth, date.monthValue)
+        assertEquals(
+            listOf(
+                ReminderWhatsAppMessage(
+                    "*💳 Sua assinatura segue pendente*\n\n*Assinatura do Saqz*\n📅 Vencimento: *${day(dueDay)}*\n" +
+                        "📋 Listas ativas até *${day(dueDay.plusDays(7))}*\n\n" +
+                        "Para evitar que as listas sejam pausadas, pague a fatura da assinatura.",
+                    ReminderWhatsAppButton("Abrir fatura", "https://www.asaas.com/i/abc"),
+                ),
+            ),
+            whatsApp,
+        )
     }
 
     @Test fun `o aviso de atraso nao entra na fila de WhatsApp do grupo nem na do particular`() {

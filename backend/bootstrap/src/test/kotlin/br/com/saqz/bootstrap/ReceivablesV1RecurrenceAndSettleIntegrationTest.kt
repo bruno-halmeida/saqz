@@ -1,7 +1,13 @@
 package br.com.saqz.bootstrap
 
 import br.com.saqz.groups.adapter.output.jdbc.communication.JdbcNotificationWhatsApp
+import br.com.saqz.groups.adapter.output.jdbc.communication.JdbcNotificationWhatsAppGroup
+import br.com.saqz.groups.application.communication.NotificationWhatsAppGroupSender
+import br.com.saqz.groups.application.communication.WhatsAppGroupButton
+import br.com.saqz.groups.application.whatsapp.WhatsAppGroupDirectory
+import br.com.saqz.groups.application.whatsapp.WhatsAppGroupInfo
 import br.com.saqz.groups.adapter.output.jdbc.communication.JdbcReceivablesNotices
+import br.com.saqz.groups.adapter.output.jdbc.communication.JdbcWhatsAppSettlement
 import br.com.saqz.groups.adapter.output.jdbc.finance.JdbcChargeTransactionRepository
 import br.com.saqz.groups.adapter.output.jdbc.finance.JdbcGroupChargeLedger
 import br.com.saqz.groups.adapter.output.jdbc.transaction.JdbcTransactionRunner
@@ -137,9 +143,9 @@ class ReceivablesV1RecurrenceAndSettleIntegrationTest {
         assertEquals("A mensalidade de outubro de Pagador de teste não passou no cartão. A pessoa já foi avisada.", f.body("Cartão recusado"))
         val wa = f.jdbc.sql("SELECT whatsapp_body,whatsapp_button_label,whatsapp_follow_up FROM group_messages WHERE push_title='Seu cartão não passou'")
             .query { rs, _ -> Triple(rs.getString(1), rs.getString(2), rs.getString(3)) }.single()
-        assertTrue(wa.first.startsWith("Seu cartão não passou. A mensalidade de outubro (R$ 100,00) continua em aberto."))
-        assertEquals("Atualizar cartão", wa.second)
-        assertEquals("pix-payload", wa.third)
+        assertTrue(wa.first.startsWith("Seu cartão não passou. A mensalidade de outubro (*R$ 100,00*) continua em aberto."))
+        assertEquals("Pagar mensalidade", wa.second)
+        assertNull(wa.third)
         assertEquals(1, f.count("group_messages", "push_title='Seu cartão não passou'"))
         assertEquals("PENDING", f.string("SELECT status::text FROM group_charges WHERE id='$october'"))
         assertEquals("REFUSED", f.cards.view(f.group, f.athlete)!!.status)
@@ -156,16 +162,69 @@ class ReceivablesV1RecurrenceAndSettleIntegrationTest {
         f.clock.advance(120)
         f.settle.games(); f.settle.games()
         val text = f.string("SELECT body FROM group_messages WHERE event_kind='SETTLE_TIME'")
-        assertTrue(text.contains("Jogo finalizado, hora do acerto") && text.contains("Quem jogou avulso paga pelo Saqz"))
+        assertEquals("📅 *Jogo:* terça, 20/10 às 10:00\n📍 *Local:* CERET", text)
+        val content = assertNotNull(f.announcement())
+        assertEquals("Pagar meu jogo", content.button.label)
+        assertFalse(content.button.copy)
+        assertEquals("https://links.saqz.app/assets/whatsapp-avulsos-v1.jpg", content.imageUrl)
         assertFalse(text.contains("Pagador"))
-        assertTrue(f.string("SELECT whatsapp_button_url FROM group_messages WHERE event_kind='SETTLE_TIME'").startsWith("https://links.saqz.app/acerto/"))
+        assertTrue(f.string("SELECT whatsapp_button_url FROM group_messages WHERE event_kind='SETTLE_TIME'").startsWith("https://saqz.app/criar/jogo/?acerto="))
         assertEquals(1, f.count("notification_whatsapp_group_queue"))
         assertEquals(listOf("R$ 200,00 do jogo de terça no Vôlei do CERET. Toque para pagar."),
             f.jdbc.sql("SELECT push_body FROM group_messages WHERE push_title='Hora do acerto'").query(String::class.java).list())
         assertEquals(game, f.jdbc.sql("SELECT settle_game_id FROM group_messages WHERE push_title='Hora do acerto'").query(UUID::class.java).single())
+        assertEquals(listOf(content), f.drainGroup())
+        assertTrue(f.drainGroup().isEmpty())
         val quiet = f.game(endedMinutesAgo = 200)
         f.settle.games()
         assertEquals(1, f.count("group_messages", "event_kind='SETTLE_TIME'"), "jogo $quiet sem devedor: nada")
+    }
+
+    @Test fun `avulso concluido envia Pix uma vez e revalida chave e pendencia na entrega`() = fixture { f ->
+        f.bindForPix()
+        val game = f.game(endedMinutesAgo = 29)
+        f.gameCharge(game, f.athlete, 0)
+        f.sql("UPDATE games SET status='COMPLETED' WHERE id='$game'")
+        f.whatsapp.enqueueManual()
+        assertEquals(0, f.count("notification_whatsapp_group_queue"))
+        f.clock.advance(60)
+        repeat(2) { f.whatsapp.enqueueManual() }
+        assertEquals(1, f.count("notification_whatsapp_group_queue"))
+        assertEquals(0, f.count("settle_links"))
+        val content = assertNotNull(f.announcement())
+        assertEquals("Copiar chave Pix|copy:pix@exemplo.com", content.button.choice())
+        assertTrue(content.imageUrl.endsWith("/whatsapp-avulsos-v1.jpg"))
+        assertEquals("📅 *Jogo:* terça, 20/10 às 10:00\n📍 *Local:* CERET", content.text)
+        assertEquals(0, f.count("group_messages", "body LIKE '%pix@%' OR whatsapp_button_url IS NOT NULL"))
+        f.sql("UPDATE access_groups SET pix_key='outra@exemplo.com'")
+        assertEquals("outra@exemplo.com", f.announcement()?.button?.url)
+        f.sql("UPDATE group_charges SET status='CANCELLED' WHERE game_id='$game'")
+        assertNull(f.announcement())
+        assertTrue(f.drainGroup().isEmpty())
+        assertEquals("CANCELLED", f.string("SELECT status FROM notification_whatsapp_group_queue"))
+    }
+
+    @Test fun `mensalidade Pix somente no vencimento a partir das nove com chave e sem checkout`() = fixture { f ->
+        f.bindForPix()
+        f.monthly("2026-10", day = 21)
+        f.whatsapp.enqueueManual()
+        f.clock.set(Instant.parse("2026-10-21T11:59:00Z"))
+        f.whatsapp.enqueueManual()
+        assertEquals(0, f.count("notification_whatsapp_group_queue"))
+        f.clock.advance(60)
+        f.sql("UPDATE access_groups SET pix_key=NULL")
+        f.whatsapp.enqueueManual()
+        assertEquals(0, f.count("notification_whatsapp_group_queue"))
+        f.sql("UPDATE access_groups SET pix_key='pix@exemplo.com'")
+        repeat(2) { f.whatsapp.enqueueManual() }
+        val content = assertNotNull(f.announcement())
+        assertEquals("📅 *Mensalidade de outubro*\n⏳ *Vencimento:* 21/10", content.text)
+        assertEquals("Copiar chave Pix|copy:pix@exemplo.com", content.button.choice())
+        assertTrue(content.imageUrl.endsWith("/whatsapp-mensalistas-v1.jpg"))
+        f.sql("UPDATE receivable_group_links SET enabled=true")
+        assertNull(f.announcement())
+        f.settle.monthly()
+        assertEquals(1, f.count("notification_whatsapp_group_queue"))
     }
 
     @Test fun `hora do acerto dos mensalistas as 9h sem quem esta no cartao`() = fixture { f ->
@@ -177,7 +236,11 @@ class ReceivablesV1RecurrenceAndSettleIntegrationTest {
         assertEquals(0, f.count("group_messages", "event_kind='SETTLE_TIME'"), "antes das 9h em São Paulo")
         f.clock.set(Instant.parse("2026-10-20T12:01:00Z"))
         f.settle.monthly(); f.settle.monthly()
-        assertTrue(f.string("SELECT body FROM group_messages WHERE event_kind='SETTLE_TIME'").contains("Mensalidade de outubro · vence hoje"))
+        val announcement = assertNotNull(f.announcement())
+        assertEquals("📅 *Mensalidade de outubro*\n⏳ *Vencimento:* 20/10", announcement.text)
+        assertEquals("Pagar mensalidade", announcement.button.label)
+        assertTrue(announcement.imageUrl.endsWith("/whatsapp-mensalistas-v1.jpg"))
+        assertTrue(announcement.button.url.startsWith("https://saqz.app/criar/jogo/?acerto="))
         val pushes = f.jdbc.sql("""SELECT n.recipient_id FROM group_notifications n JOIN group_messages m ON m.id=n.message_id
             WHERE m.push_title='Hora do acerto'""").query(UUID::class.java).list()
         assertEquals(listOf(f.other), pushes)
@@ -211,15 +274,15 @@ class ReceivablesV1RecurrenceAndSettleIntegrationTest {
 
     @Test fun `link do acerto resolve so para membro`() = fixture { f ->
         val game = f.game(endedMinutesAgo = 40)
-        val url = JdbcSettleLinks(f.ds, URI("https://links.saqz.app"), f.clock).gameUrl(f.group, game)
-        val code = url.substringAfterLast('/')
+        val url = JdbcSettleLinks(f.ds, URI("https://saqz.app"), f.clock).gameUrl(f.group, game)
+        val code = url.substringAfter("?acerto=")
         val ok = assertIs<FinancialResult.Success<SettleDestination>>(f.settle.resolve(code, f.request(f.athlete))).value
         assertEquals(SettleDestination(f.group, game, null, "Vôlei do CERET"), ok)
         assertEquals(FinancialError.NOT_FOUND, assertIs<FinancialResult.Failure>(f.settle.resolve(code, f.request(UUID.randomUUID()))).error)
         assertEquals(FinancialError.NOT_FOUND, assertIs<FinancialResult.Failure>(f.settle.resolve("nada", f.request(f.athlete))).error)
     }
 
-    @Test fun `Cobrar com recebimentos leva Pagar no app e copia e cola e sem recebimentos sai como hoje`() = fixture { f ->
+    @Test fun `Cobrar com recebimentos abre a web e sem recebimentos copia somente a chave do grupo`() = fixture { f ->
         val charge = f.monthly("2026-10")
         f.sql("UPDATE access_users SET phone='+5511999990000',verified_phone='+5511999990000' WHERE id='${f.athlete}'")
         f.sql("UPDATE access_groups SET pix_key='marcos@exemplo.com'")
@@ -229,20 +292,22 @@ class ReceivablesV1RecurrenceAndSettleIntegrationTest {
         f.charge(charge)
         queue.drain({ sent += it; WhatsAppDelivery.Accepted })
         val active = sent.single()
-        assertTrue(active.body.contains("Você tem R$ 100,00 em aberto (venceu em 10/10).\nPague pelo app ou copie o código da próxima mensagem"))
+        assertTrue(active.body.contains("*Valor em aberto:* R$ 100,00\n*Vencimento:* 10/10"))
         assertFalse(active.body.contains("marcos@exemplo.com"))
-        assertEquals("Pagar no app", active.button!!.label)
-        assertTrue(active.button!!.url.startsWith("https://links.saqz.app/acerto/"))
-        assertEquals("pix-payload", active.followUp)
+        assertEquals("Pagar mensalidade", active.button!!.label)
+        assertTrue(active.button!!.url.startsWith("https://saqz.app/criar/jogo/?acerto="))
+        assertNull(active.followUp)
+        assertEquals(0, f.count("payment_codes"))
         f.sql("UPDATE receivable_group_links SET enabled=false")
         f.charge(charge)
         queue.drain({ sent += it; WhatsAppDelivery.Accepted })
         val plain = sent.last()
-        assertTrue(plain.body.contains("Pix: marcos@exemplo.com"))
-        assertNull(plain.button); assertNull(plain.followUp)
+        assertFalse(plain.body.contains("marcos@exemplo.com"))
+        assertEquals("Copiar chave Pix|copy:marcos@exemplo.com", plain.button?.choice())
+        assertNull(plain.followUp)
     }
 
-    @Test fun `Cobrar com a chave Pix ainda nao pronta sai uma vez so sem o copia e cola e depois sai com ele`() = fixture { f ->
+    @Test fun `Cobrar nao gera Pix antes da escolha do atleta mesmo quando a chave fica pronta`() = fixture { f ->
         val charge = f.monthly("2026-10")
         f.sql("UPDATE access_users SET phone='+5511999990000',verified_phone='+5511999990000' WHERE id='${f.athlete}'")
         f.sql("UPDATE receivable_accounts SET pix_key_ready=false")
@@ -254,13 +319,14 @@ class ReceivablesV1RecurrenceAndSettleIntegrationTest {
         queue.drain({ sent += it; WhatsAppDelivery.Accepted })
         assertEquals(1, sent.size, "PIX_NOT_READY dentro do código interno não derruba o commit da fila")
         assertEquals(listOf("ACCEPTED"), f.jdbc.sql("SELECT status FROM notification_whatsapp_queue").query(String::class.java).list())
-        assertEquals("Pagar no app", sent.single().button!!.label)
+        assertEquals("Pagar mensalidade", sent.single().button!!.label)
         assertNull(sent.single().followUp)
         f.sql("UPDATE receivable_accounts SET pix_key_ready=true")
         f.charge(charge)
         queue.drain({ sent += it; WhatsAppDelivery.Accepted })
         assertEquals(2, sent.size)
-        assertEquals("pix-payload", sent.last().followUp)
+        assertNull(sent.last().followUp)
+        assertEquals(0, f.count("payment_codes"))
         assertEquals(listOf("ACCEPTED", "ACCEPTED"), f.jdbc.sql("SELECT status FROM notification_whatsapp_queue ORDER BY notification_id").query(String::class.java).list())
     }
 
@@ -323,13 +389,46 @@ class ReceivablesV1RecurrenceAndSettleIntegrationTest {
         val codes = JdbcPaymentCodeStore(ds, secrets)
         val rollout = JdbcReceivablesRollout(ds, { true }, clock)
         val subscriptions = JdbcSubscriptionStore(ds)
-        val links = JdbcSettleLinks(ds, URI("https://links.saqz.app"), clock)
+        val links = JdbcSettleLinks(ds, URI("https://saqz.app"), clock)
         val notices = JdbcReceivablesNotices(ds)
         lateinit var cards: CardSubscriptions
         val athletes = AthletePayments(codes, ledger, conditions, ReceivablesEligibility { _, _ -> ReceivablesEntitlement(true, null) },
             rollout, provider, clock, recurrence = { g, m -> cards.view(g, m) })
         init { cards = CardSubscriptions(subscriptions, codes, athletes, ledger, pricing, conditions, provider, notices, links, clock) }
         val settle = SettleTime(ledger, codes, athletes, subscriptions, links, notices, clock)
+        val whatsapp = JdbcWhatsAppSettlement(ds, "https://links.saqz.app", pricing, clock)
+
+        fun drainGroup(): List<JdbcWhatsAppSettlement.Content> {
+            val directory = object : WhatsAppGroupDirectory {
+                override fun instanceStatus() = error("unexpected")
+                override fun inviteInfo(inviteCode: String) = error("unexpected")
+                override fun join(inviteCode: String) = error("unexpected")
+                override fun groupInfo(jid: String) = WhatsAppGroupInfo(jid, "Vôlei", emptyList())
+                override fun isMember(jid: String) = true
+            }
+            val sent = mutableListOf<JdbcWhatsAppSettlement.Content>()
+            val sender = object : NotificationWhatsAppGroupSender {
+                override fun send(jid: String, messageId: UUID, text: String, buttons: List<WhatsAppGroupButton>) =
+                    error("faltou a imagem")
+                override fun send(jid: String, messageId: UUID, text: String, buttons: List<WhatsAppGroupButton>, imageUrl: String?): WhatsAppDelivery {
+                    sent += JdbcWhatsAppSettlement.Content(text, buttons.single(), requireNotNull(imageUrl))
+                    return WhatsAppDelivery.Accepted
+                }
+            }
+            val domain = "https://links.saqz.app"
+            JdbcNotificationWhatsAppGroup(ds, JdbcTransactionRunner(ds), PublicAttendanceLinkFactory(URI(domain)), domain, whatsapp)
+                .drain(sender, directory)
+            return sent
+        }
+
+        fun bindForPix() {
+            sql("UPDATE receivable_group_links SET enabled=false")
+            sql("UPDATE access_groups SET pix_key='pix@exemplo.com' WHERE id='$group'")
+            sql("INSERT INTO group_whatsapp_bindings(group_id,whatsapp_jid,invite_code,group_name,instance_jid,created_by) VALUES ('$group','1203@g.us','inv','Vôlei','5511@s.whatsapp.net','$owner')")
+        }
+
+        fun announcement() = whatsapp.content(jdbc.sql("SELECT id FROM group_messages WHERE event_kind='SETTLE_TIME'")
+            .query(UUID::class.java).single())
         val commissions = JdbcCommissionTransfers(ds, JdbcFinancialOperationStore(ds), provider, clock)
         val settlement = PaymentSettlement(JdbcSettlementStore(ds), codes, ledger, notices, provider, commissions, clock,
             subscriptions = subscriptions, cards = cards)

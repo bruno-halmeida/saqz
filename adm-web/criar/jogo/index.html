@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0638DF">
+  <!-- O código do link vem no endereço: nenhum pedido sai desta página levando o endereço dela (fontes, scripts, Asaas, WhatsApp). -->
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Seu jogo · Saqz</title>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@110,800&family=Anton&family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="../criar.css?v=17">
+  <link rel="stylesheet" href="jogo.css?v=1">
+</head>
+<body class="jg">
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="saqz-bola" viewBox="0 0 1254 1254"><path d="M 597,108 C 493,207 449,406 583,580 C 533,663 469,727 397,767 C 263,638 211,410 279,252 C 294,230 313,211 333,196 C 416,145 503,118 597,108 Z"/><path d="M 649,108 C 854,108 1037,248 1113,441 C 940,284 741,222 548,265 C 567,196 603,144 649,108 Z"/><path d="M 542,309 C 764,255 1001,350 1138,531 C 1161,607 1155,701 1125,772 C 1009,584 802,480 590,518 C 557,457 539,382 542,309 Z"/><path d="M 634,552 C 733,535 842,561 928,610 C 861,854 601,1047 317,1048 C 259,1003 211,945 176,878 C 388,858 553,744 634,552 Z"/><path d="M 962,632 C 1032,690 1083,757 1107,826 C 1009,1040 826,1146 627,1146 C 532,1146 443,1122 365,1078 C 674,1050 897,852 962,632 Z"/><path d="M 277,245 C 111,400 52,642 157,844 C 228,834 296,815 360,784 C 232,649 206,445 277,245 Z"/></symbol>
+  </svg>
+  <div class="jg-app">
+    <div class="jg-azul">
+      <div class="jg-coluna">
+        <header class="jg-topo">
+          <a href="/" aria-label="Saqz, página inicial"><img class="logo" width="112" height="36" src="../saqz-logo-negativo.svg" alt="Saqz"></a>
+        </header>
+        <section class="jg-hero" aria-labelledby="titulo">
+          <svg class="bola-fundo" width="260" height="260" viewBox="0 0 1254 1254" fill="#FFFFFF" aria-hidden="true" focusable="false"><use href="#saqz-bola"></use></svg>
+          <span class="selo"><span class="ponto" aria-hidden="true"></span><span id="hero-grupo">Saqz</span></span>
+          <h1 id="titulo" tabindex="-1">Seu jogo</h1>
+          <p class="jg-hero-sub" id="hero-sub" hidden><span id="hero-quando"></span><span id="hero-local"></span></p>
+        </section>
+      </div>
+    </div>
+
+    <main class="jg-coluna jg-resto" id="principal">
+      <div class="jg-folha">
+        <!-- A conta que está no link: sempre dá para trocar, antes de qualquer gravação ou pagamento. -->
+        <div class="jg-conta" id="conta" hidden>
+          <span id="conta-texto"></span>
+          <button class="link" id="trocar-conta" type="button">Trocar de conta</button>
+        </div>
+
+        <!-- Abrindo o link. -->
+        <section class="jg-tela" id="t-carregando" aria-live="polite">
+          <div class="salvando" role="status"><span class="giro" aria-hidden="true"></span><span id="carregando-texto">Abrindo o seu link…</span></div>
+        </section>
+
+        <!-- Erro que fecha o caminho (link, jogo, conta) ou que só pede outra tentativa. -->
+        <section class="jg-tela" id="t-erro" hidden>
+          <div class="aviso erro" role="alert">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>
+            <div class="aviso-corpo">
+              <strong id="erro-titulo" tabindex="-1"></strong>
+              <p id="erro-texto"></p>
+            </div>
+          </div>
+          <div class="jg-acoes">
+            <button class="btn" id="erro-tentar" type="button" hidden>Tentar de novo</button>
+            <button class="btn btn-contorno" id="erro-trocar" type="button" hidden>Entrar com outra conta</button>
+          </div>
+        </section>
+
+        <!-- Entrar: o mesmo login do /criar/ (Google, Apple ou e-mail), sem criar nada. -->
+        <section class="jg-tela" id="t-entrar" hidden aria-labelledby="entrar-titulo">
+          <div class="jg-passo">
+            <h2 id="entrar-titulo" tabindex="-1">Entre para continuar</h2>
+            <p class="apoio" id="entrar-sub">Use a mesma conta do Saqz que você usa no grupo.</p>
+          </div>
+          <div class="aviso info" id="entrar-sessao" role="status" hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></svg>
+            <span>Sua sessão terminou. Entre de novo para continuar.</span>
+          </div>
+          <div class="aviso erro" id="entrar-erro" role="alert" hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>
+            <span id="entrar-erro-texto"></span>
+          </div>
+          <div class="salvando" id="entrar-entrando" role="status" hidden><span class="giro" aria-hidden="true"></span><span>Entrando…</span></div>
+          <div class="acoes" id="entrar-acoes">
+            <button class="btn primeiro" id="entrar-google" type="button"><span class="g" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg></span>Entrar com o Google</button>
+            <p class="nota primeiro-nota" id="entrar-google-nota" hidden></p>
+            <button class="btn btn-apple apple" id="entrar-apple" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M15.53 3.83c.84-1.01 1.4-2.43 1.25-3.83-1.21.05-2.66.8-3.53 1.82-.78.9-1.46 2.34-1.27 3.71 1.34.1 2.71-.69 3.55-1.7zM12.15 6.9c-.95 0-2.42-1.08-3.96-1.04-2.04.03-3.91 1.18-4.96 3.01-2.12 3.68-.55 9.1 1.52 12.09 1.01 1.45 2.21 3.09 3.79 3.04 1.52-.07 2.09-.99 3.94-.99 1.83 0 2.35.99 3.96.95 1.64-.03 2.68-1.48 3.68-2.95 1.16-1.69 1.64-3.33 1.66-3.42-.04-.01-3.18-1.22-3.22-4.86-.03-3.04 2.48-4.49 2.6-4.56-1.43-2.09-3.62-2.32-4.39-2.38-2-.16-3.68 1.09-4.61 1.09z"/></svg>Continuar com a Apple</button>
+            <button class="btn btn-contorno segundo" id="entrar-abrir-email" type="button" aria-expanded="false" aria-controls="entrar-form-email"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="20" height="16" x="2" y="4" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>Entrar com e-mail</button>
+            <form class="formulario" id="entrar-form-email" novalidate hidden>
+              <h3>Entre na sua conta</h3>
+              <div class="campo">
+                <label for="entrar-email">E-mail</label>
+                <div class="entrada" id="entrada-entrar-email"><input id="entrar-email" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" aria-describedby="erro-entrar-email"></div>
+                <p class="erro-campo" id="erro-entrar-email" hidden></p>
+              </div>
+              <div class="campo">
+                <label for="entrar-senha">Senha</label>
+                <div class="entrada entrada-senha" id="entrada-entrar-senha">
+                  <input id="entrar-senha" type="password" autocomplete="current-password" aria-describedby="erro-entrar-senha">
+                  <button class="ver-senha" id="ver-entrar-senha" type="button" aria-label="Mostrar senha" aria-pressed="false">Mostrar</button>
+                </div>
+                <p class="erro-campo" id="erro-entrar-senha" hidden></p>
+              </div>
+              <p class="erro-campo" id="erro-entrar-form" role="alert" hidden></p>
+              <button class="btn" id="entrar-enviar" type="submit">Entrar</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- Chamar convidado (?convidado=). -->
+        <section class="jg-tela" id="t-convidado" hidden>
+          <div id="convidado-sem-resposta" hidden>
+            <div class="jg-passo">
+              <h2 id="sem-resposta-titulo" tabindex="-1">Primeiro, responda “Vou”</h2>
+              <p class="apoio">Você pode chamar alguém assim que estiver entre os confirmados ou na lista de espera.</p>
+            </div>
+            <ol class="passos">
+              <li><span class="numero" aria-hidden="true">1</span><span>Volte ao WhatsApp e toque em <strong>Vou, me confirma!</strong> na lista do jogo.</span></li>
+              <li><span class="numero" aria-hidden="true">2</span><span>Depois toque em <strong>Chamar convidado</strong> de novo.</span></li>
+            </ol>
+            <button class="btn" id="convidado-verificar" type="button">Já respondi, verificar de novo</button>
+          </div>
+
+          <form class="jg-form" id="convidado-form" novalidate hidden aria-labelledby="form-titulo">
+            <div class="jg-passo">
+              <h2 id="form-titulo" tabindex="-1">Quem você quer chamar?</h2>
+            </div>
+            <div class="campo">
+              <label for="nome-convidado">Nome do convidado</label>
+              <div class="entrada" id="entrada-nome"><input id="nome-convidado" type="text" autocomplete="off" autocapitalize="words" enterkeyhint="send" maxlength="80" required aria-required="true" aria-describedby="erro-nome"></div>
+              <p class="erro-campo" id="erro-nome" role="alert" hidden></p>
+            </div>
+            <div class="campo" id="campo-posicao" hidden>
+              <label for="posicao-convidado">Posição do convidado</label>
+              <div class="entrada" id="entrada-posicao"><select id="posicao-convidado" required aria-required="true" aria-describedby="erro-posicao"></select></div>
+              <p class="erro-campo" id="erro-posicao" role="alert" hidden></p>
+            </div>
+            <div class="jg-info">
+              <p>O convite vale só para este jogo. A pessoa entra na <strong>lista de espera</strong>.</p>
+              <p id="convidado-taxa"></p>
+            </div>
+            <div class="aviso erro" id="convidado-aviso" role="alert" hidden>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>
+              <span id="convidado-aviso-texto"></span>
+            </div>
+            <button class="btn" id="convidado-enviar" type="submit"><span id="convidado-enviar-texto">Adicionar à lista de espera</span></button>
+          </form>
+
+          <div id="convidado-sucesso" hidden>
+            <p class="jg-ok" role="status">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"></path></svg>
+              <span>Convidado adicionado</span>
+            </p>
+            <div class="jg-passo">
+              <h2 id="sucesso-titulo" tabindex="-1"></h2>
+              <p class="apoio" id="sucesso-detalhe"></p>
+            </div>
+            <div class="jg-info"><p id="sucesso-aviso"></p></div>
+            <button class="btn" id="convite-whatsapp" type="button">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path></svg>Avisar pelo WhatsApp
+            </button>
+            <button class="btn btn-contorno" id="convite-ver" type="button" aria-expanded="false" aria-controls="convite-caixa">Ver a mensagem</button>
+            <div class="jg-caixa" id="convite-caixa" hidden>
+              <div class="conversa"><div class="bolha bolha-minha" id="convite-bolha"></div></div>
+              <button class="btn btn-contorno" id="convite-copiar" type="button">Copiar mensagem</button>
+              <p class="apoio" id="convite-copiado" role="status" hidden>Mensagem copiada.</p>
+              <p class="apoio" id="convite-nao-copiou" role="status" hidden>O navegador não deixou copiar sozinho. Selecione o texto da mensagem e copie.</p>
+            </div>
+            <p class="apoio">O WhatsApp abre para você escolher o contato e enviar. Nada é enviado por nós.</p>
+            <button class="link" id="convidado-outro" type="button">Adicionar outro convidado</button>
+          </div>
+        </section>
+
+        <!-- Pagar (?acerto=). Abrir o link nunca cobra: o código Pix ou do cartão só nasce no toque da pessoa. -->
+        <section class="jg-tela" id="t-acerto" hidden>
+          <div class="cartao jg-resumo" id="acerto-resumo" hidden role="group" aria-label="Resumo do pagamento">
+            <ul class="jg-linhas" id="resumo-linhas"></ul>
+            <p class="jg-total"><span>Total</span><strong id="resumo-total"></strong></p>
+            <p class="apoio" id="resumo-destinatario"></p>
+          </div>
+
+          <div id="acerto-vazio" hidden>
+            <div class="aviso ok" role="status">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"></path></svg>
+              <div class="aviso-corpo">
+                <strong id="vazio-titulo" tabindex="-1">Você não tem nada em aberto aqui</strong>
+                <p>Se você já pagou, está tudo certo. Abrir este link não cobra nada.</p>
+              </div>
+            </div>
+          </div>
+
+          <div id="acerto-inativo" hidden>
+            <div class="aviso info" role="status">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></svg>
+              <div class="aviso-corpo">
+                <strong id="inativo-titulo" tabindex="-1">Não dá para pagar por aqui agora</strong>
+                <p id="inativo-texto"></p>
+              </div>
+            </div>
+          </div>
+
+          <div id="acerto-pago" hidden>
+            <div class="aviso ok" role="status">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"></path></svg>
+              <div class="aviso-corpo">
+                <strong id="pago-titulo" tabindex="-1">Pagamento confirmado</strong>
+                <p id="pago-texto"></p>
+              </div>
+            </div>
+          </div>
+
+          <div class="aviso info jg-recorrencia" id="acerto-recorrencia" role="status" hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="20" height="14" x="2" y="5" rx="2"></rect><line x1="2" x2="22" y1="10" y2="10"></line></svg>
+            <div class="aviso-corpo">
+              <strong id="recorrencia-titulo"></strong>
+              <dl class="jg-dados" id="recorrencia-dados"></dl>
+              <p id="recorrencia-texto"></p>
+            </div>
+          </div>
+
+          <div id="acerto-pagar" hidden>
+            <div class="jg-pagamento" id="acerto-pagamento" hidden>
+              <fieldset class="campo" id="metodos-campo">
+                <legend>Como pagar</legend>
+                <div class="segmentado dois" id="metodos">
+                  <label id="metodo-pix"><input type="radio" name="metodo" value="PIX"><span>Pix</span></label>
+                  <label id="metodo-cartao"><input type="radio" name="metodo" value="CARD"><span>Cartão</span></label>
+                </div>
+              </fieldset>
+
+              <div class="aviso" id="acerto-aviso" role="alert" hidden>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></svg>
+                <span id="acerto-aviso-texto"></span>
+              </div>
+
+              <div class="jg-metodo" id="painel-pix">
+                <div id="pix-antes">
+                  <p class="apoio">Gere o código e pague no app do seu banco. O valor já vem no código e não muda.</p>
+                  <button class="btn" id="gerar-pix" type="button">Gerar código Pix</button>
+                </div>
+                <div id="pix-depois" hidden>
+                  <div class="jg-qr" id="pix-qr-caixa"><img id="pix-qr" alt="QR Code do Pix com o valor" width="240" height="240"></div>
+                  <div class="campo">
+                    <label for="pix-payload">Pix copia e cola</label>
+                    <textarea id="pix-payload" readonly rows="4" spellcheck="false" autocomplete="off"></textarea>
+                  </div>
+                  <button class="btn" id="copiar-pix" type="button">Copiar código</button>
+                  <p class="apoio" id="pix-copiado" role="status" hidden>Código copiado. Cole no app do seu banco.</p>
+                  <p class="apoio" id="pix-nao-copiou" role="status" hidden>O navegador não deixou copiar sozinho. Toque e segure no código, escolha Selecionar tudo e copie.</p>
+                </div>
+              </div>
+
+              <div class="jg-metodo" id="painel-cartao" hidden>
+                <div id="cartao-antes">
+                  <div class="campo" id="campo-cpf" hidden>
+                    <label for="cpf">CPF</label>
+                    <div class="entrada" id="entrada-cpf"><input id="cpf" type="text" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="000.000.000-00" aria-describedby="apoio-cpf erro-cpf"></div>
+                    <p class="apoio" id="apoio-cpf">Para pagar no cartão, precisamos do seu CPF uma vez. Fica guardado com segurança e não pedimos de novo.</p>
+                    <p class="erro-campo" id="erro-cpf" role="alert" hidden></p>
+                  </div>
+                  <p class="apoio">Você vai para a página segura do Asaas para digitar o cartão. O Saqz não vê os dados do cartão.</p>
+                  <button class="btn" id="continuar-cartao" type="button">Continuar para o cartão</button>
+                </div>
+                <div id="cartao-depois" hidden>
+                  <a class="btn" id="abrir-cartao" href="#" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Abrir a página segura do cartão</a>
+                </div>
+              </div>
+
+              <div class="salvando" id="acerto-gerando" role="status" hidden><span class="giro" aria-hidden="true"></span><span id="gerando-texto">Gerando o pagamento…</span></div>
+
+              <div class="jg-espera" id="acerto-espera" hidden>
+                <div class="salvando" role="status"><span class="giro" aria-hidden="true"></span><span id="espera-texto"></span></div>
+                <button class="btn btn-contorno" id="conferir-agora" type="button">Já paguei, conferir</button>
+                <button class="link" id="trocar-metodo" type="button">Escolher outra forma de pagar</button>
+              </div>
+
+              <div id="acerto-expirado" hidden>
+                <button class="btn" id="novo-codigo" type="button">Gerar outro código</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" defer></script>
+  <script src="../../assets/firebase-config.js?v=criar" defer></script>
+  <script src="../conta.js?v=5" defer></script>
+  <script src="logica.js?v=1" defer></script>
+  <script src="fluxos.js?v=1" defer></script>
+  <script src="jogo.js?v=1" defer></script>
+</body>
+</html>

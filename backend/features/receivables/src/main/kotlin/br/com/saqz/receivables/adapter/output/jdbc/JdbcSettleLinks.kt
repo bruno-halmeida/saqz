@@ -12,15 +12,15 @@ import javax.sql.DataSource
 
 data class SettleLink(val code: String, val groupId: UUID, val gameId: UUID?, val billingMonth: LocalDate?, val announcedAt: Instant?)
 
-/** Link da hora do acerto (FIN-013), no domínio do link de presença: `https://links.saqz.app/acerto/{code}`. */
-class JdbcSettleLinks(dataSource: DataSource, private val linksDomain: URI, private val clock: java.time.Clock = java.time.Clock.systemUTC()) :
+/** Link da hora do acerto (FIN-013), abre a página web autenticada sem acionar o link universal do app. */
+class JdbcSettleLinks(dataSource: DataSource, private val webDomain: URI, private val clock: java.time.Clock = java.time.Clock.systemUTC()) :
     br.com.saqz.receivables.application.SettleLinkStore {
     private val jdbc = JdbcClient.create(dataSource)
     private val random = SecureRandom()
 
-    init { require(linksDomain.scheme == "https" && !linksDomain.host.isNullOrBlank()) }
+    init { require(webDomain.scheme == "https" && !webDomain.host.isNullOrBlank() && webDomain.userInfo == null) }
 
-    fun url(code: String): String = linksDomain.toString().trimEnd('/') + "/acerto/" + code
+    fun url(code: String): String = webDomain.resolve("/criar/jogo/?acerto=$code").toString()
 
     /** Mesmo código sempre para o mesmo (grupo, jogo) ou (grupo, mês). */
     fun forGame(groupId: UUID, gameId: UUID, at: Instant): SettleLink = obtain(groupId, gameId, null, at)

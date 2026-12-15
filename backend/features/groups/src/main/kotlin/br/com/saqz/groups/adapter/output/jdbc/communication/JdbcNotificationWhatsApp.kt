@@ -39,8 +39,8 @@ class JdbcNotificationWhatsApp(
         var messageId: UUID? = null
         val message = jdbc.sql("""
             SELECT c.phone, c.group_name, c.group_id, c.recipient_id, n.message_id, c.body, c.channel, link.code,
-                   coalesce(charge.payable_cents, charge.amount_cents) AS amount_cents, charge.due_date, owner.pix_key, owner.pix_label,
-                   charge.id AS charge_id, m.whatsapp_body, m.whatsapp_button_label, m.whatsapp_button_url, m.whatsapp_follow_up
+                   coalesce(charge.payable_cents, charge.amount_cents) AS amount_cents, charge.due_date, charge.kind AS charge_kind, owner.pix_key, owner.pix_label,
+                   charge.id AS charge_id, m.whatsapp_body, m.whatsapp_button_label, m.whatsapp_button_url
             FROM notification_delivery_context c
             JOIN group_notifications n ON n.sequence = c.sequence
             JOIN group_messages m ON m.id = n.message_id
@@ -49,6 +49,7 @@ class JdbcNotificationWhatsApp(
             LEFT JOIN access_groups owner ON owner.id = c.group_id
             JOIN notification_whatsapp_queue q ON q.notification_id = c.sequence AND q.phone = c.phone
             WHERE c.sequence = :id AND c.whatsapp_enabled
+              AND (c.channel <> 'CHARGE' OR (charge.status='PENDING' AND coalesce(charge.payable_cents,charge.amount_cents)>0))
         """).param("id", id).query { rs, _ ->
             groupId = rs.getObject("group_id", UUID::class.java)
             userId = rs.getObject("recipient_id", UUID::class.java)
@@ -56,20 +57,30 @@ class JdbcNotificationWhatsApp(
             val link = rs.getString("code")?.let { "\nConfirmar minha presença no Saqz: ${links.confirm(AttendanceLinkCode.from(it))}" }.orEmpty()
             val header = "Saqz · ${rs.getString("group_name")}\n"
             if (rs.getString("channel") == "PAYMENT") {
-                // F3/F4: texto, botão e a segunda mensagem só com o copia e cola, gravados por recebimentos.
-                val button = rs.getString("whatsapp_button_url")?.let { WhatsAppGroupButton(rs.getString("whatsapp_button_label") ?: "Abrir no app", it) }
-                return@query WhatsAppNotification(id, rs.getString("phone"), header + rs.getString("whatsapp_body"), button = button,
-                    followUp = rs.getString("whatsapp_follow_up"))
+                val url = rs.getString("whatsapp_button_url")
+                val legacy = url?.substringAfter("/acerto/", "")?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{8,32}")) }
+                val button = when {
+                    legacy != null -> WhatsAppGroupButton("Ver mensalidade", "https://saqz.app/criar/jogo/?acerto=$legacy")
+                    url != null -> WhatsAppGroupButton(rs.getString("whatsapp_button_label") ?: "Abrir no Saqz", url)
+                    else -> null
+                }
+                val body = rs.getString("whatsapp_body")
+                return@query WhatsAppNotification(id, rs.getString("phone"),
+                    header + if (legacy != null) body.substringBefore('\n') else body, button = button)
             }
-            if (rs.getString("channel") == "CHARGE" && rs.getObject("amount_cents") != null) {
+            if (rs.getString("channel") == "CHARGE") {
                 val amount = rs.getLong("amount_cents")
                 val due = rs.getObject("due_date", LocalDate::class.java)
-                // Com recebimentos ativos sai a chave pessoal e entram "Pagar no app" e o copia e cola numa segunda mensagem.
-                val collection = receivables.chargeCollection(groupId!!, userId!!, listOf(rs.getObject("charge_id", UUID::class.java)))
-                if (collection != null) return@query WhatsAppNotification(id, rs.getString("phone"), header + appChargeBody(amount, due),
-                    button = WhatsAppGroupButton("Pagar no app", collection.buttonUrl), followUp = collection.pixPayload)
+                val group = requireNotNull(groupId)
+                val collection = receivables.chargeCollection(group, requireNotNull(userId), listOf(rs.getObject("charge_id", UUID::class.java)))
+                val label = if (rs.getString("charge_kind") == "GAME") "Pagar meu jogo" else "Pagar mensalidade"
+                if (collection == null && receivables.linked(group)) return@query null
+                val button = if (collection != null) WhatsAppGroupButton(label, collection.buttonUrl)
+                    else rs.getString("pix_key")?.trim()?.takeIf { it.isNotEmpty() && it.none { c -> c == '|' || c.isISOControl() } }
+                        ?.let { WhatsAppGroupButton("Copiar chave Pix", it, copy = true) }
+                val payee = rs.getString("pix_label")?.takeIf { button?.copy == true && it.isNotBlank() }
                 return@query WhatsAppNotification(id, rs.getString("phone"),
-                    header + chargeBody(amount, due, rs.getString("pix_key"), rs.getString("pix_label")) + link)
+                    header + chargeBody(amount, due, payee, collection != null), button = button)
             }
             WhatsAppNotification(id, rs.getString("phone"), header + rs.getString("body") + link)
         }.optional().orElse(null)
@@ -114,22 +125,14 @@ class JdbcNotificationWhatsApp(
     }
 }
 
-/** Cobrança no WhatsApp particular com recebimentos ativos (FIN-013, texto do canvas "WhatsApp · particular do atleta"). */
-internal fun appChargeBody(amountCents: Long, dueDate: LocalDate): String {
+/** A chave do grupo só aparece no botão ou, se recusado pelo provedor, em um balão separado. */
+internal fun chargeBody(amountCents: Long, dueDate: LocalDate, pixLabel: String?, automatic: Boolean): String {
     val amount = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR"))
         .format(BigDecimal.valueOf(amountCents, 2)).replace('\u00a0', ' ')
     val due = dueDate.format(DateTimeFormatter.ofPattern("dd/MM"))
-    return "Você tem $amount em aberto (venceu em $due).\nPague pelo app ou copie o código da próxima mensagem no app do seu banco. A baixa sai sozinha."
-}
-
-/**
- * Texto da cobrança no WhatsApp particular. A linha do Pix só entra quando o grupo tem chave; sem link, porque
- * o app ainda não tem rota pública para a cobrança.
- */
-internal fun chargeBody(amountCents: Long, dueDate: LocalDate, pixKey: String?, pixLabel: String?): String {
-    val amount = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR"))
-        .format(BigDecimal.valueOf(amountCents, 2)).replace(' ', ' ')
-    val pix = pixKey?.let { "\nPix: $it" + (pixLabel?.let { label -> " ($label)" } ?: "") }.orEmpty()
-    val due = dueDate.format(DateTimeFormatter.ofPattern("dd/MM"))
-    return "Você tem uma cobrança de $amount em aberto (venceu em $due).$pix\nDepois de pagar, o organizador dá baixa."
+    return buildString {
+        append("*Valor em aberto:* $amount\n*Vencimento:* $due")
+        pixLabel?.let { append("\n*Recebedor:* $it") }
+        if (!automatic) append("\nDepois de pagar, o organizador dá baixa.")
+    }
 }

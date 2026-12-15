@@ -265,7 +265,8 @@ test('Pronto (Nova-pronto): placar, quem confirmou e o app, sem repetir o cadast
 });
 
 test('quem volta outro dia cai no Pronto: o grupo fica guardado e o /criar/ sem rascunho manda para lá', () => {
-  assert.match(lista, /<script src="\.\.\/conta\.js\?v=5" defer><\/script>\s*<script src="logica\.js\?v=4" defer><\/script>\s*<script src="lista\.js\?v=9" defer><\/script>/);
+  assert.match(lista, /😍 Vou, me confirma!<\/span>\s*<span class="bolha-botao">😢 Não conseguirei ir!<\/span>\s*<span class="bolha-botao">👥 Chamar convidado<\/span>/);
+  assert.match(lista, /<script src="\.\.\/conta\.js\?v=5" defer><\/script>\s*<script src="logica\.js\?v=5" defer><\/script>\s*<script src="lista\.js\?v=13" defer><\/script>/);
   assert.match(listaJs, /var guardado = L\.lerGrupo\(local\);/);
   assert.match(js, /var GRUPO_CRIADO = "saqz-criar-grupo";/);
   assert.match(js, /if \(grupoJaCriado\(params\)\) \{ window\.location\.replace\("lista\/"\); return; \}/);

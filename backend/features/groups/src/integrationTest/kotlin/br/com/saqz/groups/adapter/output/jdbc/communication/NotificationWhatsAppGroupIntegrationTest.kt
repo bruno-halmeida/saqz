@@ -16,6 +16,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.simple.JdbcClient
 import java.net.URI
+import java.time.LocalDate
+import java.time.LocalTime
 import java.util.UUID
 import javax.sql.DataSource
 import kotlin.test.*
@@ -110,33 +112,131 @@ class NotificationWhatsAppGroupIntegrationTest {
         assertEquals(listOf("Saqz · Vôlei do CERET\n$change"), sent)
     }
 
-    @Test fun `worker sends a reminder with the attendance link and no private data`() {
+    @Test fun `worker sends a reminder with the attendance links and no private data`() {
         binding()
         val game = publishedGame()
         service.remind(owner, group, game, UUID.randomUUID()).success()
         val code = jdbc.sql("SELECT code FROM notification_attendance_links").query(String::class.java).single()
-        val sent = mutableListOf<Pair<String, List<WhatsAppGroupButton>>>()
-        drain { _, _, text, buttons -> sent += text to buttons; WhatsAppDelivery.Accepted }
-        val (text, buttons) = sent.single()
-        assertTrue(
-            Regex("Vôlei do CERET\nJogo: domingo, 20/09 às 12:00\nLocal: Arena\nPrioridade dos mensalistas até \\S+ \\d{2}h\\d{2}\nVagas: 0/12").matches(text),
-            text,
+        val sent = drainAll()
+        val reminder = sent.single()
+        val slots = (1..12).joinToString("\n") { "$it." }
+        // Nome do grupo, jogo, local, endereço e vagas; sem prioridade (o prazo é o próprio início) e sem "Observação".
+        assertEquals(
+            "Vôlei do CERET\n📅 *Jogo:* domingo, 20/09 às 12:00\n📍 *Local:* Arena\nRua 100\n*Vagas:* 0/12\n\n✅ *Confirmados:*\n$slots",
+            reminder.text,
         )
         // Os links vão como botões: a URL crua nunca entra no texto.
-        assertFalse(text.contains("https://"), text)
-        assertFalse(text.contains("Confirmar minha presença"), text)
+        assertFalse(reminder.text.contains("https://"), reminder.text)
+        assertFalse(reminder.text.contains("Confirmar minha presença"), reminder.text)
+        assertFalse(reminder.text.contains("Observação"), reminder.text)
+        assertEquals(
+            listOf("😍 Vou, me confirma!", "😢 Não conseguirei ir!", "👥 Chamar convidado"),
+            reminder.buttons.map { it.label },
+        )
         assertEquals(
             listOf(
                 "https://links.saqz.app/attendance/$code",
                 "https://links.saqz.app/attendance/$code?saqz_intent=decline",
+                "https://saqz.app/criar/jogo/?convidado=$code",
             ),
-            buttons.map { it.url },
+            reminder.buttons.map { it.url },
         )
-        assertTrue(buttons.all { it.label.isNotBlank() })
+        // A imagem do lembrete é a do sender (nenhuma imagem própria da mensagem).
+        assertNull(reminder.image)
         assertEquals("ACCEPTED", status())
-        assertFalse(text.contains(INSTANCE_JID))
-        assertFalse(text.contains("@s.whatsapp.net"))
-        assertFalse(text.contains("R$"))
+        assertFalse(reminder.text.contains(INSTANCE_JID))
+        assertFalse(reminder.text.contains("@s.whatsapp.net"))
+        assertFalse(reminder.text.contains("R$"))
+    }
+
+    @Test fun `the list is rebuilt at delivery with the roster of that moment, numbered, and the waitlist without numbers`() {
+        binding()
+        val game = publishedGame()
+        service.remind(owner, group, game, UUID.randomUUID()).success()
+        // Depois de enfileirada e antes de entregue, a lista muda: quem confirma, quem espera e quem sai.
+        attend(game, owner, "CONFIRMED")
+        attend(game, member, "WAITLISTED")
+        val text = drainAll().single().text
+        assertTrue("*Vagas:* 1/12\n\n✅ *Confirmados:*\n1. Owner\n2.\n" in text, text)
+        assertTrue(text.endsWith("12.\n\n⏱️ *Lista de espera:*\nMember"), text)
+    }
+
+    @Test fun `the monthly priority line shows only while it is in force and the court goes after the venue`() {
+        binding()
+        val game = publishedGame()
+        jdbc.sql("UPDATE games SET confirmation_deadline = now() + interval '12 hours', venue_court = 'Quadra 2' WHERE id = :id").param("id", game).update()
+        service.remind(owner, group, game, UUID.randomUUID()).success()
+        val open = drainAll().single().text
+        assertTrue(
+            Regex("📍 \\*Local:\\* Arena · Quadra 2\nRua 100\n\\*Prioridade dos Mensalistas\\* até \\*\\S+ às \\d{2}:\\d{2}\\*\\.\n\\*Vagas:\\* 0/12")
+                .containsMatchIn(open),
+            open,
+        )
+
+        service.remind(owner, group, game, UUID.randomUUID()).success()
+        jdbc.sql("UPDATE games SET confirmation_deadline = now() - interval '1 minute' WHERE id = :id").param("id", game).update()
+        val closed = drainAll().single().text
+        assertFalse(closed.contains("Prioridade"), closed)
+        assertTrue(closed.contains("Rua 100\n*Vagas:* 0/12"), closed)
+    }
+
+    @Test fun `a cancelled game goes to the group with the fixed banner, the group name and the game only in the body, without buttons`() {
+        binding()
+        val game = publishedGame()
+        jdbc.sql("UPDATE games SET venue_court = 'Quadra 2' WHERE id = :id").param("id", game).update()
+        service.announceGameCancelled(group, owner, game, LocalDate.of(2026, 9, 20), LocalTime.of(12, 0))
+        jdbc.sql("UPDATE games SET status = 'CANCELLED' WHERE id = :id").param("id", game).update()
+
+        val sent = drainAll().single()
+
+        assertEquals(
+            "Vôlei do CERET\nO jogo abaixo foi *cancelado*.\n\n📅 *Jogo:* domingo, 20/09 às 12:00\n📍 *Local:* Arena · Quadra 2",
+            sent.text,
+        )
+        assertEquals(emptyList(), sent.buttons)
+        assertEquals("https://links.saqz.app/assets/whatsapp-cancelado-v1.jpg", sent.image)
+        assertFalse(sent.text.contains("Saqz ·"), sent.text)
+        assertEquals("ACCEPTED", status())
+    }
+
+    @Test fun `the banner comes from the configured links domain, with or without the trailing slash`() {
+        binding()
+        queue = JdbcNotificationWhatsAppGroup(dataSource, transaction, PublicAttendanceLinkFactory(URI("https://links.saqz.app")), "https://links.example.test/")
+        service.announceGameCancelled(group, owner, publishedGame(), LocalDate.of(2026, 9, 20), LocalTime.of(12, 0))
+        assertEquals("https://links.example.test/assets/whatsapp-cancelado-v1.jpg", drainAll().single().image)
+    }
+
+    @Test fun `a cancellation whose game is gone still goes with the banner and the recorded notice`() {
+        binding()
+        val game = publishedGame()
+        service.announceGameCancelled(group, owner, game, LocalDate.of(2026, 9, 20), LocalTime.of(12, 0))
+        jdbc.sql("UPDATE group_messages SET game_id = NULL WHERE event_kind = 'GAME_CANCELLED'").update()
+        val sent = drainAll().single()
+        assertEquals("Vôlei do CERET\nO jogo de domingo 20/09 às 12h00 foi cancelado.", sent.text)
+        assertEquals("https://links.saqz.app/assets/whatsapp-cancelado-v1.jpg", sent.image)
+        assertEquals(emptyList(), sent.buttons)
+    }
+
+    @Test fun `an ordinary notice keeps the Saqz prefix with no image and no button`() {
+        binding()
+        publish(MessageChannel.NOTICE, "Treino amanhã")
+        val sent = drainAll().single()
+        assertEquals("Saqz · Vôlei do CERET\nTreino amanhã", sent.text)
+        assertNull(sent.image)
+        assertEquals(emptyList(), sent.buttons)
+    }
+
+    @Test fun `a settle message with no settlement to send is cancelled, never sent with the legacy button columns`() {
+        binding()
+        jdbc.sql(
+            """INSERT INTO group_messages (id, group_id, author_id, author_name, channel, body, request_id, event_kind,
+                whatsapp_button_label, whatsapp_button_url)
+            VALUES (:id, :g, :owner, 'Owner', CAST('PAYMENT' AS group_message_channel), 'Hora do acerto', :request, 'SETTLE_TIME', 'Pagar', 'https://links.saqz.app/acerto/x')""",
+        ).param("id", UUID.randomUUID()).param("g", group).param("owner", owner).param("request", UUID.randomUUID()).update()
+        assertEquals(1, countStatus("PENDING"))
+        drain { _, _, _, _ -> error("a settlement with nothing to send must not reach the group") }
+        assertEquals("CANCELLED", status())
+        assertEquals(0, attempts())
     }
 
     @Test fun `not in group breaks the binding and cancels every pending job of the group`() {
@@ -217,7 +317,7 @@ class NotificationWhatsAppGroupIntegrationTest {
         service.remind(owner, group, game, UUID.randomUUID()).success()
         jdbc.sql("UPDATE games SET confirmation_deadline = now() - interval '1 minute' WHERE id = :id")
             .param("id", game).update()
-        drain { _, _, _, buttons -> assertEquals(2, buttons.size); WhatsAppDelivery.Accepted }
+        drain { _, _, _, buttons -> assertEquals(3, buttons.size); WhatsAppDelivery.Accepted }
         assertEquals("ACCEPTED", status())
     }
 
@@ -289,6 +389,32 @@ class NotificationWhatsAppGroupIntegrationTest {
 
     private fun drain(send: (String, UUID, String, List<WhatsAppGroupButton>) -> WhatsAppDelivery) =
         queue.drain(NotificationWhatsAppGroupSender(send), directory)
+
+    /** O que o sender recebeu, com a imagem própria da mensagem (a do lembrete é do sender, não daqui). */
+    private data class Delivered(val text: String, val buttons: List<WhatsAppGroupButton>, val image: String?)
+
+    private fun drainAll(): List<Delivered> {
+        val sent = mutableListOf<Delivered>()
+        queue.drain(object : NotificationWhatsAppGroupSender {
+            override fun send(jid: String, messageId: UUID, text: String, buttons: List<WhatsAppGroupButton>) =
+                send(jid, messageId, text, buttons, null)
+
+            override fun send(jid: String, messageId: UUID, text: String, buttons: List<WhatsAppGroupButton>, imageUrl: String?): WhatsAppDelivery {
+                sent += Delivered(text, buttons, imageUrl)
+                return WhatsAppDelivery.Accepted
+            }
+        }, directory)
+        return sent
+    }
+
+    /** O nome na lista é o do usuário (Owner, Member). */
+    private fun attend(game: UUID, user: UUID, status: String) {
+        jdbc.sql("""INSERT INTO game_attendance(game_id, group_id, member_user_id, status, waitlist_sequence, responded_at, updated_at,
+                member_display_name)
+            VALUES (:game, :g, :u, :status, :seq, now(), now(), (SELECT display_name FROM access_users WHERE id = :u))""")
+            .param("game", game).param("g", group).param("u", user).param("status", status, java.sql.Types.OTHER)
+            .param("seq", if (status == "WAITLISTED") 1L else null, java.sql.Types.BIGINT).update()
+    }
 
     private fun chargeMessage() {
         jdbc.sql("""

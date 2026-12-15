@@ -4,17 +4,23 @@ import br.com.saqz.groups.application.attendance.share.AttendanceLinkCode
 import br.com.saqz.groups.application.attendance.share.AttendanceLinkFactory
 import br.com.saqz.groups.application.communication.ATTENDANCE_CONFIRM_LABEL
 import br.com.saqz.groups.application.communication.ATTENDANCE_DECLINE_LABEL
+import br.com.saqz.groups.application.communication.GUEST_LABEL
 import br.com.saqz.groups.application.communication.NotificationWhatsAppGroupSender
 import br.com.saqz.groups.application.communication.QueueRun
 import br.com.saqz.groups.application.communication.QueueStep
 import br.com.saqz.groups.application.communication.WhatsAppDelivery
 import br.com.saqz.groups.application.communication.WhatsAppGroupButton
+import br.com.saqz.groups.application.communication.gameCancelledGroupText
+import br.com.saqz.groups.application.communication.gameDetails
+import br.com.saqz.groups.application.communication.whatsAppRoster
 import br.com.saqz.groups.application.create.TransactionRunner
 import br.com.saqz.sharedkernel.job.JobLog
 import br.com.saqz.groups.application.whatsapp.DirectoryError
 import br.com.saqz.groups.application.whatsapp.WhatsAppGroupDirectory
 import org.springframework.jdbc.core.simple.JdbcClient
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.OffsetDateTime
 import java.util.UUID
 import javax.sql.DataSource
@@ -26,13 +32,20 @@ import javax.sql.DataSource
  * (ativo, habilitado, não quebrado), o jogo (REMINDER ainda aberto) e a presença da instância no
  * grupo. Grupo inexistente ou instância fora dele quebram o vínculo e cancelam todos os pendentes
  * do grupo; falha transitória entra em backoff, até 10 tentativas → `FAILED`.
+ *
+ * O texto do grupo é montado na hora de enviar, com os dados de agora: a lista de presença (lembrete manual, agendado, a
+ * cada mudança e ao ligar o grupo) sai da lista atual do jogo, com os botões Vou, Não vou e Chamar convidado; o
+ * cancelamento sai com o banner fixo e o jogo no texto, sem botão; a hora do acerto vem do recebimento ([settlement]).
  */
 class JdbcNotificationWhatsAppGroup(
     dataSource: DataSource, private val transaction: TransactionRunner, private val links: AttendanceLinkFactory,
-    /** Imagem "Hora do acerto · Pague aqui embaixo" (links.saqz.app/assets/whatsapp-acerto.jpg). */
-    private val settleImageUrl: String? = null,
+    /** Domínio público dos links (links.saqz.app): daqui saem os banners fixos hospedados em `/assets`. */
+    private val linksDomain: String = "https://links.saqz.app",
+    /** Hora do acerto (texto, botão e imagem do recebimento); nulo = não há o que enviar e a mensagem é cancelada. */
+    private val settlement: JdbcWhatsAppSettlement = JdbcWhatsAppSettlement(dataSource, linksDomain),
 ) {
     private val jdbc = JdbcClient.create(dataSource)
+    private val communication = JdbcGroupCommunicationRepository(dataSource)
 
     fun drain(sender: NotificationWhatsAppGroupSender, directory: WhatsAppGroupDirectory, limit: Int = 20): QueueRun {
         var run = QueueRun()
@@ -99,8 +112,7 @@ class JdbcNotificationWhatsAppGroup(
         }
 
     private fun load(messageId: UUID): PendingMessage? = jdbc.sql("""
-        SELECT m.group_id, m.channel, m.game_id, m.body, m.reminder_origin, m.event_kind, m.whatsapp_button_label, m.whatsapp_button_url,
-               m.whatsapp_intro,
+        SELECT m.group_id, m.channel, m.game_id, m.body, m.reminder_origin, m.event_kind, m.whatsapp_intro,
                g.attendance_updates_mode, b.whatsapp_jid, b.group_name, b.enabled,
                b.broken_at, link.code
         FROM group_messages m
@@ -119,6 +131,7 @@ class JdbcNotificationWhatsAppGroup(
             )
         }
         PendingMessage(
+            messageId = messageId,
             groupId = rs.getObject("group_id", UUID::class.java),
             channel = rs.getString("channel"),
             gameId = rs.getObject("game_id", UUID::class.java),
@@ -127,8 +140,7 @@ class JdbcNotificationWhatsAppGroup(
             binding = binding,
             reminderOrigin = rs.getString("reminder_origin"),
             updatesMode = rs.getString("attendance_updates_mode"),
-            settleButton = rs.getString("whatsapp_button_url")?.takeIf { rs.getString("event_kind") == "SETTLE_TIME" }
-                ?.let { WhatsAppGroupButton(rs.getString("whatsapp_button_label"), it) },
+            eventKind = rs.getString("event_kind"),
             intro = rs.getString("whatsapp_intro"),
         )
     }.optional().orElse(null)
@@ -138,23 +150,54 @@ class JdbcNotificationWhatsAppGroup(
           AND status = 'PUBLISHED' AND starts_at > now()
     """).param("game", gameId).param("group", groupId).query(Int::class.java).single() == 1
 
-    private fun content(message: PendingMessage, binding: Binding): GroupContent? {
-        // Hora do acerto (FIN-013): o texto já vem montado com o nome do grupo; um botão de URL e a imagem do acerto.
-        message.settleButton?.let { return GroupContent(message.body, listOf(it), settleImageUrl) }
-        val prefix = if (message.channel == "REMINDER") binding.groupName else "Saqz · ${binding.groupName}"
-        // A lista que sai ao ligar o grupo leva uma linha em cima de tudo ("Ana colocou a lista do vôlei aqui. …").
-        val text = listOfNotNull(message.intro, "$prefix\n${message.body}").joinToString("\n\n")
-        if (message.channel != "REMINDER") return GroupContent(text, emptyList())
+    private fun content(message: PendingMessage, binding: Binding): GroupContent? = when {
+        // Hora do acerto: o recebimento monta o texto, o botão e a imagem; sem o que enviar (já pago, regra mudou), cancela.
+        message.eventKind == SETTLE_TIME -> settlement.content(message.messageId)?.let { GroupContent(it.text, listOf(it.button), it.imageUrl) }
+        message.eventKind == GAME_CANCELLED -> cancelled(message, binding)
+        message.channel == "REMINDER" -> reminder(message, binding)
+        else -> GroupContent("Saqz · ${binding.groupName}\n${message.body}", emptyList())
+    }
+
+    /**
+     * Lista de presença do jogo. O corpo gravado na mensagem é o da central; no grupo a lista é remontada com o jogo e a
+     * lista de agora, no formato do WhatsApp. A linha de vínculo ("Ana colocou a lista do vôlei aqui…") leva em cima de tudo.
+     */
+    private fun reminder(message: PendingMessage, binding: Binding): GroupContent? {
+        val gameId = message.gameId ?: return null
         val code = message.code ?: return null
+        val game = communication.reminderGame(message.groupId, gameId) ?: return null
+        val list = whatsAppRoster(game, communication.reminderRoster(message.groupId, gameId))
+        val text = listOfNotNull(message.intro, "${binding.groupName}\n$list").joinToString("\n\n")
         val attendance = AttendanceLinkCode.from(code)
         return GroupContent(
             text,
             listOf(
                 WhatsAppGroupButton(CONFIRM_LABEL, links.confirm(attendance).toString()),
                 WhatsAppGroupButton(DECLINE_LABEL, links.decline(attendance).toString()),
+                WhatsAppGroupButton(GUEST_LABEL, links.guest(attendance).toString()),
             ),
         )
     }
+
+    /**
+     * Cancelamento: banner fixo, nome do grupo, aviso curto e o jogo (dia, hora e local) só no texto, sem botão. Sem o jogo
+     * (não deveria acontecer), segue o aviso gravado, que já diz dia e hora.
+     */
+    private fun cancelled(message: PendingMessage, binding: Binding): GroupContent {
+        val details = message.gameId?.let { cancelledGame(message.groupId, it) }
+        return GroupContent(gameCancelledGroupText(binding.groupName, details, message.body), emptyList(), banner(CANCELLED_BANNER))
+    }
+
+    private fun cancelledGame(groupId: UUID, gameId: UUID): String? = jdbc.sql(
+        "SELECT local_date, local_time, venue_name, venue_court FROM games WHERE id = :game AND group_id = :group",
+    ).param("game", gameId).param("group", groupId).query { rs, _ ->
+        gameDetails(
+            rs.getObject("local_date", LocalDate::class.java), rs.getObject("local_time", LocalTime::class.java),
+            rs.getString("venue_name"), rs.getString("venue_court"),
+        )
+    }.optional().orElse(null)
+
+    private fun banner(file: String) = "${linksDomain.trimEnd('/')}/assets/$file"
 
     private fun breakBinding(groupId: UUID) {
         jdbc.sql("UPDATE group_whatsapp_bindings SET broken_at = now(), updated_at = now() WHERE group_id = :groupId")
@@ -190,8 +233,8 @@ class JdbcNotificationWhatsAppGroup(
         val groupId: UUID, val whatsappJid: String, val groupName: String, val enabled: Boolean, val brokenAt: Instant?,
     )
     private data class PendingMessage(
-        val groupId: UUID, val channel: String, val gameId: UUID?, val body: String, val code: String?, val binding: Binding?,
-        val reminderOrigin: String?, val updatesMode: String, val settleButton: WhatsAppGroupButton? = null,
+        val messageId: UUID, val groupId: UUID, val channel: String, val gameId: UUID?, val body: String, val code: String?,
+        val binding: Binding?, val reminderOrigin: String?, val updatesMode: String, val eventKind: String? = null,
         val intro: String? = null,
     )
     /** [buttons] vazio é mensagem de texto; não-vazio vira botões, nunca embutidos no texto. */
@@ -200,5 +243,9 @@ class JdbcNotificationWhatsAppGroup(
     private companion object {
         const val CONFIRM_LABEL = ATTENDANCE_CONFIRM_LABEL
         const val DECLINE_LABEL = ATTENDANCE_DECLINE_LABEL
+        const val SETTLE_TIME = "SETTLE_TIME"
+        const val GAME_CANCELLED = "GAME_CANCELLED"
+        /** Banner fixo do cancelamento, em links-page/assets: dia, hora e local vão só no texto. */
+        const val CANCELLED_BANNER = "whatsapp-cancelado-v1.jpg"
     }
 }

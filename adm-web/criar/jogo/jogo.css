@@ -1,0 +1,100 @@
+/* Página do jogo (saqz.app/criar/jogo/): Chamar convidado e Pagar, abertas pelos botões do WhatsApp. Celular primeiro.
+   Usa os tokens e os componentes do criar.css (.btn, .campo, .entrada, .aviso, .salvando, .segmentado, .conversa, .bolha...)
+   e só define aqui o que é desta página, tudo com o prefixo .jg-. Faixa azul da marca em cima (logo, grupo e jogo), folha
+   branca embaixo; verde-limão só no detalhe pequeno do selo. */
+.jg { background: var(--papel); }
+.jg-app { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--papel); }
+.jg-azul { position: relative; overflow: hidden; background: var(--azul); color: var(--branco); }
+.jg-coluna { width: 100%; max-width: 560px; margin: 0 auto; }
+.jg-resto { flex: 1 0 auto; display: flex; flex-direction: column; }
+
+.jg-topo { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; min-height: 56px; padding: 6px 16px; }
+.jg-topo a { display: flex; border-radius: 8px; }
+.jg-topo a:focus-visible { outline: 2px solid var(--branco); outline-offset: 3px; }
+
+.jg-hero { display: flex; flex-direction: column; gap: 12px; padding: 8px 16px 52px; }
+.jg-hero .bola-fundo { right: -70px; top: -40px; }
+.jg-hero .selo { max-width: 100%; }
+.jg-hero .selo > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.jg-hero h1 {
+  position: relative; margin: 0; color: var(--branco);
+  font-family: Anybody, "Arial Black", Inter, sans-serif; font-stretch: 110%; font-weight: 800;
+  font-size: clamp(30px, 9vw, 40px); line-height: 1.08; letter-spacing: -0.03em; overflow-wrap: anywhere;
+}
+.jg-hero-sub { position: relative; display: flex; flex-direction: column; gap: 2px; margin: 0; font-size: 16px; line-height: 22px; font-weight: 500; color: rgba(255, 255, 255, 0.92); overflow-wrap: anywhere; }
+.jg-hero-sub span:empty { display: none; }
+
+.jg-folha {
+  position: relative; flex: 1 0 auto; display: flex; flex-direction: column; gap: 18px;
+  margin-top: -28px; padding: 20px 16px calc(32px + env(safe-area-inset-bottom, 0px));
+  background: var(--branco); border-radius: 24px 24px 0 0; box-shadow: 0 -6px 20px rgba(14, 23, 56, 0.08);
+}
+@media (min-width: 760px) {
+  .jg-hero { padding: 24px 32px 64px; gap: 14px; }
+  .jg-topo { padding: 14px 32px; min-height: 72px; }
+  .jg-folha { flex: none; margin-bottom: 48px; padding: 32px 32px 36px; border: 1px solid var(--linha); border-radius: 24px; box-shadow: 0 12px 36px rgba(14, 23, 56, 0.10); }
+}
+
+.jg-conta { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding-bottom: 4px; border-bottom: 1px solid var(--linha); font-size: 14px; line-height: 20px; color: var(--apoio); }
+.jg-conta span { max-width: 100%; overflow-wrap: anywhere; }
+.jg-conta .link { min-height: 44px; padding: 0; margin: 0; justify-content: flex-start; font-size: 14px; }
+
+.jg-tela { display: flex; flex-direction: column; gap: 18px; }
+.jg-tela > div:not([hidden], .aviso, .cartao, .salvando), .jg-tela > form:not([hidden]) { display: flex; flex-direction: column; gap: 16px; }
+.jg-passo { display: flex; flex-direction: column; gap: 6px; }
+.jg-passo h2, .jg-tela h2 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.jg-passo h2:focus, .jg-tela h2:focus, .jg-tela strong:focus { outline: none; }
+.jg-form { display: flex; flex-direction: column; gap: 16px; }
+.jg-acoes { display: flex; flex-direction: column; gap: 10px; }
+.jg-info { display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 21px; color: #344360; }
+.jg-info p { margin: 0; }
+.jg-ok { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; line-height: 20px; font-weight: 700; color: var(--verde); }
+
+.entrada select { flex: 1; min-width: 0; height: 50px; padding: 0; border: 0; background: transparent; font-size: 16px; line-height: 22px; outline: none; appearance: none; -webkit-appearance: none; cursor: pointer; }
+.entrada:has(select) { position: relative; }
+.entrada:has(select)::after { content: ""; flex: none; width: 8px; height: 8px; margin-right: 4px; border-right: 2px solid var(--icone); border-bottom: 2px solid var(--icone); transform: rotate(45deg) translateY(-2px); pointer-events: none; }
+.entrada input:disabled, .entrada select:disabled { opacity: 0.6; cursor: wait; }
+
+.jg-caixa { display: flex; flex-direction: column; gap: 12px; }
+.jg-caixa[hidden] { display: none; }
+.jg-caixa .bolha { max-width: 100%; }
+.bolha-texto { overflow-wrap: anywhere; }
+
+/* Pagamento */
+.jg-resumo { gap: 10px; }
+.jg-linhas { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.jg-linhas li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 15px; line-height: 20px; }
+.jg-linhas li span { min-width: 0; overflow-wrap: anywhere; }
+.jg-linhas li strong { flex: none; font-variant-numeric: tabular-nums; }
+.jg-linhas:not([hidden]) + .jg-total { padding-top: 10px; border-top: 1px solid var(--linha); }
+.jg-total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; }
+.jg-total strong { font-size: 26px; line-height: 30px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.jg-pagamento { display: flex; flex-direction: column; gap: 16px; }
+.jg-pagamento > div:not([hidden], .aviso, .salvando) { display: flex; flex-direction: column; gap: 14px; }
+.jg-pagamento fieldset { margin: 0; }
+.jg-metodo { display: flex; flex-direction: column; gap: 14px; }
+.jg-metodo > div:not([hidden]), #pix-depois:not([hidden]) { display: flex; flex-direction: column; gap: 16px; }
+.jg-recorrencia .aviso-corpo { gap: 6px; }
+.jg-dados { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; font-weight: 400; }
+.jg-dados dt { color: var(--apoio); }
+.jg-dados dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.jg-dados:empty { display: none; }
+.jg-qr { align-self: center; width: min(78%, 260px); padding: 10px; background: var(--branco); border: 1px solid var(--linha); border-radius: 16px; }
+.jg-qr img { display: block; width: 100%; height: auto; aspect-ratio: 1; image-rendering: pixelated; }
+.jg-pagamento textarea {
+  width: 100%; min-height: 96px; padding: 12px 14px; border: 1px solid var(--linha); border-radius: 12px; background: #F7F8FB; color: var(--tinta);
+  font: 500 13px/18px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; word-break: break-all; resize: none;
+}
+.jg-pagamento textarea:focus { border-color: var(--azul); outline: 3px solid rgba(6, 56, 223, 0.18); }
+.jg-espera { display: flex; flex-direction: column; gap: 10px; }
+.jg .giro { flex: none; }
+.jg-espera .salvando { font-weight: 500; justify-content: flex-start; min-height: 0; padding: 4px 0; text-align: left; line-height: 21px; }
+.jg-espera .link { align-self: center; }
+a.btn { text-decoration: none; }
+
+.jg .passos { margin: 0; }
+.jg .acoes .btn-apple, .jg .acoes .btn { width: 100%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .giro { animation-duration: 3s; }
+}

@@ -82,17 +82,28 @@ class WhatsAppLinkedListIntegrationTest {
         val sent = drain()
         val (text, buttons) = sent.single()
         val date = LocalDate.now(zone).plusDays(2)
-        val expected = Regex(
-            Regex.escape(
-                "*Ana Souza colocou a lista do vôlei aqui. Toque em Vou para confirmar.*\n\n" +
-                    "Vôlei do CERET\nJogo: ${gameSchedule(date, LocalTime.of(20, 0))}\nLocal: Arena Central\n",
-            ) + "Prioridade dos mensalistas até \\S+ \\d{2}h\\d{2}\n" +
-                Regex.escape("Vagas: 1/12\n\n✅ Confirmados:\nAna Souza"),
+        val weekday = gameSchedule(date, LocalTime.of(20, 0)).substringBefore(",")
+        val slots = (2..12).joinToString("\n") { "$it." }
+        // A linha de quem ligou, o nome do grupo, o jogo, o local, o endereço, a prioridade (prazo 14h, antes do jogo) e a lista.
+        assertEquals(
+            "*Ana Souza colocou a lista do vôlei aqui. Toque em Vou para confirmar.*\n\n" +
+                "Vôlei do CERET\n📅 *Jogo:* ${gameSchedule(date, LocalTime.of(20, 0))}\n📍 *Local:* Arena Central\nRua 100\n" +
+                "*Prioridade dos Mensalistas* até *$weekday às 14:00*.\n*Vagas:* 1/12\n\n" +
+                "✅ *Confirmados:*\n1. Ana Souza\n$slots",
+            text,
         )
-        assertTrue(expected.matches(text), text)
+        assertFalse(text.contains("https://"), text)
         val code = jdbc.sql("SELECT code FROM notification_attendance_links").query(String::class.java).single()
         assertEquals(
-            listOf("https://links.saqz.app/attendance/$code", "https://links.saqz.app/attendance/$code?saqz_intent=decline"),
+            listOf("😍 Vou, me confirma!", "😢 Não conseguirei ir!", "👥 Chamar convidado"),
+            buttons.map { it.label },
+        )
+        assertEquals(
+            listOf(
+                "https://links.saqz.app/attendance/$code",
+                "https://links.saqz.app/attendance/$code?saqz_intent=decline",
+                "https://saqz.app/criar/jogo/?convidado=$code",
+            ),
             buttons.map { it.url },
         )
         assertEquals("ACCEPTED", queueStatus())

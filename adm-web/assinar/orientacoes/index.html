@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f5f0">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Regularizar assinatura · Saqz</title>
+  <style>
+    @font-face { font-family: Inter; src: url(/assets/inter-var.ttf); font-display: swap; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f4f5f0; color: #071025; font: 1rem/1.5 Inter, sans-serif; }
+    main { max-width: 34rem; margin: 0 auto; padding: clamp(1.5rem, 6vh, 4rem) 1.25rem; }
+    h1 { font-size: clamp(1.75rem, 6vw, 2.25rem); line-height: 1.1; letter-spacing: -.04em; margin: 1.8rem 0 .75rem; }
+    h2 { font-size: 1.2rem; margin: 0; }
+    p { margin: 0; color: #434d60; }
+    section { background: white; border-radius: 1.25rem; padding: 1.5rem; margin: 1.25rem 0; }
+    ol { list-style: none; padding: 0; margin: 1.25rem 0; counter-reset: step; }
+    li { margin: 1rem 0; position: relative; padding-left: 2.4rem; counter-increment: step; }
+    li::before { content: counter(step); position: absolute; left: 0; width: 1.6rem; text-align: center;
+      font-size: .9rem; line-height: 1.6rem; background: #eaf0ff; color: #0638df; font-weight: 700; border-radius: 50%; }
+    a { display: block; padding: .9rem; background: #0638df; color: white; text-align: center;
+      text-decoration: none; font-weight: 650; border-radius: .85rem; }
+    a:hover, a:focus-visible { background: #052bb3; }
+    aside { font-size: .92rem; color: #434d60; padding: 0 .25rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="/criar/saqz-logo.svg" alt="Saqz" width="108" height="32">
+    <h1>Regularize sua assinatura</h1>
+    <p>Use a mesma conta da loja em que você assinou o Saqz. Assim você evita uma segunda assinatura.</p>
+    <section id="apple">
+      <h2>App Store</h2>
+      <ol>
+        <li>Nos <strong>Ajustes</strong> do iPhone, toque no seu nome.</li>
+        <li>Abra <strong>Pagamento e Entrega</strong> e confira os dados do pagamento.</li>
+        <li>Atualize o método ou adicione outro. Confira se a cobrança pendente foi resolvida.</li>
+      </ol>
+      <a href="https://support.apple.com/pt-br/118284">Ver instruções da Apple</a>
+    </section>
+    <section id="google">
+      <h2>Google Play</h2>
+      <ol>
+        <li>Abra a área de <strong>Assinaturas</strong> do Google Play na conta que você usou para assinar.</li>
+        <li>Selecione <strong>Saqz</strong> e abra <strong>Gerenciar</strong>.</li>
+        <li>Escolha <strong>Atualizar</strong> e siga as instruções para alterar a forma de pagamento.</li>
+      </ol>
+      <a href="https://support.google.com/googleplay/answer/7018481?hl=pt-BR">Ver instruções do Google</a>
+    </section>
+    <aside>Já pagou? Confira a situação da assinatura na loja antes de tentar novamente.</aside>
+  </main>
+  <script>
+    const loja = new URLSearchParams(location.search).get('loja');
+    document.getElementById('apple').hidden = loja === 'google';
+    document.getElementById('google').hidden = loja === 'apple';
+  </script>
+</body>
+</html>

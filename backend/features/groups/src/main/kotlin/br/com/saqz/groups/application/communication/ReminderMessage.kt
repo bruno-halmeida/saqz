@@ -39,17 +39,23 @@ fun linkedListIntro(name: String, modality: GroupModality?): String {
     return "*$who colocou a lista do $sport aqui. Toque em Vou para confirmar.*"
 }
 
-/** Botões de presença do lembrete no grupo do WhatsApp; no "Eu mando a lista" viram linhas do texto, cada uma com o link. */
+/**
+ * Botões de presença do lembrete no grupo do WhatsApp (Vou, Não vou e Chamar convidado); no "Eu mando a lista" viram
+ * linhas do texto, cada uma com o link.
+ */
 const val ATTENDANCE_CONFIRM_LABEL = "😍 Vou, me confirma!"
+const val GUEST_LABEL = "👥 Chamar convidado"
 const val ATTENDANCE_DECLINE_LABEL = "😢 Não conseguirei ir!"
 
 /**
  * A lista que o organizador manda ele mesmo no grupo do WhatsApp ("Eu mando a lista", quadro Nova-lista-eu-mando do
- * onboarding na web): "*Lista do Vôlei de quinta*", o corpo do "Avisar" e os dois botões do lembrete como texto, cada um
- * seguido do link (o WhatsApp torna o link tocável). O "Vou" continua levando a `links.saqz.app/attendance/<código>`.
+ * onboarding na web): "*Lista do Vôlei de quinta*", a lista do jogo ([whatsAppRoster]) e os botões do lembrete como texto,
+ * cada um seguido do link (o WhatsApp torna o link tocável). O "Vou" continua levando a `links.saqz.app/attendance/<código>`;
+ * o "Chamar convidado" ([guestUrl]) abre o formulário do jogo no site e só entra quando há o link.
  */
-fun sharedListText(groupName: String, body: String, confirmUrl: String, declineUrl: String): String =
-    "*Lista do ${groupName.trim()}*\n$body\n\n$ATTENDANCE_CONFIRM_LABEL\n$confirmUrl\n\n$ATTENDANCE_DECLINE_LABEL\n$declineUrl"
+fun sharedListText(groupName: String, body: String, confirmUrl: String, declineUrl: String, guestUrl: String? = null): String =
+    "*Lista do ${groupName.trim()}*\n$body\n\n$ATTENDANCE_CONFIRM_LABEL\n$confirmUrl\n\n$ATTENDANCE_DECLINE_LABEL\n$declineUrl" +
+        guestUrl?.let { "\n\n$GUEST_LABEL\n$it" }.orEmpty()
 
 /** Aviso de cancelamento: "O jogo de quarta 14/10 às 20h30 foi cancelado." */
 fun gameCancelledBody(localDate: LocalDate, localTime: LocalTime): String =
@@ -122,6 +128,10 @@ fun reminderBody(game: ReminderGame, roster: ReminderRoster, now: Instant = Inst
             append("\n\n").append(label).append(":\n").append(lines.joinToString("\n"))
         }
     }
+    return clipRoster(body)
+}
+
+private fun clipRoster(body: String): String {
     if (body.length <= REMINDER_BODY_LIMIT) return body
     val suffix = "\n…"
     val clipped = body.take(REMINDER_BODY_LIMIT - suffix.length)
@@ -204,3 +214,52 @@ fun rosterDigest(roster: ReminderRoster): String {
 }
 
 private fun two(value: Int) = value.toString().padStart(2, '0')
+
+/**
+ * A lista de presença como o grupo do WhatsApp a recebe; a central e o push seguem com o [reminderBody]. Traz o jogo, o local
+ * e a quadra ([gameDetails]), o endereço, a prioridade dos mensalistas só enquanto o prazo ainda vale e vem antes do jogo, as
+ * vagas e as listas. Os confirmados saem numerados até a capacidade (no 5-1, as vagas de cada posição, cada uma com o seu
+ * número); a espera nunca leva número. Não há rótulo de observação.
+ */
+fun whatsAppRoster(game: ReminderGame, roster: ReminderRoster, now: Instant = Instant.now()): String {
+    val layout = roster.layout?.copy(numberedWaitlist = false) ?: RosterLayout(
+        GameSystem.SIX_ZERO, emptyMap(), roster.confirmed.map { RosterEntry(it) },
+        roster.waitlisted.map { RosterEntry(it) }, roster.declined.map { RosterEntry(it) }, false,
+    )
+    val deadline = game.confirmationDeadline
+    return clipRoster(buildString {
+        append(gameDetails(game.localDate, game.localTime, game.venue, game.court))
+        game.address?.trim()?.takeIf { it.isNotEmpty() }?.let { append("\n$it") }
+        if (game.mensalistaPriority && deadline != null && now < deadline &&
+            (game.startsAt == null || deadline < game.startsAt)
+        ) {
+            val until = deadline.atZone(SAO_PAULO)
+            val day = WEEKDAYS[until.dayOfWeek.value - 1]
+            append("\n*Prioridade dos Mensalistas* até *$day às ${two(until.hour)}:${two(until.minute)}*.")
+        }
+        game.capacity?.let {
+            append("\n*Vagas:* ${roster.confirmed.size}/$it")
+            if (roster.confirmed.size >= it) append(" · Lista completa")
+        }
+        layoutSections(layout, game.capacity).forEach { (label, names) ->
+            val heading = when (label) {
+                "✅ Confirmados" -> "✅ *Confirmados:*"
+                "🕒 Lista de espera" -> "⏱️ *Lista de espera:*"
+                else -> "❌ *Fora:*"
+            }
+            append("\n\n$heading\n").append(names.joinToString("\n"))
+        }
+    })
+}
+
+/** Dia, hora e local do jogo em duas linhas (a quadra depois do local), como no corpo da lista e do cancelamento. */
+fun gameDetails(day: LocalDate, time: LocalTime, venue: String, court: String?): String =
+    "📅 *Jogo:* ${gameSchedule(day, time)}\n📍 *Local:* $venue" +
+        court?.trim()?.takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty()
+
+/**
+ * Texto do cancelamento no grupo do WhatsApp, sob o banner fixo: o nome do grupo, o aviso curto e o jogo ([details], de
+ * [gameDetails]) com dia, hora e local. Sem o jogo, vale o aviso gravado ([fallback]), que já diz dia e hora.
+ */
+fun gameCancelledGroupText(groupName: String, details: String?, fallback: String): String =
+    "${groupName.trim()}\n" + (details?.let { "O jogo abaixo foi *cancelado*.\n\n$it" } ?: fallback)

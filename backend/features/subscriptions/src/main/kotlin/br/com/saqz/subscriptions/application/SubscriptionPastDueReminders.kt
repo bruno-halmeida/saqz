@@ -55,8 +55,8 @@ interface SubscriptionPastDueRepository {
 /**
  * Job diário: no dia do vencimento sem pagamento, três dias depois e no último dia da carência, o dono recebe, uma vez por marco, o
  * aviso de pagamento pendente na central, no push e no WhatsApp. Para sozinho quando ele paga, cancela ou os grupos congelam.
- * Nas lojas não há link: o texto manda atualizar a forma de pagamento. Onde a origem não informa o vencimento (Google Play), só o
- * último dia é avisado.
+ * Nas lojas não há link na central: o texto manda atualizar a forma de pagamento. Onde a origem não informa o vencimento (Google Play),
+ * só o último dia é avisado. O WhatsApp é o desenho com botão web ([pastDueWhatsApp]); a central e o push seguem o [pastDueMessage].
  */
 class SubscriptionPastDueReminders(
     private val repository: SubscriptionPastDueRepository,
@@ -84,7 +84,8 @@ class SubscriptionPastDueReminders(
                         JobLog.item("subscription_past_due", "reminder_skipped_paid", "userId" to subscription.ownerUserId, "milestone" to milestone)
                         return@forEach
                     }
-                    is InvoiceLookup.Link -> invoice.url
+                    // Só link do próprio Asaas, em https: qualquer outro vira "sem link" na central e no WhatsApp.
+                    is InvoiceLookup.Link -> safeInvoiceUrl(invoice.url)
                 }
             } else {
                 null
@@ -96,7 +97,7 @@ class SubscriptionPastDueReminders(
                 JobLog.itemFailed("subscription_past_due", "reminder_not_published", "NOT_PUBLISHED", "userId" to subscription.ownerUserId, "milestone" to milestone)
                 return@forEach
             }
-            runCatching { whatsApp.send(subscription.ownerUserId, message.body) }
+            runCatching { whatsApp.send(subscription.ownerUserId, pastDueWhatsApp(milestone, subscription, link, today, zone)) }
             JobLog.item("subscription_past_due", "reminder_sent", "userId" to subscription.ownerUserId, "milestone" to milestone, "provider" to subscription.provider)
             sent++
         }
@@ -159,6 +160,65 @@ fun pastDueMessage(milestone: Int, provider: PastDueProvider, link: String?): Pa
         )
     }
 }
+
+/**
+ * Orientações do site para regularizar a assinatura da loja de origem, sem iniciar outra compra nem abrir o app. Páginas da própria
+ * loja (apps.apple.com, play.google.com) não servem: o celular as abre no aplicativo da loja.
+ */
+const val APP_STORE_GUIDANCE_URL = "https://saqz.app/assinar/orientacoes/?loja=apple"
+const val GOOGLE_PLAY_GUIDANCE_URL = "https://saqz.app/assinar/orientacoes/?loja=google"
+
+/**
+ * WhatsApp de um marco do atraso, conforme o desenho aprovado: título em negrito, assinatura com vencimento e último dia de
+ * lista ativa (datas reais da carência), o que fazer e um botão web. O texto nunca traz URL.
+ *
+ * Site (Asaas): "Abrir fatura" aponta direto para a fatura vencida, só quando [invoiceUrl] é um link válido e seguro (sem ele o
+ * aviso sai em texto, sem botão). Lojas: o texto manda atualizar a forma de pagamento na loja de origem e o botão "Ver orientações"
+ * leva à página de orientações do site daquela loja, sem iniciar outra cobrança nem abrir o app. O vencimento só aparece quando a
+ * origem o informa (o Google Play não) e o horário do fim só nas lojas, onde acompanha a compra.
+ */
+internal fun pastDueWhatsApp(
+    milestone: Int,
+    subscription: PastDueSubscription,
+    invoiceUrl: String?,
+    today: LocalDate,
+    zone: ZoneId = TRIAL_ZONE,
+): ReminderWhatsAppMessage {
+    val step = when (milestone) { PAST_DUE_DAY_ZERO -> 0; PAST_DUE_DAY_THREE -> 1; else -> 2 }
+    val title = when {
+        step == 0 -> "💳 Pagamento pendente"
+        step == 1 -> "💳 Sua assinatura segue pendente"
+        today < subscription.lastDay -> "⏰ Seu prazo termina amanhã"
+        else -> "⏰ Último dia para regularizar"
+    }
+    val store = subscription.provider != PastDueProvider.ASAAS
+    val until = subscription.accessEndsAt?.takeIf { store }
+        ?.let { " ${clockPreposition(it, zone)} *${formatClock(it, zone)}*" }.orEmpty()
+    val summary = buildList {
+        add("*Assinatura do Saqz*")
+        subscription.dueDay?.let { add("📅 Vencimento: *${formatDate(it)}*") }
+        add("📋 Listas ativas até *${formatDate(subscription.lastDay)}*$until")
+    }.joinToString("\n")
+    val lead = when (step) {
+        0 -> "Para manter os envios no WhatsApp, "
+        1 -> "Para evitar que as listas sejam pausadas, "
+        else -> "Para que o Saqz continue enviando as listas, "
+    }
+    val action = when (subscription.provider) {
+        PastDueProvider.ASAAS -> if (step == 2 && today == subscription.lastDay) "pague a fatura hoje." else "pague a fatura da assinatura."
+        PastDueProvider.APP_STORE -> "atualize a forma de pagamento na App Store."
+        PastDueProvider.GOOGLE_PLAY -> "atualize a forma de pagamento no Google Play."
+    }
+    val button = when (subscription.provider) {
+        PastDueProvider.ASAAS -> safeInvoiceUrl(invoiceUrl)?.let { ReminderWhatsAppButton("Abrir fatura", it) }
+        PastDueProvider.APP_STORE -> ReminderWhatsAppButton("Ver orientações", APP_STORE_GUIDANCE_URL)
+        PastDueProvider.GOOGLE_PLAY -> ReminderWhatsAppButton("Ver orientações", GOOGLE_PLAY_GUIDANCE_URL)
+    }
+    return ReminderWhatsAppMessage("*$title*\n\n$summary\n\n$lead$action", button)
+}
+
+/** "22/12". */
+private fun formatDate(date: LocalDate): String = "%02d/%02d".format(date.dayOfMonth, date.monthValue)
 
 /** Resultado da conferência da fatura vencida da mensalidade. */
 sealed interface InvoiceLookup {

@@ -3,7 +3,10 @@ package br.com.saqz.groups.application.communication
 import java.util.UUID
 
 /** Rótulo e URL de um botão de menu na mensagem do grupo. */
-data class WhatsAppGroupButton(val label: String, val url: String)
+data class WhatsAppGroupButton(val label: String, val url: String, val copy: Boolean = false) {
+    fun choice(): String = if (copy) "$label|copy:$url" else "$label|$url"
+    override fun toString() = "WhatsAppGroupButton(label=$label, copy=$copy)"
+}
 
 /**
  * Entrega de uma mensagem de grupo (NOTICE/REMINDER) ao grupo do WhatsApp vinculado.

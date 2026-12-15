@@ -105,8 +105,13 @@ test('datas como a lista do WhatsApp e o Pronto escrevem', () => {
 test('exemplo da lista que chega no grupo (Nova-zap-lista): linha de cima, jogo e o dono confirmado', () => {
   const ex = L.exemploDaLista({ dono: 'Ana Souza', modalidade: 'COURT_VOLLEYBALL', data: '2026-12-03', hora: '20:00:00', local: 'Arena Central', vagas: 12 });
   assert.equal(ex.intro, 'Ana Souza colocou a lista do vôlei aqui. Toque em Vou para confirmar.');
-  assert.deepEqual(ex.linhas, ['Jogo: quinta, 03/12 às 20:00', 'Local: Arena Central', 'Vagas: 1/12']);
-  assert.deepEqual(ex.confirmados, ['Ana Souza']);
+  assert.equal(ex.jogo, 'quinta, 03/12 às 20:00');
+  assert.equal(ex.local, 'Arena Central');
+  assert.equal(ex.vagas, '1/12');
+  assert.deepEqual(ex.confirmados, ['1. Ana Souza', '2.', '3.', '4.', '5.', '6.', '7.', '8.', '9.', '10.', '11.', '12.']);
+  const comQuadra = L.exemploDaLista({ local: 'Arena Sol', quadra: 'Quadra 2', endereco: 'Rua A, 4' });
+  assert.equal(comQuadra.local, 'Arena Sol · Quadra 2');
+  assert.equal(comQuadra.endereco, 'Rua A, 4');
   assert.match(L.exemploDaLista({ dono: '', modalidade: 'FOOTVOLLEY', data: '2026-12-03', hora: '20:00' }).intro,
     /^Você colocou a lista do futevôlei aqui\./);
 });

@@ -8,6 +8,8 @@ import br.com.saqz.groups.application.communication.GroupCommunicationService
 import br.com.saqz.groups.application.communication.MessageChannel
 import br.com.saqz.groups.application.communication.NotificationWhatsAppGroupSender
 import br.com.saqz.groups.application.communication.WhatsAppDelivery
+import br.com.saqz.groups.application.communication.WhatsAppGroupButton
+import br.com.saqz.groups.application.communication.gameSchedule
 import br.com.saqz.groups.application.communication.rosterDigest
 import br.com.saqz.groups.domain.attendance.GameSystem
 import br.com.saqz.groups.application.whatsapp.WhatsAppGroupDirectory
@@ -142,6 +144,62 @@ class AttendanceUpdatesModeIntegrationTest {
         println("CORPO 6-0:\n$body")
     }
 
+    @Test fun `the WhatsApp group gets the confirmed numbered and the waitlist without numbers even when the central numbers it`() {
+        jdbc.sql("UPDATE access_groups SET game_system = 'SIX_ZERO', mensalista_priority = false").update()
+        val game = game(capacity = 3)
+        attend(game, member("Ana"), "CONFIRMED")
+        attend(game, member("Caio"), "WAITLISTED")
+        attend(game, member("Duda"), "DECLINED")
+        val central = service.remind(owner, group, game, UUID.randomUUID()).success().body
+        // A central e o push seguem com o corpo de sempre: espera numerada em FIFO puro.
+        assertTrue(central.endsWith("🕒 Lista de espera:\n1. Caio\n\n❌ Fora:\nDuda"), central)
+        val text = delivered().single()
+        assertEquals(
+            "Vôlei\n📅 *Jogo:* ${scheduleOf(game)}\n📍 *Local:* Arena\nRua 100\n*Vagas:* 1/3\n\n" +
+                "✅ *Confirmados:*\n1. Ana\n2.\n3.\n\n⏱️ *Lista de espera:*\nCaio\n\n❌ *Fora:*\nDuda",
+            text,
+        )
+    }
+
+    @Test fun `the WhatsApp group lists a five one game by position with the vacancies numbered inside each one`() {
+        jdbc.sql("UPDATE access_groups SET game_system = 'FIVE_ONE'").update()
+        jdbc.sql("""INSERT INTO group_position_slots(group_id, position, slots) VALUES
+            (:g, 'LEVANTADOR', 1), (:g, 'PONTA', 2), (:g, 'CENTRAL', 2), (:g, 'OPOSTO', 1), (:g, 'LIBERO', 0)""")
+            .param("g", group).update()
+        val game = game()
+        attend(game, member("Ana"), "CONFIRMED", "PONTA")
+        attend(game, member("Bia"), "CONFIRMED", "LEVANTADOR")
+        attend(game, member("Caio"), "WAITLISTED", "LEVANTADOR")
+        attend(game, member("Duda"), "DECLINED", "CENTRAL")
+        attend(game, member("Edu"), "DECLINED")
+        service.remind(owner, group, game, UUID.randomUUID()).success()
+        val text = delivered().single()
+        assertTrue(
+            text.endsWith(
+                "*Vagas:* 2/6\n\n✅ *Confirmados:*\nLevantadores(as):\n1. Bia\n\nPonteiros(as):\n1. Ana\n2.\n\nCentrais:\n1.\n2.\n\nOpostos(as):\n1.\n\n" +
+                    "⏱️ *Lista de espera:*\nLevantadores(as):\nCaio\n\n❌ *Fora:*\nCentrais:\nDuda\n\nSem posição:\nEdu",
+            ),
+            text,
+        )
+        assertTrue(Regex("\\n\\*Prioridade dos Mensalistas\\* até \\*\\S+ às \\d{2}:\\d{2}\\*\\.\\n\\*Vagas:\\* 2/6").containsMatchIn(text), text)
+    }
+
+    @Test fun `the scheduled list and the change list reach the group in the same format, with the three buttons`() {
+        val scheduled = game()
+        attend(scheduled, member("Ana"), "CONFIRMED")
+        assertEquals(1, service.remindAutomatically())
+        val scheduledText = deliveredFull().single()
+        assertEquals(3, scheduledText.second.size)
+        assertTrue(scheduledText.first.startsWith("Vôlei\n📅 *Jogo:* ${scheduleOf(scheduled)}\n📍 *Local:* Arena\nRua 100\n"), scheduledText.first)
+
+        mode("ON_CHANGE")
+        assertEquals(1, service.remindOnChanges())
+        val changeText = deliveredFull().single()
+        assertEquals(scheduledText.first, changeText.first)
+        assertEquals(scheduledText.second.map { it.label }, changeText.second.map { it.label })
+        assertEquals(listOf("😍 Vou, me confirma!", "😢 Não conseguirei ir!", "👥 Chamar convidado"), changeText.second.map { it.label })
+    }
+
     @Test fun `a five one game prints each list by position and the waitlist without numbers under monthly priority`() {
         jdbc.sql("UPDATE access_groups SET game_system = 'FIVE_ONE'").update()
         jdbc.sql("""INSERT INTO group_position_slots(group_id, position, slots) VALUES
@@ -199,6 +257,18 @@ class AttendanceUpdatesModeIntegrationTest {
         assertNull(repository.reminderRoster(group, game).layout)
         println("CORPO legado:\n$body")
     }
+
+    private fun delivered(): List<String> = deliveredFull().map { it.first }
+
+    private fun deliveredFull(): List<Pair<String, List<WhatsAppGroupButton>>> {
+        val sent = mutableListOf<Pair<String, List<WhatsAppGroupButton>>>()
+        queue.drain(NotificationWhatsAppGroupSender { _, _, text, buttons -> sent += text to buttons; WhatsAppDelivery.Accepted }, MemberDirectory)
+        return sent
+    }
+
+    private fun scheduleOf(game: UUID): String = jdbc.sql("SELECT local_date, local_time FROM games WHERE id = :g").param("g", game)
+        .query { rs, _ -> gameSchedule(rs.getObject("local_date", java.time.LocalDate::class.java), rs.getObject("local_time", java.time.LocalTime::class.java)) }
+        .single()
 
     private fun mode(value: String) = jdbc.sql("UPDATE access_groups SET attendance_updates_mode = :m").param("m", value).update()
 

@@ -5,8 +5,12 @@ import br.com.saqz.groups.application.attendance.share.AttendanceLinkFactory
 import org.springframework.web.util.UriComponentsBuilder
 import java.net.URI
 
-class PublicAttendanceLinkFactory(private val linksDomain: URI) : AttendanceLinkFactory {
+class PublicAttendanceLinkFactory(
+    private val linksDomain: URI,
+    private val webDomain: URI = URI("https://saqz.app"),
+) : AttendanceLinkFactory {
     init {
+        require(webDomain.scheme == "https" && !webDomain.host.isNullOrBlank() && webDomain.userInfo == null)
         require(linksDomain.scheme.equals("https", ignoreCase = true)) { "Links domain must use HTTPS" }
         require(!linksDomain.host.isNullOrBlank()) { "Links domain must have a host" }
         require(linksDomain.port == -1) { "Links domain must not specify a port" }
@@ -31,6 +35,9 @@ class PublicAttendanceLinkFactory(private val linksDomain: URI) : AttendanceLink
             .queryParam(INTENT_PARAMETER, DECLINE_INTENT)
             .build()
             .toUri()
+
+    override fun guest(code: AttendanceLinkCode): URI =
+        webDomain.resolve("/criar/jogo/?convidado=${code.value}")
 
     companion object {
         const val INTENT_PARAMETER = "saqz_intent"

@@ -8,6 +8,9 @@ import br.com.saqz.groups.adapter.input.http.GroupWhatsAppBindingController
 import br.com.saqz.groups.adapter.input.http.VerifiedGroupActorResolver
 import br.com.saqz.groups.adapter.output.jdbc.communication.JdbcNotificationWhatsApp
 import br.com.saqz.groups.adapter.output.jdbc.communication.JdbcNotificationWhatsAppGroup
+import br.com.saqz.groups.adapter.output.jdbc.communication.JdbcWhatsAppSettlement
+import br.com.saqz.sharedkernel.group.GroupReceivables
+import java.time.Clock
 import br.com.saqz.groups.adapter.output.jdbc.group.read.JdbcGroupReadRepository
 import br.com.saqz.groups.adapter.output.jdbc.transaction.JdbcTransactionRunner
 import br.com.saqz.groups.adapter.output.jdbc.whatsapp.JdbcAdminContactTargets
@@ -71,10 +74,18 @@ class NotificationWhatsAppConfiguration {
     @Bean fun notificationWhatsAppWorker(queue: JdbcNotificationWhatsApp, sender: NotificationWhatsAppSender) =
         NotificationWhatsAppWorker(queue, sender)
 
+    @Bean fun whatsAppSettlement(dataSource: DataSource, receivables: GroupReceivables, clock: Clock,
+        @Value("\${saqz.links.domain}") linksDomain: String) =
+        JdbcWhatsAppSettlement(dataSource, linksDomain, receivables, clock)
+
+    @Bean fun manualPixReminders(settlement: JdbcWhatsAppSettlement, features: ObjectProvider<FeatureFlags>) =
+        ManualPixReminders(settlement, features)
+
     @Bean fun notificationWhatsAppGroupQueue(dataSource: DataSource, transaction: JdbcTransactionRunner,
+        settlement: JdbcWhatsAppSettlement,
         links: br.com.saqz.groups.adapter.output.link.PublicAttendanceLinkFactory,
         @Value("\${saqz.links.domain}") linksDomain: String) =
-        JdbcNotificationWhatsAppGroup(dataSource, transaction, links, "${linksDomain.trimEnd('/')}/assets/whatsapp-acerto.jpg")
+        JdbcNotificationWhatsAppGroup(dataSource, transaction, links, linksDomain, settlement)
     @Bean fun notificationWhatsAppGroupSender(
         client: UazapiClient,
         @Value("\${saqz.links.domain}") linksDomain: String,
@@ -186,5 +197,14 @@ class NotificationWhatsAppGroupWorker(
     @Scheduled(fixedDelayString = "\${saqz.notifications.whatsapp.group-delay-ms:15000}")
     fun run() {
         JobLog.frequent("notification_whatsapp_group", { queue.drain(sender, directory) }) { mapOf("processed" to it.processed, "delivered" to it.delivered, "failed" to it.failed) }
+    }
+}
+
+class ManualPixReminders(private val settlement: JdbcWhatsAppSettlement, private val features: ObjectProvider<FeatureFlags>) {
+    @Scheduled(fixedDelayString = "\${saqz.receivables.settle-time-delay-ms:60000}")
+    fun run() {
+        if (whatsAppFlagOn(features)) {
+            JobLog.frequent("whatsapp_manual_pix", { settlement.enqueueManual() }) { mapOf("ran" to 1) }
+        }
     }
 }

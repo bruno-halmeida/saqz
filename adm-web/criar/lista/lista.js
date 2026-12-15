@@ -238,13 +238,16 @@
       data: jogo.localDate,
       hora: jogo.localTime,
       local: jogo.venue && jogo.venue.name,
+      quadra: jogo.venue && jogo.venue.court,
+      endereco: jogo.venue && jogo.venue.address,
       vagas: jogo.capacity,
     });
     todos('[data-exemplo="intro"]').forEach(function (el) { el.textContent = exemplo.intro; });
-    todos('[data-exemplo="jogo"]').forEach(function (el) { el.textContent = exemplo.linhas[0]; });
-    todos('[data-exemplo="local"]').forEach(function (el) { el.textContent = exemplo.linhas[1]; });
-    todos('[data-exemplo="vagas"]').forEach(function (el) { el.textContent = exemplo.linhas[2]; });
-    todos('[data-exemplo="dono"]').forEach(function (el) { el.textContent = exemplo.confirmados[0]; });
+    todos('[data-exemplo="jogo"]').forEach(function (el) { el.textContent = exemplo.jogo; });
+    todos('[data-exemplo="local"]').forEach(function (el) { el.textContent = exemplo.local; });
+    todos('[data-exemplo="vagas"]').forEach(function (el) { el.textContent = exemplo.vagas; });
+    todos('[data-exemplo="endereco"]').forEach(function (el) { el.textContent = exemplo.endereco; });
+    todos('[data-exemplo="confirmados"]').forEach(function (el) { el.textContent = exemplo.confirmados.join("\n"); });
   }
 
   // ---------- Lista no grupo e espera da aprovação ----------

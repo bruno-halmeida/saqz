@@ -2,11 +2,13 @@ package br.com.saqz.bootstrap.configuration
 
 import br.com.saqz.groups.adapter.output.jdbc.communication.JdbcTrialEndingNotice
 import br.com.saqz.groups.application.communication.NotificationWhatsAppSender
+import br.com.saqz.groups.application.communication.WhatsAppGroupButton
 import br.com.saqz.groups.application.communication.WhatsAppNotification
 import br.com.saqz.sharedkernel.job.JobLog
 import br.com.saqz.sharedkernel.subscription.TrialEndingNotice
 import br.com.saqz.sharedkernel.subscription.TrialUsageLookup
 import br.com.saqz.subscriptions.adapter.output.jdbc.JdbcTrialEndingRepository
+import br.com.saqz.subscriptions.application.ReminderWhatsAppMessage
 import br.com.saqz.subscriptions.application.SubscriptionPlanLookup
 import br.com.saqz.subscriptions.application.TrialEndingReminders
 import br.com.saqz.subscriptions.application.TrialEndingRepository
@@ -23,7 +25,7 @@ import java.util.UUID
 import javax.sql.DataSource
 
 /**
- * Aviso diário de fim do teste do Organizador (3 dias, 1 dia e no dia do fim). Nasce junto com os lembretes de
+ * Aviso diário de fim do teste do Organizador (3 dias, no dia do fim e 3 e 14 dias depois). Nasce junto com os lembretes de
  * presença — o mesmo liga/desliga do organizador —, com o horário em `saqz.notifications.trial-ending.cron`.
  */
 @Configuration(proxyBeanMethods = false)
@@ -57,7 +59,8 @@ class DailyTrialEndingReminders(private val reminders: TrialEndingReminders) {
 
 /**
  * WhatsApp particular do dono, direto pela Uazapi das notificações (como a confirmação de conta): sem fila, e só
- * se o WhatsApp estiver ligado no servidor e a pessoa tiver telefone confirmado (DEB-081). Falha de envio só entra no log, com o rótulo [job]
+ * se o WhatsApp estiver ligado no servidor e a pessoa tiver telefone confirmado (DEB-081). O texto vai como veio, sem prefixo, e o
+ * destino web vai em botão de URL (nunca no texto); sem botão, texto puro. Falha de envio só entra no log, com o rótulo [job]
  * do aviso que a mandou (`<job>_whatsapp_failed`).
  */
 class PrivateTrialEndingWhatsApp internal constructor(
@@ -74,10 +77,15 @@ class PrivateTrialEndingWhatsApp internal constructor(
         job,
     )
 
-    override fun send(ownerUserId: UUID, body: String) {
+    override fun send(ownerUserId: UUID, message: ReminderWhatsAppMessage) {
         val whatsApp = sender() ?: return
         val phone = phoneOf(ownerUserId)?.takeIf { it.isNotBlank() } ?: return
-        val delivery = whatsApp.send(WhatsAppNotification(notificationId = 0, phone = phone, body = if ("Saqz" in body) body else "Saqz: $body"))
+        val delivery = whatsApp.send(
+            WhatsAppNotification(
+                notificationId = 0, phone = phone, body = message.text,
+                button = message.button?.let { WhatsAppGroupButton(it.label, it.url) },
+            ),
+        )
         if (delivery != br.com.saqz.groups.application.communication.WhatsAppDelivery.Accepted) {
             LoggerFactory.getLogger(PrivateTrialEndingWhatsApp::class.java).warn("{}_whatsapp_failed delivery={}", job, delivery)
         }

@@ -88,6 +88,9 @@ data class ReminderGame(
     val capacity: Int? = null,
     /** Prioridade de mensalista ligada no grupo: só então o lembrete mostra até quando ela vale. */
     val mensalistaPriority: Boolean = false,
+    val address: String? = null,
+    val court: String? = null,
+    val startsAt: Instant? = null,
 )
 
 /**

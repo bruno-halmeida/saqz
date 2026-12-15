@@ -36,16 +36,22 @@ interface TrialEndingRepository {
     fun release(ownerUserId: UUID, milestone: Int)
 }
 
-/** WhatsApp particular do dono; não faz nada sem WhatsApp ligado ou sem telefone. */
+/** WhatsApp particular do dono, com botão web; não faz nada sem WhatsApp ligado ou sem telefone. */
 fun interface TrialEndingWhatsApp {
-    fun send(ownerUserId: UUID, body: String)
+    fun send(ownerUserId: UUID, message: ReminderWhatsAppMessage)
 }
 
-/** Link para assinar que vai no corpo da central e do WhatsApp; o push curto abre o app na tela de planos. */
+/** Link para assinar que vai no corpo da central; o push curto abre o app na tela de planos. No WhatsApp o link vai só no botão. */
 const val SUBSCRIBE_URL = "https://saqz.app/assinar"
 
-/** Texto da central e do WhatsApp ([body]) e o push curto ([push]) de um marco. */
-data class TrialEndingMessage(val body: String, val push: String)
+/** Destino do botão "Ver planos" / "Escolher plano" do WhatsApp: a escolha do plano no site. */
+const val WHATSAPP_PLANS_URL = "https://saqz.app/assinar/"
+
+/** Destino do botão "Abrir meus grupos" do WhatsApp (primeiro aviso de quem não teve jogo com lista automática). */
+const val WHATSAPP_GROUPS_URL = "https://saqz.app/criar/lista/?gestao"
+
+/** Texto da central ([body]), o push curto ([push]) e o WhatsApp com botão ([whatsApp], sem URL no texto) de um marco. */
+data class TrialEndingMessage(val body: String, val push: String, val whatsApp: ReminderWhatsAppMessage)
 
 /**
  * Job diário: a 3 dias, no dia do fim do teste e 3 e 14 dias depois, quem ainda não assinou recebe, uma vez
@@ -84,7 +90,7 @@ class TrialEndingReminders(
                 JobLog.itemFailed("trial_ending", "reminder_not_published", "NOT_PUBLISHED", "userId" to trial.ownerUserId, "milestone" to milestone)
                 return@forEach
             }
-            runCatching { whatsApp.send(trial.ownerUserId, message.body) }
+            runCatching { whatsApp.send(trial.ownerUserId, message.whatsApp) }
             JobLog.item("trial_ending", "reminder_sent", "userId" to trial.ownerUserId, "milestone" to milestone)
             sent++
         }
@@ -94,11 +100,12 @@ class TrialEndingReminders(
 
 /**
  * Aviso do [milestone] (o menor marco devido). [daysLeft] só entra no "faltam N dias" do primeiro, para a rodada perdida
- * não dizer 3 quando faltam 2. Sem jogo marcado, o resumo do primeiro aviso vira o convite para criar o primeiro.
+ * não dizer 3 quando faltam 2. Central e push seguem o resumo por uso do teste; o WhatsApp é o desenho com botão ([trialWhatsApp]).
  */
 fun trialEndingMessage(milestone: Int, daysLeft: Int, endsAt: Instant, usage: TrialUsage, zone: ZoneId = TRIAL_ZONE): TrialEndingMessage {
-    if (milestone == -3) return afterTheEnd("Sua galera está esperando: seus grupos estão congelados. Assine para voltar de onde parou.")
-    if (milestone < 0) return afterTheEnd("Seus grupos e o histórico seguem guardados. Quando quiser voltar, é só assinar.")
+    val whatsApp = trialWhatsApp(milestone, daysLeft, endsAt, usage, zone)
+    if (milestone == -3) return afterTheEnd("Sua galera está esperando: seus grupos estão congelados. Assine para voltar de onde parou.", whatsApp)
+    if (milestone < 0) return afterTheEnd("Seus grupos e o histórico seguem guardados. Quando quiser voltar, é só assinar.", whatsApp)
     val end = when (daysLeft) {
         0 -> "Seu teste termina hoje às ${formatClock(endsAt, zone)}."
         1 -> "Seu teste termina amanhã."
@@ -110,11 +117,89 @@ fun trialEndingMessage(milestone: Int, daysLeft: Int, endsAt: Instant, usage: Tr
         else -> "${usage.automaticGames} jogos com lista automática e ${usage.automaticConfirmations} presenças. Veja os planos."
     }
     val text = "$end $action"
-    return TrialEndingMessage(if (usage.automaticGames >= 2) "$text $SUBSCRIBE_URL" else text, text)
+    return TrialEndingMessage(if (usage.automaticGames >= 2) "$text $SUBSCRIBE_URL" else text, text, whatsApp)
 }
 
 /** DEB-078: o push é o próprio texto, sem o link (o toque abre a tela de planos). */
-private fun afterTheEnd(text: String) = TrialEndingMessage("$text Assinar agora: $SUBSCRIBE_URL", text)
+private fun afterTheEnd(text: String, whatsApp: ReminderWhatsAppMessage) =
+    TrialEndingMessage("$text Assinar agora: $SUBSCRIBE_URL", text, whatsApp)
+
+/**
+ * WhatsApp do [milestone], conforme o desenho aprovado: título em negrito, texto sem URL e um botão web (nunca a URL no texto).
+ * Falta 3 (ou 2, na rodada perdida), último dia, 3 e 14 dias depois do fim. O uso vem do [usage] e nada é inventado:
+ * "jogos com lista automática" e "presenças" (confirmações por jogo, nunca atletas únicos) do grupo com mais jogos assim.
+ * Sem jogo com lista automática o texto ajuda a enviar a primeira lista e, no primeiro aviso, o botão abre os grupos.
+ */
+internal fun trialWhatsApp(milestone: Int, daysLeft: Int, endsAt: Instant, usage: TrialUsage, zone: ZoneId = TRIAL_ZONE): ReminderWhatsAppMessage {
+    val games = usage.automaticGames.coerceAtLeast(0)
+    val presences = usage.automaticConfirmations.coerceAtLeast(0)
+    val group = whatsAppName(usage.automaticGroup)
+    val hour = formatClock(endsAt, zone)
+    val seeGroup = group?.let { "*$it*" } ?: "seu grupo"
+    fun message(title: String, body: String, label: String, url: String) =
+        ReminderWhatsAppMessage("*$title*\n\n$body", ReminderWhatsAppButton(label, url))
+    return when {
+        milestone > 0 -> {
+            val title = if (daysLeft == 1) "⏳ Falta 1 dia de teste" else "⏳ Faltam $daysLeft dias de teste"
+            if (games == 0) message(
+                title,
+                "Que tal deixar o Saqz cuidar da próxima lista?\n\n" +
+                    "Abra seu grupo, confira a conexão com o WhatsApp e envie a lista. A turma responde pelos botões.\n\n" +
+                    "📅 Seu teste vai até *${formatDay(endsAt, zone)}, ${clockPreposition(endsAt, zone)} $hour*.",
+                "Abrir meus grupos", WHATSAPP_GROUPS_URL,
+            ) else {
+                val stats = buildList {
+                    group?.let { add("🏐 *$it*") }
+                    add("📋 *${gamesLabel(games)}* com lista automática")
+                    if (presences > 0) add("✅ *${presencesLabel(presences)}* ${if (presences == 1) "confirmada" else "confirmadas"}")
+                }.joinToString("\n")
+                val invite = if (games == 1) "Quer que o Saqz cuide da lista do próximo jogo também? Veja os planos para o seu grupo."
+                else "Deixe a próxima lista por conta do Saqz. Escolha um plano para continuar com os envios automáticos no WhatsApp."
+                message(
+                    title,
+                    "$stats\n\n📅 Seu teste termina em *${formatDay(endsAt, zone)}, ${clockPreposition(endsAt, zone)} $hour*.\n\n$invite",
+                    "Ver planos", WHATSAPP_PLANS_URL,
+                )
+            }
+        }
+        milestone == 0 -> message(
+            "⏰ Seu teste termina hoje ${clockPreposition(endsAt, zone)} $hour",
+            if (games == 0) "Com o Saqz, você envia a lista no WhatsApp e a turma responde nos botões.\n\n" +
+                "Escolha um plano para continuar organizando seus jogos depois do teste."
+            else {
+                val subject = group?.let { "O *$it*" } ?: "Seu grupo"
+                val result = when {
+                    presences == 0 -> "já teve *${gamesLabel(games)}* com lista automática"
+                    games == 1 -> "já registrou *${presencesLabel(presences)} no primeiro jogo*"
+                    else -> "já registrou *${presencesLabel(presences)} em $games jogos*"
+                }
+                "$subject $result.\n\nSem um plano, os envios automáticos ficam pausados ao fim do teste.\n\n" +
+                    "Para continuar, escolha um plano até ${untilArticle(endsAt, zone)} $hour."
+            },
+            "Escolher plano", WHATSAPP_PLANS_URL,
+        )
+        milestone == -3 -> message(
+            "🏐 Bora marcar o próximo jogo?",
+            if (games == 0) "Seu teste terminou. Seus grupos estão pausados, mas os dados continuam salvos.\n\n" +
+                "Escolha um plano para organizar os próximos jogos no Saqz."
+            else "Seu teste terminou e as listas automáticas do $seeGroup estão pausadas.\n\n" +
+                "A turma continua cadastrada. Assine para voltar a enviar as listas no WhatsApp.",
+            "Escolher plano", WHATSAPP_PLANS_URL,
+        )
+        else -> message(
+            "🏐 Seu grupo continua salvo",
+            if (games == 0) "Quer voltar a organizar seus jogos no Saqz?\n\n" +
+                "Escolha um plano para usar os grupos que você já criou."
+            else "Vai ter jogo do $seeGroup?\n\nSeu histórico continua no Saqz. Escolha um plano para voltar a mandar as listas " +
+                "pelo WhatsApp sem cadastrar a turma de novo.",
+            "Ver planos", WHATSAPP_PLANS_URL,
+        )
+    }
+}
+
+private fun gamesLabel(count: Int) = if (count == 1) "1 jogo" else "$count jogos"
+
+private fun presencesLabel(count: Int) = if (count == 1) "1 presença" else "$count presenças"
 
 /** "3 jogos organizados, 12 atletas confirmados e R$ 450,00 no caixa". */
 fun trialUsageSummary(usage: TrialUsage): String {

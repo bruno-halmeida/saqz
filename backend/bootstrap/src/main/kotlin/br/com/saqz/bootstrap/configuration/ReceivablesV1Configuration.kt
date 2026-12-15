@@ -39,7 +39,7 @@ class ReceivablesV1Configuration {
         AthletePayments(store, ledger, conditions, eligibility, rollout, provider, clock,
             recurrence = { group, member -> cards.ifAvailable?.view(group, member) })
     @Bean fun settleLinks(dataSource: DataSource, environment: Environment, clock: Clock) =
-        JdbcSettleLinks(dataSource, URI(environment.getRequiredProperty("saqz.links.domain")), clock)
+        JdbcSettleLinks(dataSource, URI(environment.getProperty("saqz.web.domain", "https://saqz.app")), clock)
     @Bean fun subscriptionStore(dataSource: DataSource) = JdbcSubscriptionStore(dataSource)
     @Bean fun cardSubscriptions(store: JdbcSubscriptionStore, codes: JdbcPaymentCodeStore, athletes: AthletePayments,
         ledger: GroupChargeLedger, pricing: br.com.saqz.sharedkernel.group.GroupReceivables, conditions: FinancialConditions,

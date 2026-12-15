@@ -92,12 +92,14 @@ class OnboardingWebSlicesIntegrationTest {
             text.startsWith("*Ana Souza colocou a lista do vôlei aqui. Toque em Vou para confirmar.*\n\nVôlei do CERET\n"),
             text,
         )
-        assertTrue(Regex("Confirmados:\\n(1\\. )?Ana Souza").containsMatchIn(text), text)
-        assertFalse("Prioridade dos mensalistas" in text, text)
+        // Lista do WhatsApp: jogo, local, vagas e confirmados numerados com cada vaga vazia; sem prioridade nem "Observação".
+        assertTrue(Regex("📅 \\*Jogo:\\* .+\n📍 \\*Local:\\* Arena Central\n\\*Vagas:\\* 1/12\n\n✅ \\*Confirmados:\\*\n1\\. Ana Souza\n2\\.\n").containsMatchIn(text), text)
+        assertFalse("Prioridade" in text, text)
+        assertFalse("Observação" in text, text)
         assertEquals("ACCEPTED", text("SELECT status FROM notification_whatsapp_group_queue"))
         val code = text("SELECT code FROM notification_attendance_links")
         assertEquals(
-            listOf("$LINKS/attendance/$code", "$LINKS/attendance/$code?saqz_intent=decline"),
+            listOf("$LINKS/attendance/$code", "$LINKS/attendance/$code?saqz_intent=decline", "$GUEST$code"),
             buttons.map { it.url },
         )
 
@@ -134,26 +136,49 @@ class OnboardingWebSlicesIntegrationTest {
         assertEquals("CONFIRMED", text("SELECT status FROM game_attendance WHERE game_id = '$game' AND member_user_id = '$owner'"))
         val read = fromLinks("bia", "GET", "/api/groups/$group/games/$game")
         assertEquals(2, json.readTree(read.body())["confirmedCount"].intValue(), read.body())
+
+        // O terceiro botão usa a mesma lista. Somente o POST explícito inclui o convidado.
+        val guestCode = buttons[2].url.substringAfter("?convidado=")
+        val target = fromOrigin(WEB, "bia", "POST", "/api/attendance-links/resolve", """{"code":"$guestCode"}""")
+        assertEquals(200, target.statusCode(), target.body())
+        assertEquals(game, json.readTree(target.body())["gameId"].stringValue())
+        val attendance = "/api/groups/$group/games/$game/attendance"
+        val before = fromOrigin(WEB, "bia", "GET", attendance)
+        assertEquals(200, before.statusCode(), before.body())
+        assertEquals("CONFIRMED", json.readTree(before.body())["ownAttendance"]["status"].stringValue())
+        val guests = "SELECT count(*) FROM game_attendance WHERE game_id='$game' AND member_user_id='$athlete' AND guest_seq>0"
+        assertEquals(0, count(guests))
+        val invite = """{"requestId":"${UUID.randomUUID()}","displayName":"Rafa"}"""
+        repeat(2) {
+            val response = fromOrigin(WEB, "bia", "POST", "$attendance/guests", invite)
+            assertEquals(201, response.statusCode(), response.body())
+            assertEquals("WAITLISTED", json.readTree(response.body())["status"].stringValue())
+        }
+        assertEquals(1, count(guests))
     }
 
     @Test
     fun `with both web origins configured each route allows the sum of its origins and the links page gets no organizer route`() {
         val group = "/api/groups/${UUID.randomUUID()}"
         val game = "$group/games/${UUID.randomUUID()}"
-        // Das duas superfícies: uma regra só por rota, com as duas origens.
-        listOf("/api/session" to "PUT", "/api/email-verification/request" to "POST", game to "GET").forEach { (path, method) ->
+        // Das duas superfícies: uma regra só por rota, com as duas origens (o link do Vou e o convite do convidado abrem em ambas).
+        listOf(
+            "/api/session" to "PUT", "/api/email-verification/request" to "POST", game to "GET",
+            "/api/attendance-links/resolve" to "POST", "$game/attendance" to "GET",
+        ).forEach { (path, method) ->
             assertEquals(LINKS, allowedOrigin(path, method, LINKS), "$method $path")
             assertEquals(WEB, allowedOrigin(path, method, WEB), "$method $path")
         }
-        // Só do atleta (fatia 5).
-        listOf("/api/attendance-links/resolve" to "POST", "/api/invites/redeem" to "POST", "$game/attendance" to "PUT").forEach { (path, method) ->
+        // Só do atleta (fatia 5): entrar pelo convite e gravar o Vou.
+        listOf("/api/invites/redeem" to "POST", "$game/attendance" to "PUT").forEach { (path, method) ->
             assertEquals(LINKS, allowedOrigin(path, method, LINKS), "$method $path")
             assertEquals("", allowedOrigin(path, method, WEB), "$method $path")
         }
-        // Só do organizador (fatias 1, 2 e 4): a página de links não ganha nenhuma.
+        // Só do organizador (fatias 1, 2 e 4) e o convidado chamado pelo atleta: a página de links não ganha nenhuma.
         listOf(
             "/api/onboarding/group-and-game" to "POST", group to "GET", "$group/games" to "GET",
             "$group/whatsapp-binding" to "GET", "$group/whatsapp-binding" to "PUT", "$game/whatsapp-share" to "POST",
+            "$game/attendance/guests" to "POST",
         ).forEach { (path, method) ->
             assertEquals(WEB, allowedOrigin(path, method, WEB), "$method $path")
             assertEquals("", allowedOrigin(path, method, LINKS), "$method $path")
@@ -194,17 +219,19 @@ class OnboardingWebSlicesIntegrationTest {
         assertEquals(INVITE, pending["inviteLink"].stringValue())
         assertEquals(0, count("SELECT count(*) FROM notification_whatsapp_group_queue"))
 
-        // "Eu mando a lista": o texto com a lista do jogo e os dois botões do lembrete como links, sem entregar nada.
+        // "Eu mando a lista": o texto com a lista do jogo e os três botões do lembrete como links, sem entregar nada.
         val request = UUID.randomUUID()
         val shared = fromOrigin(WEB, "ana", "POST", "/api/groups/$group/games/$game/whatsapp-share", """{"requestId":"$request"}""")
         assertEquals(200, shared.statusCode(), shared.body())
         val code = text("SELECT code FROM notification_attendance_links")
         val confirm = "$LINKS/attendance/$code"
         val sharedText = json.readTree(shared.body())["text"].stringValue()
-        assertTrue(sharedText.startsWith("*Lista do Vôlei da semana*\nJogo: "), sharedText)
-        assertTrue(Regex("Confirmados:\\n(1\\. )?Ana Souza").containsMatchIn(sharedText), sharedText)
+        assertTrue(sharedText.startsWith("*Lista do Vôlei da semana*\n📅 *Jogo:* "), sharedText)
+        assertTrue(Regex("Confirmados:\\*\n1\\. Ana Souza\n2\\.\n").containsMatchIn(sharedText), sharedText)
         assertTrue(
-            sharedText.endsWith("\n\n😍 Vou, me confirma!\n$confirm\n\n😢 Não conseguirei ir!\n$confirm?saqz_intent=decline"),
+            sharedText.endsWith(
+                "\n\n😍 Vou, me confirma!\n$confirm\n\n😢 Não conseguirei ir!\n$confirm?saqz_intent=decline\n\n👥 Chamar convidado\n$GUEST$code",
+            ),
             sharedText,
         )
         assertEquals(confirm, json.readTree(shared.body())["confirmUrl"].stringValue())
@@ -290,6 +317,8 @@ class OnboardingWebSlicesIntegrationTest {
     companion object {
         private const val LINKS = "https://links.test"
         private const val WEB = "https://saqz.test"
+        /** O "Chamar convidado" abre o formulário do jogo no site do Saqz (não na página de links). */
+        private const val GUEST = "https://saqz.app/criar/jogo/?convidado="
         private const val INVITE = "https://chat.whatsapp.com/AbCdEf123456"
         private val NAMES = mapOf("ana" to "Ana Souza", "bia" to "Bia Lima")
         private val database = TestPostgres.empty()

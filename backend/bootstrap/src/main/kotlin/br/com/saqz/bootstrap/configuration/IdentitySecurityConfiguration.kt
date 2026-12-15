@@ -198,7 +198,19 @@ class IdentitySecurityConfiguration {
                 allowedMethods = listOf("GET", "PUT", "OPTIONS")
             })
         }
-        return source
+        // A página de convidados consulta a situação do anfitrião. Só a página de presença altera o "Vou".
+        if (links.isEmpty()) return source
+        val attendance = UrlBasedCorsConfigurationSource()
+        attendance.registerCorsConfiguration("/api/groups/*/games/*/attendance", CorsConfiguration().apply {
+            allowedOrigins = links
+            allowedMethods = listOf("GET", "PUT", "OPTIONS")
+            allowedHeaders = listOf("Authorization", "Content-Type")
+        })
+        return CorsConfigurationSource { request ->
+            if (request.getHeader("Origin") in links) {
+                attendance.getCorsConfiguration(request) ?: source.getCorsConfiguration(request)
+            } else source.getCorsConfiguration(request)
+        }
     }
 
     @Bean
@@ -316,7 +328,7 @@ class IdentitySecurityConfiguration {
             "/api/invites/preview" to listOf("POST"),
             "/api/invites/redeem" to listOf("POST"),
             "/api/groups/*/games/*" to listOf("GET"),
-            "/api/groups/*/games/*/attendance" to listOf("GET", "PUT"),
+            "/api/groups/*/games/*/attendance" to listOf("GET"),
             "/api/groups/*/games/*/attendance/roster" to listOf("GET"),
         )
 
@@ -329,6 +341,14 @@ class IdentitySecurityConfiguration {
          * mesmo método.
          */
         val WEB_ONBOARDING_PATHS = listOf(
+            "/api/attendance-links/resolve" to listOf("POST"),
+            "/api/groups/*/games/*/attendance" to listOf("GET"),
+            "/api/groups/*/games/*/attendance/guests" to listOf("POST"),
+            "/api/receivables/settle-links/*" to listOf("GET"),
+            "/api/receivables/groups/*/me" to listOf("GET"),
+            "/api/receivables/groups/*/payment-codes" to listOf("POST"),
+            "/api/receivables/payment-codes/*" to listOf("GET"),
+            "/api/receivables/me/document" to listOf("PUT"),
             "/api/email-verification/request" to listOf("POST"),
             "/api/onboarding/group-and-game" to listOf("POST"),
             "/api/places/availability" to listOf("GET"),

@@ -2,8 +2,8 @@ package br.com.saqz.sharedkernel.group
 
 import java.util.UUID
 
-/** "Cobrar" com recebimentos ativos (FIN-013): botão "Pagar no app" e o copia e cola do Pix daquelas cobranças. */
-data class ChargeCollection(val buttonUrl: String, val pixPayload: String?)
+/** "Cobrar" com recebimentos ativos (FIN-013): botão de pagamento web da cobrança. */
+data class ChargeCollection(val buttonUrl: String)
 
 /** Valor que o atleta paga, fixado quando a cobrança nasce (FIN-010). `feeScheduleId` é a tabela usada no repasse. */
 data class ChargePricing(val payableCents: Long, val feePolicy: String, val feeScheduleId: UUID?)
@@ -15,6 +15,10 @@ data class ChargePricing(val payableCents: Long, val feePolicy: String, val feeS
 interface GroupReceivables {
     /** O grupo recebe pelo app: o app esconde a chave Pix pessoal e mostra "Pagar". */
     fun active(groupId: UUID): Boolean
+    /** Não publicar Pix manual se o grupo está vinculado, mesmo com o checkout temporariamente fora do ar. */
+    fun linked(groupId: UUID): Boolean = active(groupId)
+    /** Não lembrar quem já paga a mensalidade por débito automático. */
+    fun recurringMembers(groupId: UUID): Set<UUID> = emptySet()
     /** Nulo sem recebimentos ativos: a cobrança nasce como sempre, sem valor do atleta. */
     fun price(groupId: UUID, amountCents: Long): ChargePricing?
     /**
@@ -23,8 +27,8 @@ interface GroupReceivables {
      */
     fun groupDeleted(groupId: UUID, actorId: UUID) {}
     /**
-     * Nulo sem recebimentos ativos: o "Cobrar" sai como hoje, com a chave Pix pessoal. Pode consultar o Asaas (gera ou
-     * reaproveita o código Pix do atleta), então é chamada na entrega da fila do WhatsApp, não na transação de quem cobra.
+     * Nulo sem recebimentos ativos: o "Cobrar" sai como hoje, com a chave Pix pessoal. Gera apenas o link.
+     * A escolha do meio de pagamento é feita pelo próprio atleta no site.
      */
     fun chargeCollection(groupId: UUID, payerId: UUID, chargeIds: List<UUID>): ChargeCollection? = null
 

@@ -71,9 +71,10 @@ class NotificationChannelsIntegrationTest {
         drain { error("accepted delivery was repeated") }
         assertEquals(1, sent.size)
         assertEquals("+5511999999999", sent.single().phone)
+        assertEquals("Copiar chave Pix|copy:pix@futebol.app", sent.single().button?.choice())
         assertEquals(
-            "Saqz · Futebol\nVocê tem uma cobrança de R$ 70,00 em aberto (venceu em 10/09).\n" +
-                "Pix: pix@futebol.app (Tesouraria)\nDepois de pagar, o organizador dá baixa.",
+            "Saqz · Futebol\n*Valor em aberto:* R$ 70,00\n*Vencimento:* 10/09\n" +
+                "*Recebedor:* Tesouraria\nDepois de pagar, o organizador dá baixa.",
             sent.single().body,
         )
     }
@@ -86,7 +87,7 @@ class NotificationChannelsIntegrationTest {
         val sent = mutableListOf<WhatsAppNotification>()
         drain { sent += it; WhatsAppDelivery.Accepted }
         assertEquals(
-            "Saqz · Futebol\nVocê tem uma cobrança de R$ 70,00 em aberto (venceu em 10/09).\nDepois de pagar, o organizador dá baixa.",
+            "Saqz · Futebol\n*Valor em aberto:* R$ 70,00\n*Vencimento:* 10/09\nDepois de pagar, o organizador dá baixa.",
             sent.single().body,
         )
     }
