@@ -119,6 +119,8 @@ h1 span + span { color: var(--lime); }
 .actions .primary { font-size: 18px; min-height: 64px; }
 .watch { display: inline-flex; gap: 10px; min-height: 44px; align-items: center; text-decoration: none; font-size: 16px; font-weight: 600; }
 .watch svg { width: 32px; }
+.trial-offer { margin-bottom: 7px; font-size: clamp(14px, 1.2vw, 17px); text-wrap: balance; }
+.trial-offer strong { color: var(--lime); white-space: nowrap; }
 .trial { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 19px; font-size: 14px; font-weight: 500; }
 .trial li { display: flex; align-items: center; gap: 7px; }
 .trial li::before {

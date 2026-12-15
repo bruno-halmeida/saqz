@@ -44,7 +44,9 @@ test("o topo usa a marca, explica o teste e não depende de fontes externas", ()
   const hero = home.slice(home.indexOf('<section class="hero"'), home.indexOf("</section>"));
   assert.match(home, /src="assets\/saqz-logo-negativo\.svg"/);
   assert.match(hero, /WhatsApp/);
-  for (const text of ["21 dias grátis", "Sem cartão", "Sem baixar nada"]) assert.ok(hero.includes(text));
+  const oferta = hero.match(/<p class="trial-offer">(.+?)<\/p>/)[1].replace(/<[^>]+>/g, "");
+  assert.match(oferta, /toda semana.*3 jogos grátis.*21 dias/);
+  for (const text of ["Sem cartão", "Sem baixar nada"]) assert.ok(hero.includes(text));
   assert.doesNotMatch(home, /14 dias/);
   assert.doesNotMatch(home, /fonts\.(googleapis|gstatic)\.com/);
   const css = read("assets/landing.css");
@@ -121,22 +123,33 @@ test("os planos começam pelo Titular em destaque, com rateio por 18 mensalistas
     assert.ok(rateio.includes("<strong>R$ " + brl(porGrupo / 18) + "</strong> por mensalista"));
   });
   assert.match(precos, /Atletas ilimitados/);
-  assert.match(precos, /Só o organizador assina/);
+  assert.match(precos, /Só quem organiza assina/);
   assert.match(precos, /18 mensalistas por grupo/);
   assert.match(precos, /25% no anual/);
-  assert.match(precos, /Teste por 21 dias/);
+  assert.match(precos, /<h2>3 jogos sem copiar <em>e colar a lista\.<\/em><\/h2>/);
   assert.match(precos, /um jogo por semana, são cerca de 3 jogos grátis/);
-  assert.match(precos, /sem cartão para começar/);
+  assert.match(precos, /21 dias, sem cartão/);
   assert.doesNotMatch(precos, /89,90|809,10|Até 25 atletas/);
 });
 
-test("os cards mostram os benefícios de cada plano e identificam o Organizador no teste grátis", () => {
+test("a oferta de três jogos explica a frequência semanal e o prazo do teste", () => {
+  for (const tag of ['name="description"', 'property="og:description"']) {
+    const descricao = home.split(tag + ' content="')[1].split('"')[0];
+    assert.match(descricao, /toda semana.*3 jogos.*21 dias grátis/);
+  }
+  const faq = home.slice(home.indexOf('id="faq"'), home.indexOf('id="comecar"'));
+  assert.match(faq, /O teste acaba no terceiro jogo\?[\s\S]*?Não\. O teste dura 21 dias a partir da criação do primeiro grupo/);
+  assert.match(faq, /Durante o teste, .*marcar mais de um jogo por semana/);
+  assert.match(home.slice(home.indexOf('id="comecar"')), /toda semana.*3 jogos.*21 dias, sem cartão/);
+});
+
+test("a chamada destaca o Titular e os cards mostram os benefícios de cada plano", () => {
   const planos = home.slice(home.indexOf('id="precos"'), home.indexOf('id="faq"'));
   const incluidos = (id) => {
     const card = planos.split('id="plano-' + id + '"')[1].split("</article>")[0];
     return card.match(/<ul class="plan-includes"[^>]*>([\s\S]*?)<\/ul>/)[1];
   };
-  assert.match(planos, /Experimente o plano <strong>Organizador<\/strong>/);
+  assert.match(planos, /Experimente como <strong>Titular<\/strong> por 21 dias, sem cartão/);
   assert.match(incluidos("titular"), /Lista automática no WhatsApp[\s\S]*Fila de espera automática/);
   const organizador = incluidos("organizador");
   for (const item of ["Tudo do Titular", "Jogos sem limite semanal", "Divisão equilibrada dos times", "Convocação inteligente de avulsos", "Ranking dos atletas"]) {
