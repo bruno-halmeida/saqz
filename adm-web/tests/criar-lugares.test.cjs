@@ -124,6 +124,9 @@ test('sugestões de quadra ignoram cidades, ruas e estabelecimentos sem relaçã
   ]), []);
   assert.deepEqual(await sugerir([
     { name: 'Quadra da Mangueira' },
+    { name: 'Quadra Unidos de Vila Isabel', types: ['sports_club', 'event_venue'] },
+    { name: 'Quadra Poker Club', types: ['sports_club'] },
+    { name: 'Quadra do Chapadão/Baile do Egito', types: ['sports_activity_location'] },
     { name: 'Quadra da Escola de Samba Cidade Jardim' },
     { name: 'Quadra de Esportes da Tavares Bastos' },
     { name: 'Quadra de Areia' },
@@ -160,6 +163,38 @@ test('quando quadra só traz endereços sem categoria, refina a busca uma vez na
   assert.deepEqual(chamadas, [
     { q: 'brasilia quadra', session: 'tok-1', sportsOnly: 'true' },
     { q: 'brasilia quadra de esportes', session: 'tok-1', sportsOnly: 'true' },
+  ]);
+  assert.deepEqual(busca.estado().sugestoes.map(s => s.placeId), ['p2']);
+});
+
+test('se a categoria esportiva só trouxer locais sem quadra, tenta o nome com o mesmo filtro e a mesma sessão', async () => {
+  const relogio = relogioFalso();
+  const chamadas = [];
+  const busca = L.criarBusca({
+    apiBaseUrl: 'https://api.saqz.app',
+    novoToken: () => 'tok-1',
+    agendar: relogio.agendar,
+    cancelar: relogio.cancelar,
+    fetch: async (url) => {
+      if (url.endsWith('/availability')) return resposta(200, { enabled: true });
+      chamadas.push(Object.fromEntries(new URL(url).searchParams));
+      return resposta(200, { suggestions: chamadas.length === 1
+        ? [{ placeId: 'p1', name: 'Columbia Futebol e Cia', types: ['athletic_field', 'sports_activity_location'] }]
+        : [
+          { placeId: 'p2', name: 'Columbia Futebol de Salão', types: ['sports_club'] },
+          { placeId: 'p3', name: 'Columbia', types: ['locality'] },
+          { placeId: 'p4', name: 'Ginásio Municipal', address: 'Sorocaba, SP', types: ['sports_complex'] },
+        ],
+      });
+    },
+  });
+  await busca.conferir();
+  busca.buscar('Columbia');
+  relogio.disparar();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(chamadas, [
+    { q: 'Columbia quadra', session: 'tok-1', sportsOnly: 'true' },
+    { q: 'Columbia', session: 'tok-1', sportsOnly: 'true' },
   ]);
   assert.deepEqual(busca.estado().sugestoes.map(s => s.placeId), ['p2']);
 });

@@ -18,10 +18,10 @@
   }
 
   var QUADRA = /\bquadras?\b/;
-  var ESPACO_ESPORTIVO = /\b(arenas?|ginasios?|poli[ -]?esportiv[ao]s?|volei(?:bol)?|futevolei|volleyball|beach (?:tennis|tenis|sports?|volley)|(?:centro|complexo) (?:esportivo|de esportes))\b/;
+  var ESPACO_ESPORTIVO = /\b(arenas?|ginasios?|poli[ -]?esportiv[ao]s?|volei(?:bol)?|futevolei|volleyball|futebol de salao|beach (?:tennis|tenis|sports?|volley)|(?:centro|complexo) (?:esportivo|de esportes))\b/;
   var USO_ESPORTIVO = /\b(esportes?|esportivas?|cobertas?|areia|futsal|futebol|society|basquete|handebol|tenis|tennis|padel)\b/;
   var ENDERECO = /^(rua|r|avenida|av|estrada|rodovia|travessa|tv|alameda|bairro|loteamento|setor|residencial|praca)\b/;
-  var OUTRO_USO = /\b(academia|fitness|crossfit|festas?|eventos?|shows?|samba|gres|shopping|loja|hotel|restaurante|bar|igreja|estacionamento)\b/;
+  var OUTRO_USO = /\b(academia|fitness|crossfit|festas?|eventos?|shows?|samba|gres|bailes?|poker|poquer|cassino|shopping|loja|hotel|restaurante|bar|igreja|estacionamento)\b/;
 
   function normalizarNome(nome) {
     return nome.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -32,6 +32,8 @@
     var nome = normalizarNome(item.name);
     if (!nome || ENDERECO.test(nome) || OUTRO_USO.test(nome)) return false;
     if (Array.isArray(item.types)) {
+      // Clubes de eventos também aparecem como "sports_club" no Maps.
+      if (item.types.includes("event_venue") && !ESPACO_ESPORTIVO.test(nome) && !USO_ESPORTIVO.test(nome)) return false;
       if (item.types.includes("tennis_court") || item.types.includes("sports_complex")) return true;
       if (!item.types.some(function (tipo) {
         return tipo === "sports_activity_location" || tipo === "sports_club" || tipo === "arena";
@@ -121,17 +123,21 @@
           if (minha !== sequencia) return;
           if (!locais) { limparSugestoes("falha"); return; }
           var quadras = locais.filter(sugerirQuadra);
-          // Em cidades como Brasília, "quadra" pode trazer apenas endereços. Se a API
-          // não classificou esses locais, refine uma vez, na mesma sessão e na região pedida.
-          if (detalhar && !quadras.length && locais.some(function (item) {
-            return item && !item.types && typeof item.name === "string" && QUADRA.test(normalizarNome(item.name));
-          })) {
-            locais = await consultar(consulta + " quadra de esportes", sessao);
-            if (minha !== sequencia) return;
-            if (!locais) { limparSugestoes("falha"); return; }
-            quadras = locais.filter(sugerirQuadra).filter(function (item) {
-              return normalizarNome(item.name + " " + (item.address || "")).includes(textoBusca);
+          // A categoria esportiva permite uma segunda tentativa pelo nome exato do estabelecimento.
+          // Sem categorias, "quadra" pode ser só endereço. Nesse caso, explicite o uso esportivo.
+          if (detalhar && !quadras.length && locais.length) {
+            var classificados = locais.some(function (item) { return item && Array.isArray(item.types); });
+            var ambiguos = locais.some(function (item) {
+              return item && typeof item.name === "string" && QUADRA.test(normalizarNome(item.name));
             });
+            if (classificados || ambiguos) {
+              locais = await consultar(classificados ? consulta : consulta + " quadra de esportes", sessao);
+              if (minha !== sequencia) return;
+              if (!locais) { limparSugestoes("falha"); return; }
+              quadras = locais.filter(sugerirQuadra).filter(function (item) {
+                return normalizarNome(item.name + " " + (item.address || "")).includes(textoBusca);
+              });
+            }
           }
           sugestoes = quadras.map(function (item) {
             return {
