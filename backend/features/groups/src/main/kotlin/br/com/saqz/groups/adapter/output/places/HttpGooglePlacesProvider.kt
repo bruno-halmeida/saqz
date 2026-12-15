@@ -29,13 +29,14 @@ class HttpGooglePlacesProvider(
     private val base = baseUrl.trimEnd('/')
     private val mapper = ObjectMapper()
 
-    override fun autocomplete(query: String, session: String): List<PlaceSuggestion> {
+    override fun autocomplete(query: String, session: String, sportsOnly: Boolean): List<PlaceSuggestion> {
         val body = mapper.createObjectNode().apply {
             put("input", query)
             put("sessionToken", session)
             put("languageCode", "pt-BR")
             put("regionCode", "br")
             putArray("includedRegionCodes").add("br")
+            if (sportsOnly) putArray("includedPrimaryTypes").apply { COURT_TYPES.forEach { add(it) } }
             putObject("locationBias").putObject("rectangle").apply {
                 putObject("low").put("latitude", -33.75).put("longitude", -73.99)
                 putObject("high").put("latitude", 5.27).put("longitude", -34.79)
@@ -43,10 +44,14 @@ class HttpGooglePlacesProvider(
         }
         val request = HttpRequest.newBuilder(URI.create("$base/v1/places:autocomplete"))
             .header("Content-Type", "application/json")
+            .header("X-Goog-FieldMask", "suggestions.placePrediction.placeId,suggestions.placePrediction.text," +
+                "suggestions.placePrediction.structuredFormat,suggestions.placePrediction.types")
             .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
         val root = read(send(request, "autocomplete"), "autocomplete")
         return root.path("suggestions").mapNotNull { suggestion ->
             val prediction = suggestion.path("placePrediction")
+            val types = if (sportsOnly) prediction.path("types").map { it.asText() } else emptyList()
+            if (sportsOnly && types.none { it in COURT_TYPES }) return@mapNotNull null
             val id = prediction.text("placeId") ?: return@mapNotNull null
             val description = prediction.path("text").text("text") ?: return@mapNotNull null
             val format = prediction.path("structuredFormat")
@@ -55,6 +60,7 @@ class HttpGooglePlacesProvider(
                 name = format.path("mainText").text("text") ?: description,
                 address = format.path("secondaryText").text("text").orEmpty(),
                 description = description,
+                types = types,
             )
         }.take(MAX_SUGGESTIONS)
     }
@@ -107,5 +113,7 @@ class HttpGooglePlacesProvider(
     companion object {
         const val DEFAULT_BASE_URL = "https://places.googleapis.com"
         private const val MAX_SUGGESTIONS = 5
+        // O Autocomplete aceita até cinco tipos primários. Não há uma categoria própria de vôlei.
+        private val COURT_TYPES = setOf("sports_complex", "sports_activity_location", "sports_club", "arena", "tennis_court")
     }
 }

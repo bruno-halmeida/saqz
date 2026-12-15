@@ -66,9 +66,33 @@ class HttpGooglePlacesProviderTest {
         assertEquals("sess-1", body["sessionToken"].asText())
         assertEquals("pt-BR", body["languageCode"].asText())
         assertEquals("br", body["regionCode"].asText())
+        assertNull(body["includedPrimaryTypes"])
         assertEquals("br", body["includedRegionCodes"][0].asText())
         assertEquals(-33.75, body["locationBias"]["rectangle"]["low"]["latitude"].asDouble())
         assertEquals(5.27, body["locationBias"]["rectangle"]["high"]["latitude"].asDouble())
+    }
+
+    @Test
+    fun `sports autocomplete narrows the primary types and still restricts results to Brazil`() {
+        response = """{"suggestions":[
+            {"placePrediction":{"placeId":"city","text":{"text":"Quadra, SP"},"types":["locality","political"]}},
+            {"placePrediction":{"placeId":"street","text":{"text":"Rua das Quadras"},"types":["route"]}},
+            {"placePrediction":{"placeId":"gym","text":{"text":"Arena Fitness"},"types":["gym"]}},
+            {"placePrediction":{"placeId":"field","text":{"text":"Arena FC"},"types":["athletic_field"]}},
+            {"placePrediction":{"placeId":"unknown","text":{"text":"Arena"}}},
+            {"placePrediction":{"placeId":"court","text":{"text":"Arena Central"},"types":["sports_complex","establishment"]}},
+            {"placePrediction":{"placeId":"beach","text":{"text":"Beach Tennis"},"types":["tennis_court"]}}
+        ]}"""
+        val suggestions = provider().autocomplete("arena", "sess-2", sportsOnly = true)
+        assertEquals(listOf("court", "beach"), suggestions.map { it.placeId })
+        assertEquals(listOf("sports_complex", "establishment"), suggestions.first().types)
+        assertTrue(seen.single().headers.getValue("x-goog-fieldmask").contains("suggestions.placePrediction.types"))
+        val body = mapper.readTree(seen.single().body)
+        assertEquals(listOf("br"), body["includedRegionCodes"].map { it.asText() })
+        assertEquals(
+            setOf("sports_complex", "sports_activity_location", "sports_club", "arena", "tennis_court"),
+            body["includedPrimaryTypes"].map { it.asText() }.toSet(),
+        )
     }
 
     @Test

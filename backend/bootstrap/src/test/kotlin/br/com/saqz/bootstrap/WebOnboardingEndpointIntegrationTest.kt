@@ -105,6 +105,65 @@ class WebOnboardingEndpointIntegrationTest {
     }
 
     @Test
+    fun `monthly fees belong to the group and only the daily rate belongs to the game`() {
+        val mixed = onboard("misto", draft(fee = """"gameFeeCents":1550""", monthlyFee = 8000, dueDay = 10))
+        assertEquals(201, mixed.statusCode(), mixed.body())
+        val game = json.readTree(mixed.body())["game"]
+        assertEquals(1550, game["gameFeeCents"].intValue())
+        assertEquals("8000 10 1550", text(
+            "SELECT monthly_fee_cents || ' ' || monthly_due_day || ' ' || default_game_fee_cents FROM access_groups",
+        ))
+
+        val monthly = onboard("mensal", draft(monthlyFee = 9500, dueDay = 28))
+        assertEquals(201, monthly.statusCode(), monthly.body())
+        assertEquals(true, json.readTree(monthly.body())["game"]["noGameFee"].booleanValue())
+        assertEquals(1, count("SELECT count(*) FROM access_groups WHERE monthly_fee_cents = 9500 AND monthly_due_day = 28 AND default_no_game_fee"))
+    }
+
+    @Test
+    fun `monthly rate requires a valid amount and a due day from 1 to 28`() {
+        val invalid = onboard("erro", draft(monthlyFee = 0, dueDay = 29))
+        assertEquals(400, invalid.statusCode(), invalid.body())
+        assertEquals(setOf("group.monthlyFeeCents", "group.monthlyDueDay"), fieldErrors(invalid))
+        val missing = onboard("erro", draft(monthlyFee = 8000))
+        assertEquals(setOf("group.monthlyDueDay"), fieldErrors(missing))
+        assertEquals(0, count("SELECT count(*) FROM access_groups"))
+    }
+
+    @Test
+    fun `one-off game is published once without a regular slot or weekly series`() {
+        val date = LocalDate.now(zone).plusDays(2)
+        val request = draft(weekday = date.dayOfWeek, repeatWeekly = false)
+        val response = onboard("avulso", request)
+        assertEquals(201, response.statusCode(), response.body())
+        val game = json.readTree(response.body())["game"]
+        assertEquals(date.toString(), game["localDate"].stringValue())
+        assertEquals("20:00", game["localTime"].stringValue().take(5))
+        assertEquals("PUBLISHED", game["status"].stringValue())
+        assertEquals(200, onboard("avulso", request).statusCode())
+        assertEquals(0, count("SELECT count(*) FROM group_regular_slots"))
+        assertEquals(1, count("SELECT count(*) FROM games"))
+        assertEquals(1, count("SELECT count(*) FROM games WHERE series_id IS NULL"))
+        assertEquals(1, count("SELECT count(*) FROM game_attendance"))
+    }
+
+    @Test
+    fun `weekly choice adopts the next game and schedules the same weekday a week later`() {
+        val date = LocalDate.now(zone).plusDays(2)
+        val request = draft(weekday = date.dayOfWeek, repeatWeekly = true)
+        val response = onboard("semanal", request)
+        assertEquals(201, response.statusCode(), response.body())
+        val game = json.readTree(response.body())["game"]
+        assertEquals(date.toString(), game["localDate"].stringValue())
+        assertEquals(200, onboard("semanal", request).statusCode())
+        assertEquals(1, count("SELECT count(*) FROM group_regular_slots"))
+        val series = one("SELECT series_id FROM games WHERE id = '${game["id"].stringValue()}'", UUID::class.java)
+        assertNotNull(series)
+        assertEquals(1, count("SELECT count(*) FROM games WHERE series_id = '$series' AND status = 'PUBLISHED'"))
+        assertEquals(1, count("SELECT count(*) FROM games WHERE series_id = '$series' AND local_date = '${date.plusWeeks(1)}' AND status = 'DRAFT'"))
+    }
+
+    @Test
     fun `repeating the same draft returns the same group and game without writing again`() {
         val draft = draft()
         val first = onboard("repete", draft)
@@ -235,10 +294,17 @@ class WebOnboardingEndpointIntegrationTest {
         assertEquals(1, count("SELECT count(*) FROM attendance_events"))
     }
 
-    private fun draft(fee: String = """"noGameFee":true""") = """
+    private fun draft(
+        fee: String = """"noGameFee":true""",
+        weekday: DayOfWeek = DayOfWeek.THURSDAY,
+        repeatWeekly: Boolean? = null,
+        monthlyFee: Long? = null,
+        dueDay: Int? = null,
+    ) = """
         {"draftId":"${UUID.randomUUID()}","timeZone":"America/Sao_Paulo",
-         "group":{"name":"Vôlei de quinta","modality":"COURT_VOLLEYBALL"},
-         "game":{"weekday":"THURSDAY","startTime":"20:00","venue":{"name":"Arena Central","address":null,"court":null},"capacity":12,$fee}}
+         "group":{"name":"Vôlei de quinta","modality":"COURT_VOLLEYBALL","monthlyFeeCents":$monthlyFee,"monthlyDueDay":$dueDay},
+         "game":{"weekday":"$weekday","startTime":"20:00",${repeatWeekly?.let { "\"repeatWeekly\":$it," }.orEmpty()}
+            "venue":{"name":"Arena Central","address":null,"court":null},"capacity":12,$fee}}
     """.trimIndent()
 
     private fun onboard(token: String, body: String) = send(token, "POST", "/api/onboarding/group-and-game", body)

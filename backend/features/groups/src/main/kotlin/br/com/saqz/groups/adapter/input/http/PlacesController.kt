@@ -4,6 +4,7 @@ import br.com.saqz.groups.application.places.PlaceDetails
 import br.com.saqz.groups.application.places.PlaceSuggestion
 import br.com.saqz.groups.application.places.PlacesLookup
 import br.com.saqz.sharedkernel.RequestIdentity
+import com.fasterxml.jackson.annotation.JsonInclude
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
@@ -14,7 +15,13 @@ data class PlacesAvailabilityResponse(val enabled: Boolean)
 
 data class PlaceSuggestionsResponse(val suggestions: List<PlaceSuggestionResponse>)
 
-data class PlaceSuggestionResponse(val placeId: String, val name: String, val address: String, val description: String)
+data class PlaceSuggestionResponse(
+    val placeId: String,
+    val name: String,
+    val address: String,
+    val description: String,
+    @get:JsonInclude(JsonInclude.Include.NON_EMPTY) val types: List<String> = emptyList(),
+)
 
 data class PlaceDetailsResponse(
     val placeId: String,
@@ -39,6 +46,7 @@ class PlacesController(private val lookup: PlacesLookup) {
         request: HttpServletRequest,
         @RequestParam(name = "q", required = false) q: String?,
         @RequestParam(name = "session", required = false) session: String?,
+        @RequestParam(name = "sportsOnly", defaultValue = "false") sportsOnly: Boolean = false,
     ): PlaceSuggestionsResponse {
         val errors = LinkedHashMap<String, List<String>>()
         val query = q?.trim().orEmpty()
@@ -48,9 +56,9 @@ class PlacesController(private val lookup: PlacesLookup) {
         checkSession(session, errors)
         if (errors.isNotEmpty()) throw InvalidGroupRequestException(errors)
         val suggestions = if (identity != null) {
-            lookup.autocomplete(identity.subject, query, session!!)
+            lookup.autocomplete(identity.subject, query, session!!, sportsOnly)
         } else {
-            lookup.autocompleteAnonymous(request.remoteAddr.orEmpty(), query, session!!)
+            lookup.autocompleteAnonymous(request.remoteAddr.orEmpty(), query, session!!, sportsOnly)
         }
         return PlaceSuggestionsResponse(suggestions.map { it.toResponse() })
     }
@@ -80,7 +88,7 @@ class PlacesController(private val lookup: PlacesLookup) {
         }
     }
 
-    private fun PlaceSuggestion.toResponse() = PlaceSuggestionResponse(placeId, name, address, description)
+    private fun PlaceSuggestion.toResponse() = PlaceSuggestionResponse(placeId, name, address, description, types)
 
     private fun PlaceDetails.toResponse() = PlaceDetailsResponse(placeId, name, address, latitude, longitude)
 

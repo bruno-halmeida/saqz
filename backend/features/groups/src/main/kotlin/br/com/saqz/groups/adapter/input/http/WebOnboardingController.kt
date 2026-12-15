@@ -37,12 +37,16 @@ data class WebOnboardingGroupRequest @JsonCreator constructor(
     @JsonProperty("modality") val modality: GroupModality?,
     /** A web não pergunta: ausente = MIXED, o padrão do app. */
     @JsonProperty("composition") val composition: GroupComposition? = null,
+    @JsonProperty("monthlyFeeCents") val monthlyFeeCents: Long? = null,
+    @JsonProperty("monthlyDueDay") val monthlyDueDay: Int? = null,
 )
 
 data class WebOnboardingGameRequest @JsonCreator constructor(
-    /** O jogo se repete toda semana nesse dia (horário regular do grupo). */
+    /** O primeiro jogo é a próxima ocorrência futura desse dia e horário, no fuso do grupo. */
     @JsonProperty("weekday") val weekday: DayOfWeek?,
     @JsonProperty("startTime") val startTime: LocalTime?,
+    /** Clientes anteriores sempre criavam um horário regular. */
+    @JsonProperty("repeatWeekly") val repeatWeekly: Boolean? = null,
     @JsonProperty("durationMinutes") val durationMinutes: Int? = null,
     @JsonProperty("venue") val venue: CreateGroupVenueRequest?,
     @JsonProperty("capacity") val capacity: Int? = null,
@@ -83,7 +87,10 @@ class WebOnboardingController(
             name = group.name,
             modality = group.modality,
             composition = group.composition,
+            monthlyFeeCents = group.monthlyFeeCents,
+            monthlyDueDay = group.monthlyDueDay,
             weekday = game.weekday,
+            repeatWeekly = game.repeatWeekly ?: true,
             startTime = game.startTime,
             durationMinutes = game.durationMinutes,
             venue = game.venue?.let { GroupVenueInput(it.name, it.address, it.court) },

@@ -12,6 +12,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.sql.DataSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,13 +40,17 @@ class PlacesEndpointIntegrationTest {
     @Autowired private lateinit var json: ObjectMapper
 
     companion object {
+        private val requestsBySession = ConcurrentHashMap<String, String>()
         private val google = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/v1/places:autocomplete") { exchange ->
+                val body = exchange.requestBody.bufferedReader().use { it.readText() }
+                requestsBySession[ObjectMapper().readTree(body)["sessionToken"].asString()] = body
                 val ok = exchange.requestHeaders.getFirst("X-Goog-Api-Key") == "test-key"
                 val bytes = (
                     if (ok) {
                         """{"suggestions":[{"placePrediction":{"placeId":"abc","text":{"text":"Arena, Rua A"},
-                        "structuredFormat":{"mainText":{"text":"Arena"},"secondaryText":{"text":"Rua A"}}}}]}"""
+                        "types":["sports_complex"],"structuredFormat":{"mainText":{"text":"Arena"},"secondaryText":{"text":"Rua A"}}}},
+                        {"placePrediction":{"placeId":"city","text":{"text":"Quadra, SP"},"types":["locality","political"]}}]}"""
                     } else "{}"
                     ).toByteArray()
                 exchange.sendResponseHeaders(if (ok) 200 else 403, bytes.size.toLong())
@@ -69,6 +74,31 @@ class PlacesEndpointIntegrationTest {
         fun googleProperties(registry: DynamicPropertyRegistry) {
             registry.add("saqz.places.google.base-url") { "http://127.0.0.1:${google.address.port}" }
         }
+    }
+
+    @Test
+    fun `court picker excludes cities while ordinary search remains unrestricted within Brazil`() {
+        val session = UUID.randomUUID().toString()
+        val query = "/api/places/autocomplete?q=arena&session=$session"
+        val filtered = get("$query&sportsOnly=true", bearer = null)
+        assertEquals(200, filtered.statusCode(), filtered.body())
+        val courts = json.readTree(filtered.body())["suggestions"]
+        assertEquals(1, courts.size())
+        assertEquals("sports_complex", courts[0]["types"][0].asString())
+        val sports = json.readTree(requestsBySession.remove(session)!!)
+        assertEquals(1, sports["includedRegionCodes"].size())
+        assertEquals("br", sports["includedRegionCodes"][0].asString())
+        assertEquals(5, sports["includedPrimaryTypes"].size())
+
+        val unfiltered = get(query, bearer = null)
+        assertEquals(200, unfiltered.statusCode())
+        val places = json.readTree(unfiltered.body())["suggestions"]
+        assertEquals(2, places.size())
+        assertEquals(false, places[0].has("types"))
+        val all = json.readTree(requestsBySession.remove(session)!!)
+        assertEquals(1, all["includedRegionCodes"].size())
+        assertEquals("br", all["includedRegionCodes"][0].asString())
+        assertEquals(false, all.has("includedPrimaryTypes"))
     }
 
     @Test

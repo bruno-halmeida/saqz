@@ -32,9 +32,9 @@ import java.time.ZoneId
 import java.util.UUID
 
 /**
- * O que a web junta no navegador antes de a conta existir: o grupo e o primeiro jogo, que se repete toda semana.
+ * O que a web junta no navegador antes de a conta existir: o grupo, o primeiro jogo e a opção de repetir toda semana.
  * Nulo = o padrão do app ao criar grupo (`GroupSetupDefaults`), menos o valor por jogo: sem valor e sem marca vale o
- * "Sem diária" que a tela da web já mostra escolhido. A prioridade de mensalista nasce desligada: o grupo
+ * cadastro sem cobrança por jogo. A prioridade de mensalista nasce desligada: o grupo
  * ainda não tem mensalista.
  */
 data class GroupWithFirstGameInput(
@@ -48,6 +48,9 @@ data class GroupWithFirstGameInput(
     val capacity: Int? = null,
     val gameFeeCents: Long? = null,
     val noGameFee: Boolean? = null,
+    val repeatWeekly: Boolean = true,
+    val monthlyFeeCents: Long? = null,
+    val monthlyDueDay: Int? = null,
 )
 
 sealed interface GroupWithFirstGameResult {
@@ -61,9 +64,8 @@ sealed interface GroupWithFirstGameResult {
 
 /**
  * Onboarding da web: grava o grupo, o primeiro jogo publicado e o dono confirmado (Vou) numa transação só, pelos mesmos
- * serviços que o app usa (criar grupo, marcar jogo, publicar, responder presença). É o caminho do "marcar jogo" com
- * "Repetir toda semana" do app: o horário regular entra no grupo e, depois do commit, a série adota o jogo publicado
- * como o primeiro do horário e gera os próximos.
+ * serviços que o app usa (criar grupo, marcar jogo, publicar, responder presença). Com repetição semanal,
+ * o horário regular entra no grupo e a série adota o primeiro jogo depois do commit. O jogo único é avulso.
  *
  * Idempotente pelo [draftId] do rascunho, que vira a chave de criação do grupo: repetir a chamada (rede, toque duplo,
  * volta do Google) devolve o mesmo grupo e o mesmo jogo, sem gravar nada de novo.
@@ -94,7 +96,9 @@ class CreateGroupWithFirstGame(
             return abort.result
         }
         // Fora da transação e por estado: repetir não duplica, e se falhar a rotina de hora em hora cria a série.
-        runCatching { scheduleSeries.sync(result.groupId) }.onFailure { onSeriesFailure(result.groupId, it) }
+        if (input.repeatWeekly) {
+            runCatching { scheduleSeries.sync(result.groupId) }.onFailure { onSeriesFailure(result.groupId, it) }
+        }
         return result
     }
 
@@ -118,7 +122,8 @@ class CreateGroupWithFirstGame(
         val gameId = firstGameId(group.id)
         val zone = ZoneId.of(group.timeZone)
         val time = requireNotNull(input.startTime)
-        val (date, startsAt) = firstOccurrence(requireNotNull(input.weekday), time, zone, clock.instant())
+        val weekday = requireNotNull(input.weekday)
+        val (date, startsAt) = firstOccurrence(weekday, time, zone, clock.instant())
 
         val draft = gameStep(
             createGame.execute(
@@ -171,9 +176,13 @@ class CreateGroupWithFirstGame(
         composition = composition ?: GroupComposition.MIXED,
         playStyle = CourtPlayStyle.SIX_ZERO.takeIf { modality == GroupModality.COURT_VOLLEYBALL },
         defaultVenue = venue,
-        regularSlots = listOf(RegularSlotInput(weekday, startTime, durationMinutes ?: DEFAULT_DURATION_MINUTES)),
+        regularSlots = if (repeatWeekly) {
+            listOf(RegularSlotInput(weekday, startTime, durationMinutes ?: DEFAULT_DURATION_MINUTES))
+        } else emptyList(),
         defaultCapacity = capacity ?: DEFAULT_CAPACITY,
         defaultConfirmationLeadMinutes = DEFAULT_CONFIRMATION_LEAD_MINUTES,
+        monthlyFeeCents = monthlyFeeCents,
+        monthlyDueDay = monthlyDueDay,
         defaultGameFeeCents = gameFeeCents,
         defaultNoGameFee = noGameFee ?: (gameFeeCents == null),
         // Decisão do PO (01/12): o grupo nasce sem mensalista, então sem a prioridade deles; o "Vou" do avulso confirma

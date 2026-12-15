@@ -28,7 +28,7 @@ class PlacesControllerTest {
 
     private val clock = MutableClock(Instant.parse("2026-10-13T12:00:10Z"))
     private val provider = object : PlacesProvider {
-        override fun autocomplete(query: String, session: String) =
+        override fun autocomplete(query: String, session: String, sportsOnly: Boolean) =
             listOf(PlaceSuggestion("p1", "Arena", "Rua A", "Arena, Rua A"))
 
         override fun details(placeId: String, session: String) = PlaceDetails(placeId, "Arena", "Rua A", -23.5, null)
