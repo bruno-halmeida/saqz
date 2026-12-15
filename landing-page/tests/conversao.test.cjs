@@ -102,24 +102,51 @@ test("os planos começam pelo Titular em destaque, com rateio por 18 mensalistas
   const reais = (texto) => Number(texto.replace(/\./g, "").replace(",", "."));
   const brl = (valor) => valor.toFixed(2).replace(".", ",");
   const esperado = [
-    { mensal: "39,90", grupos: 1, texto: /1 grupo · Atletas ilimitados · 1 jogo por semana/ },
-    { mensal: "59,90", grupos: 3, texto: /Até 3 grupos · Atletas ilimitados/ },
-    { mensal: "99,90", grupos: 4, texto: /Grupos e atletas ilimitados/ },
+    { mensal: "39,90", grupos: 1, texto: /1 grupo · 1 jogo por semana/ },
+    { mensal: "59,90", grupos: 3, texto: /Até 3 grupos/ },
+    { mensal: "99,90", grupos: 4, texto: /Grupos ilimitados/ },
   ];
   esperado.forEach(({ mensal, grupos, texto }, i) => {
     const cartao = cartoes[i][1];
-    assert.match(cartao, texto);
-    assert.ok(cartao.includes("<strong>R$ " + mensal + "</strong> /mês"));
-    assert.ok(cartao.includes("ou R$ " + brl(reais(mensal) * 9) + " por ano"), "anual = 9 × mensal");
+    const [assinatura, rateio] = cartao.split('<div class="rateio">');
+    const valores = assinatura.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+    assert.match(assinatura, texto);
+    assert.ok(valores.includes("R$ " + mensal + " /mês"));
+    assert.ok(valores.includes("ou R$ " + brl(reais(mensal) * 9) + " por ano"), "anual = 9 × mensal");
     const porGrupo = reais(mensal) / grupos;
-    if (grupos > 1) assert.ok(cartao.includes("<strong>R$ " + brl(porGrupo) + "</strong> por grupo"));
-    assert.ok(cartao.includes("<strong>R$ " + brl(porGrupo / 18) + "</strong> por mensalista"));
+    if (grupos > 1) {
+      assert.ok(rateio.includes("Com " + grupos + " grupos"));
+      assert.ok(rateio.includes("<strong>R$ " + brl(porGrupo) + "</strong> por grupo"));
+    }
+    assert.ok(rateio.includes("<strong>R$ " + brl(porGrupo / 18) + "</strong> por mensalista"));
   });
-  assert.match(precos, /18 mensalistas em cada grupo/);
+  assert.match(precos, /Atletas ilimitados/);
+  assert.match(precos, /Só o organizador assina/);
+  assert.match(precos, /18 mensalistas por grupo/);
+  assert.match(precos, /25% no anual/);
   assert.match(precos, /Teste por 21 dias/);
-  assert.match(precos, /uma vez por semana, dá para testar em cerca de 3 jogos/);
+  assert.match(precos, /um jogo por semana, são cerca de 3 jogos grátis/);
   assert.match(precos, /sem cartão para começar/);
   assert.doesNotMatch(precos, /89,90|809,10|Até 25 atletas/);
+});
+
+test("os cards mostram os benefícios de cada plano e identificam o Organizador no teste grátis", () => {
+  const planos = home.slice(home.indexOf('id="precos"'), home.indexOf('id="faq"'));
+  const incluidos = (id) => {
+    const card = planos.split('id="plano-' + id + '"')[1].split("</article>")[0];
+    return card.match(/<ul class="plan-includes"[^>]*>([\s\S]*?)<\/ul>/)[1];
+  };
+  assert.match(planos, /Experimente o plano <strong>Organizador<\/strong>/);
+  assert.match(incluidos("titular"), /Lista automática no WhatsApp[\s\S]*Fila de espera automática/);
+  const organizador = incluidos("organizador");
+  for (const item of ["Tudo do Titular", "Jogos sem limite semanal", "Divisão equilibrada dos times", "Convocação inteligente de avulsos", "Ranking dos atletas"]) {
+    assert.ok(organizador.includes(item), item);
+  }
+  const ilimitado = incluidos("ilimitado");
+  for (const item of ["Tudo do Organizador", "Painel com todos os grupos", "Convites entre turmas", "Permissões para auxiliares", "Relatórios por grupo", "Exportação para planilhas"]) {
+    assert.ok(ilimitado.includes(item), item);
+  }
+  assert.doesNotMatch(planos, /Em planejamento|split payment|cobrança automática/i);
 });
 
 test("a navegação leva às seções e os três depoimentos são únicos", () => {

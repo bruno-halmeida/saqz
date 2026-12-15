@@ -24,7 +24,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" as="font" type="font/woff2" href="assets/fonts/anton-latin.woff2" crossorigin>
   <link rel="preload" as="font" type="font/woff2" href="assets/fonts/inter-latin.woff2" crossorigin>
-  <link rel="stylesheet" href="assets/landing.css?v=2">
+  <link rel="stylesheet" href="assets/landing.css?v=4">
   <script src="assets/analytics-config.js" defer></script>
   <script src="assets/analytics.js?v=video-1" defer></script>
   <script src="assets/conversao.js?v=quadra-1" defer></script>
@@ -206,34 +206,110 @@
       <div class="shell">
         <p class="eyebrow">Planos</p>
         <h2>Teste por 21 dias. <em>Escolha depois.</em></h2>
-        <p class="intro">Se o grupo joga uma vez por semana, dá para testar em cerca de 3 jogos, sem cartão para começar. Só quem organiza assina. Os atletas participam de graça.</p>
+        <p class="intro">Experimente o plano <strong>Organizador</strong>, sem cartão para começar. Com um jogo por semana, são cerca de 3 jogos grátis.</p>
+        <ul class="trial plans-included">
+          <li>Atletas ilimitados</li>
+          <li>Só o organizador assina</li>
+        </ul>
         <div class="plans">
           <article class="plan-card featured" id="plano-titular">
-            <h3>Titular</h3>
-            <span class="badge">Para começar</span>
-            <p>1 grupo · Atletas ilimitados · 1 jogo por semana</p>
-            <p class="price"><strong>R$ 39,90</strong> /mês</p>
-            <p class="rateio">Com 18 mensalistas: <strong>R$ 2,22</strong> por mensalista</p>
-            <p>ou R$ 359,10 por ano</p>
+            <div class="plan-heading">
+              <svg viewBox="0 0 40 40" aria-hidden="true">
+                <path d="M14 4 5 8l-3 9 7 3 2-5v21h18V15l2 5 7-3-3-9-9-4a6 6 0 0 1-12 0Z"/>
+                <path d="m17 17 3-2v12m-3 0h6"/>
+              </svg>
+              <h3>Titular</h3>
+              <span class="badge">Para começar</span>
+              <p>1 grupo · 1 jogo por semana</p>
+            </div>
+            <div class="plan-prices">
+              <p class="price"><strong><span>R$</span> 39,90</strong> /mês</p>
+              <p class="annual"><span class="sr-only">ou </span><b>R$ 359,10</b> por ano</p>
+            </div>
+            <div class="plan-benefits">
+              <ul class="plan-includes" aria-label="Incluído no Titular">
+                <li>Lista automática no WhatsApp</li>
+                <li>Fila de espera automática</li>
+                <li>Prioridade para mensalistas</li>
+                <li>Controle do caixa do grupo</li>
+              </ul>
+              <div class="plan-example" aria-hidden="true">
+                <div class="faces">
+                  <img src="assets/img/face-2.jpg" width="42" height="42" alt="" loading="lazy">
+                  <img src="assets/img/face-5.jpg" width="42" height="42" alt="" loading="lazy">
+                  <img src="assets/img/face-4.jpg" width="42" height="42" alt="" loading="lazy">
+                  <img src="assets/img/face-1.jpg" width="42" height="42" alt="" loading="lazy">
+                </div>
+                <p><strong>Lista fechada!</strong>12 de 12 confirmados</p>
+              </div>
+            </div>
+            <div class="rateio">
+              <p><b>18 mensalistas</b> em 1 grupo</p>
+              <p><strong>R$ 2,22</strong> por mensalista</p>
+            </div>
           </article>
           <article class="plan-card" id="plano-organizador">
-            <h3>Organizador</h3>
-            <p>Até 3 grupos · Atletas ilimitados</p>
-            <p class="price"><strong>R$ 59,90</strong> /mês</p>
-            <p class="rateio">Com 3 grupos: <strong>R$ 19,97</strong> por grupo, <strong>R$ 1,11</strong> por mensalista</p>
-            <p>ou R$ 539,10 por ano</p>
+            <div class="plan-heading">
+              <svg viewBox="0 0 40 40" aria-hidden="true">
+                <path d="M14 13h8v4h5v-4h10v8l-11 3a12 12 0 1 1-12-11Z"/>
+                <circle cx="14" cy="25" r="5"/>
+                <path d="M24 6V2m7 6 3-4M17 8l-3-4"/>
+              </svg>
+              <h3>Organizador</h3>
+              <p>Até 3 grupos</p>
+            </div>
+            <div class="plan-prices">
+              <p class="price"><strong><span>R$</span> 59,90</strong> /mês</p>
+              <p class="annual"><span class="sr-only">ou </span><b>R$ 539,10</b> por ano</p>
+            </div>
+            <div class="plan-benefits">
+              <ul class="plan-includes" aria-label="Incluído no Organizador">
+                <li><strong>Tudo do Titular</strong></li>
+                <li>Jogos sem limite semanal</li>
+                <li>Divisão equilibrada dos times</li>
+                <li>Convocação inteligente de avulsos</li>
+                <li>Ranking dos atletas</li>
+                <li>Vários horários por grupo</li>
+                <li>Listas e regras por turma</li>
+              </ul>
+            </div>
+            <div class="rateio">
+              <p><b>Com 3 grupos</b> <strong>R$ 19,97</strong> por grupo</p>
+              <p><strong>R$ 1,11</strong> por mensalista</p>
+            </div>
           </article>
           <article class="plan-card" id="plano-ilimitado">
-            <h3>Ilimitado</h3>
-            <p>Grupos e atletas ilimitados</p>
-            <p class="price"><strong>R$ 99,90</strong> /mês</p>
-            <p class="rateio">Com 4 grupos: <strong>R$ 24,98</strong> por grupo, <strong>R$ 1,39</strong> por mensalista</p>
-            <p>ou R$ 899,10 por ano</p>
+            <div class="plan-heading">
+              <svg viewBox="0 0 40 40" aria-hidden="true">
+                <path d="M10 4h20v8c0 8-4 13-10 13s-10-5-10-13ZM10 8H3c0 8 3 12 9 12M30 8h7c0 8-3 12-9 12M20 25v6m-7 5h14l-1-5H14Z"/>
+                <path d="m20 9 1.6 3.3 3.7.5-2.6 2.5.6 3.6-3.3-1.7-3.3 1.7.6-3.6-2.6-2.5 3.7-.5Z" fill="currentColor" stroke="none"/>
+              </svg>
+              <h3>Ilimitado</h3>
+              <p>Grupos ilimitados</p>
+            </div>
+            <div class="plan-prices">
+              <p class="price"><strong><span>R$</span> 99,90</strong> /mês</p>
+              <p class="annual"><span class="sr-only">ou </span><b>R$ 899,10</b> por ano</p>
+            </div>
+            <div class="plan-benefits">
+              <ul class="plan-includes" aria-label="Incluído no Ilimitado">
+                <li><strong>Tudo do Organizador</strong></li>
+                <li>Painel com todos os grupos</li>
+                <li>Convites entre turmas</li>
+                <li>Permissões para auxiliares</li>
+                <li>Relatórios por grupo</li>
+                <li>Taxa de confirmação por período</li>
+                <li>Exportação para planilhas</li>
+              </ul>
+            </div>
+            <div class="rateio">
+              <p><b>Com 4 grupos</b> <strong>R$ 24,98</strong> por grupo</p>
+              <p><strong>R$ 1,39</strong> por mensalista</p>
+            </div>
           </article>
         </div>
-        <p class="note">Divisão por mensalista considera 18 mensalistas em cada grupo.</p>
-        <p class="note">Todos os planos incluem lista, fila de espera, avisos pelo WhatsApp e caixa.</p>
-        <p class="note">Ao assinar por um ano, você paga 9 meses e economiza 25% em relação ao pagamento mensal.</p>
+        <p class="note">Rateio mensal com 18 mensalistas por grupo.</p>
+        <p class="note"><strong>Economize 25% no anual.</strong> São 12 meses pelo preço de 9.</p>
         <a class="primary" href="/criar/">Criar meu grupo grátis</a>
         <p class="note">Já tem conta? <a href="/assinar/">Assine pelo site</a>.</p>
       </div>
