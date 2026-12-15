@@ -82,10 +82,10 @@ function backend({ vinculo = null, papel = { dono: 'OWNER', atleta: 'ATHLETE' },
   return { api, pedidos };
 }
 
-function abrir({ guia = '', clipboard, local = memoria(), sessao = memoria(), hash = '', srv = backend(), contas = { 'ana@exemplo.test': { senha: 'certa-123', uid: 'dono' } }, logado = null, userAgent, janela }) {
+function abrir({ gestao = false, guia = '', clipboard, local = memoria(), sessao = memoria(), hash = '', srv = backend(), contas = { 'ana@exemplo.test': { senha: 'certa-123', uid: 'dono' } }, logado = null, userAgent, janela }) {
   const els = new Map();
   const $ = (id) => { if (!els.has(id)) els.set(id, elemento()); return els.get(id); };
-  const location = { pathname: '/criar/lista/', search: `?grupo=${GRUPO}&jogo=${JOGO}&guia=${guia}`, hash, href: '' };
+  const location = { pathname: '/criar/lista/', search: gestao ? '?gestao' : `?grupo=${GRUPO}&jogo=${JOGO}&guia=${guia}`, hash, href: '' };
   const fb = firebaseFalso(contas, logado, janela);
   const ctx = vm.createContext({
     URLSearchParams, JSON, Promise, Date, Math, Array, Object, String, Number, Boolean, RegExp, Error, Uint8Array, setTimeout, setImmediate,
@@ -113,7 +113,7 @@ function abrir({ guia = '', clipboard, local = memoria(), sessao = memoria(), ha
   const visivel = (id) => !$(id).hidden;
   return {
     $, local, srv, auth: fb.auth, location, visivel,
-    telaAberta: () => ['carregando', 'entrar', 'lista', 'eu-mando', 'pronto'].filter((t) => visivel('tela-' + t)),
+    telaAberta: () => ['carregando', 'entrar', 'grupos', 'lista', 'eu-mando', 'pronto'].filter((t) => visivel('tela-' + t)),
     entrarComEmail: async (email, senha) => {
       $('entrar-email').value = email;
       $('entrar-senha').value = senha;
@@ -247,7 +247,7 @@ test('a página da Lista: a tela de entrar no HTML, o conta.js antes da lista e 
   }
   assert.match(lista, /id="entrar-senha" type="password" autocomplete="current-password"/);
   assert.match(lista, /<a class="btn btn-contorno" href="\.\.\/#jogo">Criar um grupo<\/a>/);
-  assert.match(lista, /<script src="\.\.\/conta\.js\?v=5" defer><\/script>[\s\S]*<script src="lista\.js\?v=13" defer><\/script>/);
+  assert.match(lista, /<script src="\.\.\/conta\.js\?v=5" defer><\/script>[\s\S]*<script src="lista\.js\?v=14" defer><\/script>/);
   // O logo leva à raiz do site: no saqz.app é a landing, que não carrega o login do Firebase (a sessão fica).
   for (const pagina of [lista, criar]) assert.match(pagina, /<a href="\/" aria-label="Saqz, página inicial">/);
   const landing = ler('../landing-page/index.html');
@@ -323,4 +323,74 @@ test('guia visual só lê no toque, preserva a confirmação e permite colagem m
   assert.deepEqual(p.telaAberta(), ['lista']);
   await p.tocar('colocar');
   assert.equal(enviou(), true);
+});
+
+// O lembrete de teste pode ser aberto em outro celular, sem o armazenamento do cadastro.
+function meusGrupos(memberships, respostaJogos = [200, []]) {
+  const pedidos = [];
+  return { pedidos, api: async (metodo, caminho) => {
+    pedidos.push([metodo, caminho]);
+    if (metodo === 'PUT' && caminho === '/api/session') return [200, { memberships }];
+    if (metodo === 'GET' && caminho === '/api/groups/' + GRUPO + '/games') return respostaJogos;
+    return [500, {}];
+  } };
+}
+const dono = { groupId: GRUPO, groupName: 'Vôlei da Ana', role: 'OWNER' };
+const tocarGrupo = async (p) => { p.$('grupos-opcoes').filhos[0].ouvintes.click[0](); await esperar(); };
+
+test('Abrir meus grupos sem dados neste aparelho pede login e abre o próximo jogo publicado do grupo escolhido', async () => {
+  const futuro = (dias) => new Date(Date.now() + dias * 86400000).toISOString();
+  const srv = meusGrupos([dono, { ...dono, groupId: JOGO, role: 'ADMIN', groupName: 'Areia' },
+    { ...dono, role: 'ATHLETE' }, { ...dono, groupId: 'fora' }, { groupId: GRUPO }], [200, [
+    { id: GRUPO, status: 'PUBLISHED', startsAt: futuro(15) },
+    { id: GRUPO, status: 'CANCELLED', startsAt: futuro(1) },
+    { id: GRUPO, status: 'PUBLISHED', startsAt: futuro(-1) },
+    { id: JOGO, status: 'PUBLISHED', startsAt: futuro(2) },
+  ]]);
+  const p = abrir({ gestao: true, srv });
+  await esperar();
+  assert.deepEqual(p.telaAberta(), ['entrar']);
+  assert.match(p.$('entrar-sub').textContent, /organizar os jogos/);
+  assert.deepEqual(srv.pedidos, []);
+  await p.entrarComEmail('ana@exemplo.test', 'certa-123');
+  assert.deepEqual(p.telaAberta(), ['grupos']);
+  assert.deepEqual(p.$('grupos-opcoes').filhos.map(b => b.textContent), ['Vôlei da Ana', 'Areia']);
+  assert.equal(p.visivel('grupos-criar'), false);
+  assert.deepEqual(srv.pedidos, [['PUT','/api/session']]);
+  await tocarGrupo(p);
+  assert.equal(p.location.href, '?grupo=' + GRUPO + '&jogo=' + JOGO);
+  assert.deepEqual(srv.pedidos[1], ['GET','/api/groups/' + GRUPO + '/games']);
+});
+
+test('Abrir meus grupos ignora o grupo local de outra conta e permite trocar de conta', async () => {
+  const srv = meusGrupos([{ ...dono, role: 'ATHLETE' }]);
+  const p = abrir({ gestao: true, local: guardado(), logado: 'atleta', srv });
+  await esperar();
+  assert.deepEqual(p.telaAberta(), ['grupos']);
+  assert.equal(p.$('grupos-opcoes').filhos.length, 0);
+  assert.equal(p.visivel('grupos-criar'), true);
+  assert.deepEqual(srv.pedidos, [['PUT','/api/session']]);
+  await p.tocar('grupos-sair');
+  assert.deepEqual(p.telaAberta(), ['entrar']);
+});
+
+test('Abrir meus grupos com jogo encerrado, erro ou sessão vencida não redireciona para o jogo salvo', async () => {
+  for (const [resposta, aviso] of [[[200, []], /Nenhum jogo aberto/], [[503], /tentar de novo/], [[401], null]]) {
+    const p = abrir({ gestao: true, local: guardado(), logado: 'dono', srv: meusGrupos([dono], resposta) });
+    await esperar();
+    await tocarGrupo(p);
+    if (aviso) assert.match(p.$('grupos-aviso').textContent, aviso);
+    else assert.deepEqual(p.telaAberta(), ['entrar']);
+    assert.equal(p.location.href, '');
+  }
+});
+
+test('Abrir meus grupos pede login de novo quando a sessão expirou e distingue falha de carga de conta sem grupos', async () => {
+  const p = abrir({ gestao: true, logado: 'dono', srv: backend({ vencida: true }) });
+  await esperar();
+  assert.deepEqual(p.telaAberta(), ['entrar']);
+  const q = abrir({ gestao: true, logado: 'dono', srv: meusGrupos(null) });
+  await esperar();
+  assert.deepEqual(q.telaAberta(), ['carregando']);
+  assert.match(q.$('carregando-erro-texto').textContent, /buscar seus grupos/);
 });

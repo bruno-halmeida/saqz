@@ -40,6 +40,21 @@
       </div>
     </main>
 
+    <section class="tela painel uma" id="tela-grupos" aria-labelledby="grupos-titulo" hidden>
+      <div class="conteudo">
+        <div class="titulo">
+          <h1 id="grupos-titulo" tabindex="-1">Meus grupos</h1>
+          <p class="sub" id="grupos-sub"></p>
+        </div>
+        <div class="acoes" id="grupos-opcoes"></div>
+        <p class="nota" id="grupos-aviso" role="status"></p>
+        <div class="acoes">
+          <a class="btn" id="grupos-criar" href="../#jogo" hidden>Criar um grupo</a>
+          <button type="button" class="btn btn-contorno" id="grupos-sair">Entrar com outra conta</button>
+        </div>
+      </div>
+    </section>
+
     <!-- Entrar de novo: a sessão caiu (saiu para copiar o link no WhatsApp, outro navegador, sessão vencida). O mesmo login
          do /criar/ (Google principal e e-mail; no Instagram e no Facebook o e-mail vira o principal). Depois de entrar, a
          página volta ao passo do grupo: Lista no grupo, espera da aprovação ou Pronto. data-estado="entrar" ou
@@ -312,6 +327,6 @@
   <script src="../medicao.js?v=1" defer></script>
   <script src="../conta.js?v=5" defer></script>
   <script src="logica.js?v=5" defer></script>
-  <script src="lista.js?v=13" defer></script>
+  <script src="lista.js?v=14" defer></script>
 </body>
 </html>

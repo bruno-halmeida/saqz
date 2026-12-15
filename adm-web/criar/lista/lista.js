@@ -28,9 +28,10 @@
     lista: "Coloque a lista no seu grupo · Saqz",
     pendente: "Quase lá · Saqz",
     entrar: "Entre para continuar · Saqz",
+    grupos: "Meus grupos · Saqz",
     "eu-mando": "Mande a lista você mesmo · Saqz",
   };
-  var TELAS = ["carregando", "entrar", "lista", "eu-mando", "pronto"];
+  var TELAS = ["carregando", "entrar", "grupos", "lista", "eu-mando", "pronto"];
 
   function $(id) { return document.getElementById(id); }
   function todos(seletor) { return Array.prototype.slice.call(document.querySelectorAll(seletor)); }
@@ -52,6 +53,8 @@
   var config = window.SAQZ_FIREBASE_CONFIG || {};
   var base = String(config.apiBaseUrl || "").replace(/\/$/, "");
 
+  // O botão do lembrete de teste também abre em outro aparelho, sem cadastro salvo no navegador.
+  var meusGrupos = params.has("gestao");
   var registro = null;
   var auth = null;
   var usuario = null;
@@ -143,6 +146,63 @@
     }
   }
 
+  function listarGrupos() {
+    var quem = usuario;
+    mostrar("carregando");
+    $("carregando").hidden = false;
+    $("carregando-erro").hidden = true;
+    var opcoes = $("grupos-opcoes");
+    while (opcoes.firstChild) opcoes.removeChild(opcoes.firstChild);
+    $("grupos-aviso").textContent = "";
+    api("PUT", "/api/session").then(function (resposta) {
+      if (quem !== usuario) return;
+      if (resposta.status === 401) { sessaoVencida(); return; }
+      if (!resposta.ok || !resposta.dados || !Array.isArray(resposta.dados.memberships)) {
+        erroDeCarga("Não deu para buscar seus grupos agora. Recarregue a página.", false);
+        return;
+      }
+      var grupos = resposta.dados.memberships.filter(function (g) {
+        return g && UUID.test(g.groupId) && (g.role === "OWNER" || g.role === "ADMIN");
+      });
+      $("grupos-sub").textContent = grupos.length
+        ? "Escolha um grupo para conferir a lista do próximo jogo e a conexão com o WhatsApp."
+        : "Não encontramos grupos que você organiza nesta conta.";
+      $("grupos-criar").hidden = grupos.length > 0;
+      var buscando = false;
+      grupos.forEach(function (g) {
+        var botao = document.createElement("button");
+        botao.type = "button";
+        botao.className = "btn";
+        botao.style.whiteSpace = "normal";
+        botao.style.overflowWrap = "anywhere";
+        botao.textContent = g.groupName || "Abrir grupo";
+        botao.addEventListener("click", function () {
+          if (buscando || quem !== usuario) return;
+          buscando = true;
+          var aviso = $("grupos-aviso");
+          aviso.textContent = "Buscando o próximo jogo…";
+          api("GET", "/api/groups/" + g.groupId + "/games").then(function (lista) {
+            if (quem !== usuario) return;
+            buscando = false;
+            if (lista.status === 401) { sessaoVencida(); return; }
+            if (!lista.ok || !Array.isArray(lista.dados)) {
+              aviso.textContent = "Não deu para buscar os jogos. Toque no grupo para tentar de novo.";
+              return;
+            }
+            var proximo = L.jogoAtual(null, lista.dados, Date.now());
+            if (!proximo || !UUID.test(proximo.id)) {
+              aviso.textContent = "Nenhum jogo aberto neste grupo. Agende o próximo jogo no Saqz para enviar a lista.";
+              return;
+            }
+            window.location.href = "?grupo=" + g.groupId + "&jogo=" + proximo.id;
+          });
+        });
+        opcoes.appendChild(botao);
+      });
+      mostrar("grupos", true);
+    });
+  }
+
   function carregar() {
     var g = rotaDoGrupo();
     var quem = usuario;
@@ -220,7 +280,7 @@
       window.scrollTo(0, 0);
       if (focarTitulo) {
         var titulo = {
-          entrar: "entrar-titulo", lista: "lista-titulo", pendente: "pendente-titulo", "eu-mando": "eu-mando-titulo", pronto: "pronto-titulo",
+          entrar: "entrar-titulo", grupos: "grupos-titulo", lista: "lista-titulo", pendente: "pendente-titulo", "eu-mando": "eu-mando-titulo", pronto: "pronto-titulo",
         }[destino];
         focar($(titulo));
       }
@@ -646,7 +706,7 @@
   // ---------- Entrar de novo ----------
   function pintarEntrar() {
     var outra = $("tela-entrar").getAttribute("data-estado") === "outra-conta";
-    $("entrar-sub").textContent = L.grupoSalvo(registro);
+    $("entrar-sub").textContent = meusGrupos ? "Entre com a conta que você usa para organizar os jogos." : L.grupoSalvo(registro);
     $("entrar-entrando").hidden = !entrando;
     $("entrar-acoes").hidden = entrando || outra;
     $("entrar-form-email").hidden = !emailAberto;
@@ -793,7 +853,7 @@
     window.addEventListener("focus", voltouParaAba);
   }
 
-  function iniciar() {
+  function prepararGrupo() {
     var guardado = L.lerGrupo(local);
     var grupoId = params.get("grupo") || (guardado ? guardado.groupId : "");
     var jogoId = params.get("jogo") || (guardado && guardado.groupId === grupoId ? guardado.gameId : "");
@@ -804,6 +864,12 @@
     registro = L.grupoDaPagina(guardado, grupoId, jogoId);
     guardar();
     if (!params.get("grupo")) atualizarUrl();
+    return true;
+  }
+
+  function iniciar() {
+    if (!meusGrupos && !prepararGrupo()) return;
+    if (meusGrupos) $("grupos-sair").addEventListener("click", sessaoVencida);
     ligar();
 
     try {
@@ -831,7 +897,7 @@
       usuario = user;
       if (contaCarregada === user.uid) return;
       contaCarregada = user.uid;
-      carregar();
+      if (meusGrupos) listarGrupos(); else carregar();
     });
   }
 
