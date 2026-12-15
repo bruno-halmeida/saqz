@@ -42,14 +42,16 @@ test("static media cache excludes HTML and conversion counter", () => {
 
 test("o topo usa a marca, explica o teste e não depende de fontes externas", () => {
   const hero = home.slice(home.indexOf('<section class="hero"'), home.indexOf("</section>"));
-  assert.match(home, /src="assets\/saqz-logo-negativo\.svg"/);
+  const css = read("assets/landing.css");
+  assert.match(home, /<a class="logo" href="\/" aria-label="Saqz, página inicial">/);
+  assert.match(css, /\.logo::before, \.logo::after\s*\{[^}]*url\("saqz-logo-negativo\.svg"\)/);
+  assert.ok(fs.existsSync(path.join(root, "assets/saqz-logo-negativo.svg")));
   assert.match(hero, /WhatsApp/);
   const oferta = hero.match(/<p class="trial-offer">(.+?)<\/p>/)[1].replace(/<[^>]+>/g, "");
   assert.match(oferta, /toda semana.*3 jogos grátis.*21 dias/);
   for (const text of ["Sem cartão", "Sem baixar nada"]) assert.ok(hero.includes(text));
   assert.doesNotMatch(home, /14 dias/);
   assert.doesNotMatch(home, /fonts\.(googleapis|gstatic)\.com/);
-  const css = read("assets/landing.css");
   for (const name of ["anton", "inter"]) {
     const file = "fonts/" + name + "-latin.woff2";
     assert.ok(home.includes('href="assets/' + file + '" crossorigin'));

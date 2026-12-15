@@ -69,5 +69,7 @@ test("a campanha vai ao /baixar sem levar o fbclid", () => {
 });
 
 test("Entrar fica fora do menu recolhido e abre a gestão sem exigir um jogo salvo", () => {
-  assert.match(home, /<\/div>\s*<a class="nav-login" href="\/gestao\/">Entrar<\/a>\s*<a class="nav-cta"/);
+  const acoes = home.match(/<div class="nav-actions">([\s\S]*?)<\/div>/)[1];
+  assert.match(home, /<\/div>\s*<div class="nav-actions">/);
+  assert.match(acoes, /<a class="nav-login" href="\/gestao\/">\s*<svg [^>]*aria-hidden="true"[\s\S]*?<\/svg>\s*Entrar\s*<\/a>\s*<a class="nav-cta" href="\/criar\/">/);
 });

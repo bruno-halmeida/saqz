@@ -90,13 +90,42 @@ button svg { display: block; width: 24px; stroke: currentColor; stroke-width: 2;
 /* Cabeçalho e primeiro saque */
 header, .hero, .final { background: var(--blue); color: white; }
 header { position: relative; z-index: 2; }
-nav, .nav-links { display: flex; align-items: center; }
+nav, .nav-links, .nav-actions { display: flex; align-items: center; }
 nav { min-height: 94px; justify-content: space-between; gap: 20px; border-bottom: 1px solid rgb(255 255 255 / 20%); }
-.logo { display: block; height: auto; }
+/* Do mesmo SVG de 1166 × 374, mostramos as duas partes com 66 unidades de espaço entre elas. */
+.logo {
+  display: grid;
+  flex: none;
+  width: 184px;
+  aspect-ratio: 1232 / 374;
+  grid-template-columns: 375fr 791fr;
+  column-gap: calc(100% * 66 / 1232);
+}
+.logo::before, .logo::after {
+  content: "";
+  background: url("saqz-logo-negativo.svg") no-repeat left center / auto 100%;
+}
+.logo::after { background-position: right center; }
 .nav-links { gap: clamp(20px, 3vw, 46px); }
-.nav-links a { font-size: 15px; font-weight: 550; text-decoration: none; padding-block: 12px; }
-.nav-login { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 650; text-decoration: none; }
-.nav-login:hover, .nav-links a:hover, .watch:hover { color: var(--lime); }
+.nav-links a { font-size: 15px; font-weight: 550; text-decoration: none; padding-block: 12px; white-space: nowrap; }
+.nav-links a:hover, .watch:hover { color: var(--lime); }
+.nav-actions { gap: 12px; white-space: nowrap; }
+.nav-login {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding-inline: 19px;
+  gap: 8px;
+  border-radius: 99px;
+  background: rgb(255 255 255 / 12%);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -.015em;
+  text-decoration: none;
+  transition: background .15s;
+}
+.nav-login:hover, .nav-login:focus-visible { background: rgb(255 255 255 / 22%); }
 .nav-cta { font-size: 15px; min-height: 46px; padding-inline: 22px; gap: 12px; color: white; border: 1.5px solid white; }
 .nav-cta::after { width: 17px; height: 17px; transform: rotate(-45deg); }
 .nav-cta:hover { background: white; color: var(--blue); }
@@ -580,12 +609,16 @@ dialog .primary { font-size: 16px; min-height: 52px; margin-block: 16px; }
   .rateio { gap: 6px; }
   .rateio p + p { padding-left: 10px; }
 }
+@media (max-width: 1100px) {
+  nav { gap: 12px; }
+  .logo { width: 156px; }
+  .nav-links { gap: 16px; }
+  .nav-links a { font-size: 14px; }
+  .nav-actions { gap: 9px; }
+  .nav-login, .nav-cta { min-height: 44px; padding-inline: 15px; gap: 7px; font-size: 14px; }
+}
 @media (max-width: 960px) {
   nav { min-height: 80px; }
-  .nav-links { gap: 18px; }
-  .nav-links a, .nav-cta { font-size: 14px; }
-  .nav-cta { min-height: 44px; gap: 8px; padding-inline: 16px; }
-  .logo { width: 110px; }
   .eyebrow { font-size: 12px; }
   .actions { gap: 15px; }
   .actions .primary { gap: 10px; padding-inline: 17px; font-size: 15px; }
@@ -608,16 +641,11 @@ dialog .primary { font-size: 16px; min-height: 52px; margin-block: 16px; }
   .footer-top { gap: 12px; font-size: 13px; }
 }
 
-@media (min-width: 801px) and (max-width: 880px) {
-  nav, .nav-links { gap: 12px; }
-}
-@media (max-width: 800px) {
-  :root { --gutter: 6vw; }
-  nav { min-height: 72px; gap: 12px; }
-  .nav-login { margin-left: auto; }
-  .nav-cta { font-size: 13px; min-height: 40px; padding-inline: 14px; }
-  .logo { width: 102px; }
-  .menu-toggle { order: 1; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -10px; }
+@media (max-width: 920px) {
+  nav { min-height: 72px; }
+  .nav-actions { margin-left: auto; }
+  .logo { width: 144px; }
+  .menu-toggle { order: 1; flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -10px; }
   .nav-links {
     display: none;
     position: absolute;
@@ -630,6 +658,9 @@ dialog .primary { font-size: 16px; min-height: 52px; margin-block: 16px; }
   .menu-toggle[aria-expanded="true"] svg { display: none; }
   .menu-toggle[aria-expanded="true"]::before { content: "×"; font-size: 30px; line-height: 1; }
   .nav-links a { font-size: 16px; }
+}
+@media (max-width: 800px) {
+  :root { --gutter: 6vw; }
   .hero .shell { display: flex; flex-direction: column; align-items: center; text-align: center; }
   .copy { padding: 36px 0 0; width: 100%; }
   .hero .eyebrow, .actions, .trial { justify-content: center; }
@@ -687,6 +718,11 @@ dialog .primary { font-size: 16px; min-height: 52px; margin-block: 16px; }
 @media (min-width: 521px) and (max-width: 800px) {
   .court picture img { mask-image: linear-gradient(90deg, transparent, black 12% 89%, transparent), linear-gradient(transparent, black 5%); }
 }
+@media (480px < width <= 540px) {
+  nav { gap: 7px; }
+  .logo { width: clamp(130px, 88vw - 293px, 144px); }
+  .nav-login, .nav-cta { padding-inline: 12px; font-size: 13px; }
+}
 @media (max-width: 480px) {
   .nav-cta { display: none; }
 }
@@ -708,8 +744,7 @@ dialog .primary { font-size: 16px; min-height: 52px; margin-block: 16px; }
 }
 @media (max-width: 385px) {
   :root { --gutter: 4.5vw; }
-  .nav-cta { font-size: 12px; padding-inline: 11px; }
-  nav { gap: 5px; }
+  nav { gap: 6px; }
   .actions { gap: 12px; }
   .watch svg { width: 24px; }
   .actions .primary { padding-inline: 13px; font-size: 14px; }
