@@ -1,6 +1,7 @@
 package br.com.saqz.groups.adapter.output.jdbc.game
 
 import br.com.saqz.groups.application.game.GameScheduleConflictWriteException
+import br.com.saqz.groups.application.game.WeeklyGameRoom
 import br.com.saqz.groups.application.game.recurrence.MaterializedGameOccurrence
 import br.com.saqz.groups.application.game.recurrence.OccurrenceMaterializationRepository
 import java.sql.Connection
@@ -12,7 +13,9 @@ import java.time.Instant
 import javax.sql.DataSource
 
 class JdbcOccurrenceMaterializationRepository(private val dataSource: DataSource) : OccurrenceMaterializationRepository {
-    override fun insertIfAbsent(occurrences: List<MaterializedGameOccurrence>): Int {
+    override fun insertIfAbsent(occurrences: List<MaterializedGameOccurrence>): Int = insertIfAbsent(occurrences, null)
+
+    override fun insertIfAbsent(occurrences: List<MaterializedGameOccurrence>, weeklyGameLimit: Int?): Int {
         if (occurrences.isEmpty()) return 0
         dataSource.connection.use { connection ->
             connection.autoCommit = false
@@ -25,8 +28,14 @@ class JdbcOccurrenceMaterializationRepository(private val dataSource: DataSource
                 // Se o jogo avulso do horário está publicado, ele passa a ser o jogo da série.
                 occurrences.filter { it.occurrence.startsAt in occupied }
                     .forEach { connection.adoptStandaloneGame(it.occurrence) }
+                val candidates = occurrences.filterNot { it.occurrence.startsAt in occupied || it.occurrence.startsAt in overlapped }
+                // Limite semanal do plano (Titular): a ocorrência que estouraria a semana não nasce.
+                val ledger = ConnectionWeeklyGameLedger(connection)
+                val fitting = candidates.groupBy { it.occurrence.groupId }.flatMap { (group, values) ->
+                    WeeklyGameRoom.fitting(ledger, weeklyGameLimit, group, values) { it.occurrence.localDate }
+                }.toSet()
                 val inserted = connection.prepareStatement(INSERT).use { statement ->
-                    occurrences.filterNot { it.occurrence.startsAt in occupied || it.occurrence.startsAt in overlapped }
+                    candidates.filter { it in fitting }
                         .forEach { occurrence -> statement.bind(occurrence).addBatch() }
                     statement.executeBatch().sumOf { count ->
                         when {

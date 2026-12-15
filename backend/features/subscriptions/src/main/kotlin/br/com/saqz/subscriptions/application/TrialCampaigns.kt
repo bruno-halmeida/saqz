@@ -26,7 +26,7 @@ interface TrialOffer {
 
     object Open : TrialOffer {
         override fun isAvailable(ownerId: UUID) = true
-        override fun grant(ownerId: UUID, start: (Int) -> Unit): Boolean { start(14); return true }
+        override fun grant(ownerId: UUID, start: (Int) -> Unit): Boolean { start(br.com.saqz.subscriptions.domain.OrganizerTrial.DEFAULT_DAYS); return true }
     }
 }
 

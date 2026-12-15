@@ -32,6 +32,8 @@ data class OnlyThisBoundaryCommand(
      * depois é recusada, como no `EditGame`; um jogo antigo além do fim segue editável nos outros campos.
      */
     val startsBefore: Instant? = null,
+    /** Preenchido pelo [ApplySeriesBoundary]: limite semanal do plano; o repositório confere na transação, com trava. */
+    val weeklyGameLimit: Int? = null,
 )
 
 data class FutureBoundaryCommand(
@@ -49,6 +51,8 @@ data class FutureBoundaryCommand(
     val insertUntil: Instant = Instant.MAX,
     /** Ocorrências cujo horário já tem jogo avulso publicado: ele é adotado pela série em vez de gerar outro. */
     val adopted: List<ResolvedWeeklyOccurrence> = emptyList(),
+    /** Limite semanal do plano: ocorrência nova não nasce em semana já cheia (conferido na transação, com trava). */
+    val weeklyGameLimit: Int? = null,
 )
 
 sealed interface SeriesBoundaryResult {
@@ -72,13 +76,16 @@ class ApplySeriesBoundary(
     private val ids: () -> UUID,
     private val clock: Clock,
     private val horizon: GameCreationHorizon = GameCreationHorizon.Unlimited,
+    private val weeklyAllowance: br.com.saqz.groups.application.game.WeeklyGameAllowance =
+        br.com.saqz.groups.application.game.WeeklyGameAllowance.Unlimited,
 ) {
     fun onlyThis(command: OnlyThisBoundaryCommand): SeriesBoundaryResult {
         if (command.action == SeriesBoundaryAction.EDIT && command.replacement == null) {
             return SeriesBoundaryResult.InvalidBoundary
         }
         val limit = command.replacement?.let { horizon.startsBefore(command.groupId) }
-        return repository.applyOnlyThis(command.copy(now = clock.instant(), startsBefore = limit))
+        val weekly = command.replacement?.let { weeklyAllowance.limitFor(command.groupId) }
+        return repository.applyOnlyThis(command.copy(now = clock.instant(), startsBefore = limit, weeklyGameLimit = weekly))
     }
 
     @Suppress("LongParameterList")
@@ -115,6 +122,7 @@ class ApplySeriesBoundary(
             boundary, action, materialized, now, horizon.until(groupId) ?: now,
             adopted = if (action == SeriesBoundaryAction.CANCEL) emptyList()
             else resolved.filter { it.startsAt > now && it.startsAt in adoptStartsAt },
+            weeklyGameLimit = if (action == SeriesBoundaryAction.CANCEL) null else weeklyAllowance.limitFor(groupId),
         )
         return repository.applyThisAndFuture(command)
     }

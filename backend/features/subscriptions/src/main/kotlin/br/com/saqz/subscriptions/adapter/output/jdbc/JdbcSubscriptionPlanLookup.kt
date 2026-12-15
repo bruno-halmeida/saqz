@@ -12,7 +12,8 @@ class JdbcSubscriptionPlanLookup(dataSource: DataSource) : SubscriptionPlanLooku
 
     override fun findPendingCheckoutPlan(ownerId: UUID): Plan? = jdbc.sql(
         """SELECT plan FROM subscriptions WHERE owner_user_id=:owner
-            AND status='PAST_DUE' AND first_confirmed_at IS NULL""",
+            AND status='PAST_DUE' AND first_confirmed_at IS NULL AND canceled_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM trial_card_schedules t WHERE t.asaas_subscription_id=subscriptions.asaas_subscription_id)""",
     ).param("owner", ownerId).query { result, _ -> Plan.valueOf(result.getString("plan")) }.optional().orElse(null)
 
     /**

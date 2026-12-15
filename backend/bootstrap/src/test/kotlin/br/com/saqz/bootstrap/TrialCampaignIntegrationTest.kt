@@ -61,7 +61,7 @@ class TrialCampaignIntegrationTest {
         assertNull(trials.find(owner))
         assertTrue(campaigns.isPreauthorized(owner))
         assertIs<CreateGroupResult.Success>(create(owner))
-        assertEquals(now.plusSeconds(14 * 86400L), trials.find(owner)?.endsAt)
+        assertEquals(now.plusSeconds(21 * 86400L), trials.find(owner)?.endsAt)
         assertFalse(campaigns.enroll(owner) { start.isFirstTrialEligible(owner) })
     }
 
@@ -75,12 +75,12 @@ class TrialCampaignIntegrationTest {
         }
     }
 
-    @Test fun `default open grants fourteen days while off blocks and preserves existing trial`() {
+    @Test fun `default open grants twenty one days while off blocks and preserves existing trial`() {
         val owner = owner()
         assertEquals(TrialOfferMode.ON, campaigns.mode())
         assertIs<CreateGroupResult.Success>(create(owner))
         val granted = trials.find(owner)
-        assertEquals(now.plusSeconds(14 * 86400L), granted?.endsAt)
+        assertEquals(now.plusSeconds(21 * 86400L), granted?.endsAt)
         campaigns.setMode(TrialOfferMode.OFF)
         assertEquals(TrialOfferMode.OFF, JdbcTrialCampaignStore(ds, clock).mode())
         assertEquals(CreateGroupResult.GroupLimitExceeded, create(owner()))
@@ -134,7 +134,7 @@ class TrialCampaignIntegrationTest {
         assertEquals(CreateGroupResult.GroupLimitExceeded, create(owner))
         campaigns.setMode(TrialOfferMode.ON)
         assertIs<CreateGroupResult.Success>(create(owner))
-        assertEquals(now.plusSeconds(14 * 86400L), trials.find(owner)?.endsAt)
+        assertEquals(now.plusSeconds(21 * 86400L), trials.find(owner)?.endsAt)
         assertEquals(0L, campaigns.list().single().uses)
     }
     @Test fun `failed group rolls back trial and coupon use`() {

@@ -21,7 +21,8 @@ class ListPlansTest {
         assertEquals(3_990, titular.monthlyPriceCents)
         assertEquals(35_910, titular.annualPriceCents)
         assertEquals(1, titular.maxGroups)
-        assertEquals(25, titular.maxAthletes)
+        assertNull(titular.maxAthletes)
+        assertEquals(1, titular.maxGamesPerWeek)
         assertEquals(false, titular.multiAdmin)
 
         val organizador = plans.first { it.id == Plan.ORGANIZADOR }

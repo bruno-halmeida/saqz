@@ -43,7 +43,8 @@ class TrialEndingConfiguration {
         notice: TrialEndingNotice,
         whatsApp: TrialEndingWhatsApp,
         clock: Clock,
-    ) = DailyTrialEndingReminders(TrialEndingReminders(trials, paid, usage, notice, whatsApp, clock))
+        prompts: br.com.saqz.subscriptions.application.TrialPromptStore,
+    ) = DailyTrialEndingReminders(TrialEndingReminders(trials, paid, usage, notice, whatsApp, clock, prompts = prompts))
 }
 
 class DailyTrialEndingReminders(private val reminders: TrialEndingReminders) {

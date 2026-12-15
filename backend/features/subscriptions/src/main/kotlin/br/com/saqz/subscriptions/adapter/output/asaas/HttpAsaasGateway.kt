@@ -71,6 +71,35 @@ class HttpAsaasGateway(
         creditCard: CreditCardDetails?,
         creditCardHolderInfo: CreditCardHolderInfo?,
         remoteIp: String?,
+    ): AsaasSubscriptionCreation = submitSubscription(
+        asaasCustomerId, plan, cycle, valueCents, billingType, idempotencyKey, creditCard, creditCardHolderInfo, remoteIp, today(),
+    )
+
+    override fun scheduleCard(
+        customerId: String,
+        command: br.com.saqz.subscriptions.application.CreateSubscriptionCommand,
+        price: Long,
+        key: String,
+        due: LocalDate,
+    ): AsaasSubscriptionCreation {
+        require(due > LocalDate.now(clock.withZone(br.com.saqz.subscriptions.application.TRIAL_ZONE)))
+        return submitSubscription(
+            customerId, command.plan, command.cycle, price, AsaasBillingType.CREDIT_CARD, key,
+            requireNotNull(command.creditCard), requireNotNull(command.creditCardHolderInfo), command.remoteIp, due,
+        )
+    }
+
+    private fun submitSubscription(
+        asaasCustomerId: String,
+        plan: Plan,
+        cycle: SubscriptionCycle,
+        valueCents: Long,
+        billingType: AsaasBillingType,
+        idempotencyKey: String,
+        creditCard: CreditCardDetails?,
+        creditCardHolderInfo: CreditCardHolderInfo?,
+        remoteIp: String?,
+        firstDue: LocalDate,
     ): AsaasSubscriptionCreation {
         var createdCreditCard: AsaasCreditCardInfo? = null
         val id = withIdempotency(
@@ -82,7 +111,7 @@ class HttpAsaasGateway(
                 "customer" to asaasCustomerId,
                 "billingType" to asaasBillingType(billingType),
                 "value" to centsToDecimal(valueCents),
-                "nextDueDate" to today().toString(),
+                "nextDueDate" to firstDue.toString(),
                 "cycle" to asaasCycle(cycle),
                 "description" to "Assinatura Saqz ${plan.name}",
                 "externalReference" to idempotencyKey,

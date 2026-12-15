@@ -1,6 +1,8 @@
 package br.com.saqz.groups.adapter.output.jdbc.game
 
 import br.com.saqz.groups.application.game.GameScheduleConflictWriteException
+import br.com.saqz.groups.application.game.WeeklyGameRoom
+import br.com.saqz.groups.application.game.weekStart
 import br.com.saqz.groups.application.game.recurrence.MaterializedGameOccurrence
 import br.com.saqz.groups.application.game.series.FutureBoundaryCommand
 import br.com.saqz.groups.application.game.series.OnlyThisBoundaryCommand
@@ -22,6 +24,9 @@ class JdbcSeriesBoundaryRepository(
     private val failureInjector: SeriesBoundaryFailureInjector = SeriesBoundaryFailureInjector {},
 ) : SeriesBoundaryRepository {
     override fun applyOnlyThis(command: OnlyThisBoundaryCommand): SeriesBoundaryResult = transaction { connection ->
+        val weekly = ConnectionWeeklyGameLedger(connection)
+        // Trava semanal antes da linha do jogo, na mesma ordem dos comandos de jogo (sem deadlock com a liberação).
+        if (command.weeklyGameLimit != null && command.action == SeriesBoundaryAction.EDIT) weekly.lock(command.groupId)
         val row = connection.prepareStatement(LOCK_GAME).use { statement ->
             statement.setObject(1, command.groupId)
             statement.setObject(2, command.gameId)
@@ -36,6 +41,11 @@ class JdbcSeriesBoundaryRepository(
         val limit = command.startsBefore
         val moved = command.replacement?.takeIf { it.startsAt != row.startsAt }
         if (limit != null && moved != null && moved.startsAt >= limit) return@transaction SeriesBoundaryResult.AfterPlanEnd(limit)
+        // Limite semanal do plano (Titular): só quem muda de semana entra na conta de novo.
+        val replacement = command.replacement
+        if (command.action == SeriesBoundaryAction.EDIT && replacement != null && replacement.localDate.weekStart() != row.date.weekStart()) {
+            WeeklyGameRoom.require(weekly, command.weeklyGameLimit, command.groupId, replacement.localDate, command.gameId)
+        }
         val updated = connection.prepareStatement(if (command.action == SeriesBoundaryAction.CANCEL) CANCEL_ONE else EDIT_ONE).use { statement ->
             if (command.action == SeriesBoundaryAction.EDIT) statement.bindSnapshot(connection.withFee(command, requireNotNull(command.replacement)), 1)
             val offset = if (command.action == SeriesBoundaryAction.EDIT) 17 else 1
@@ -48,6 +58,8 @@ class JdbcSeriesBoundaryRepository(
     }
 
     override fun applyThisAndFuture(command: FutureBoundaryCommand): SeriesBoundaryResult = transaction { connection ->
+        // Trava semanal antes das linhas da série e dos jogos, na mesma ordem dos comandos de jogo.
+        if (command.weeklyGameLimit != null) ConnectionWeeklyGameLedger(connection).lock(command.groupId)
         if (successorExists(connection, command)) return@transaction SeriesBoundaryResult.Replay
         val current = lockRevision(connection, command) ?: return@transaction SeriesBoundaryResult.NotFound
         if (current.version != command.expectedVersion) return@transaction SeriesBoundaryResult.VersionConflict
@@ -79,6 +91,7 @@ class JdbcSeriesBoundaryRepository(
         }
         val identities = command.occurrences.map { it.occurrence.localDate to it.occurrence.slot.slotKey }.toSet()
         cancelRemovedFuture(connection, command, identities)
+        val weekly = ConnectionWeeklyGameLedger(connection)
         command.occurrences.forEach { value ->
             val occurrence = value.occurrence
             val updated = connection.prepareStatement(REGENERATE).use { statement ->
@@ -91,7 +104,9 @@ class JdbcSeriesBoundaryRepository(
                 statement.executeUpdate()
             }
             if (updated == 0 && occurrence.startsAt < command.insertUntil &&
-                !occurrenceExists(connection, command, occurrence.localDate, occurrence.slot.slotKey)
+                !occurrenceExists(connection, command, occurrence.localDate, occurrence.slot.slotKey) &&
+                // Limite semanal do plano (Titular): ocorrência nova não nasce em semana já cheia.
+                WeeklyGameRoom.hasRoomForOccurrence(weekly, command.weeklyGameLimit, command.groupId, occurrence.localDate)
             ) {
                 insertOccurrence(connection, value)
             }

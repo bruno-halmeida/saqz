@@ -53,7 +53,7 @@ class CreateSubscriptionTest {
 
     @Test
     fun `trial usage above titular limits cannot create payment or subscription`() {
-        for (counts in listOf(2 to 20, 1 to 26)) {
+        for (counts in listOf(2 to 20, 3 to 26)) {
             usage = br.com.saqz.sharedkernel.subscription.OwnerPlanUsage(counts.first, counts.second)
             assertEquals(CreateSubscriptionResult.PlanDoesNotFitUsage, useCase.execute(baseCommand().copy(plan = Plan.TITULAR)))
             assertNull(subscriptions.findByOwnerUserId(ownerId))
@@ -69,8 +69,45 @@ class CreateSubscriptionTest {
 
     @Test
     fun `titular remains available when trial usage fits`() {
-        usage = br.com.saqz.sharedkernel.subscription.OwnerPlanUsage(1, 25)
+        usage = br.com.saqz.sharedkernel.subscription.OwnerPlanUsage(1, 80)
         assertIs<CreateSubscriptionResult.Success>(useCase.execute(baseCommand().copy(plan = Plan.TITULAR)))
+    }
+
+    @Test
+    fun `scheduled checkout validates authorization reuses a pending card and starts the paid period after trial`() {
+        val trial = br.com.saqz.subscriptions.domain.OrganizerTrial.start(ownerId, fixedNow)
+        val repo = object : OrganizerTrialRepository {
+            override fun find(ownerUserId: UUID) = trial
+            override fun insert(trial: br.com.saqz.subscriptions.domain.OrganizerTrial) = error("unexpected")
+        }
+        val prompts = object : TrialPromptStore {
+            var booked: TrialSchedule? = null
+            override fun schedule(owner: UUID) = booked
+            override fun record(owner: UUID, id: String, due: java.time.LocalDate, cents: Long, now: Instant) {
+                booked = TrialSchedule(due, cents, "TITULAR", "MONTHLY")
+            }
+            override fun offerDate(owner: UUID) = null
+            override fun claimOffer(owner: UUID, day: java.time.LocalDate) = false
+            override fun lastPromptDate(ownerUserId: UUID) = null
+            override fun markPrompted(ownerUserId: UUID, date: java.time.LocalDate) = false
+        }
+        val create = CreateSubscription(subscriptions, coupons, gateway, object : SubscriptionsTransactionRunner {
+            override fun <T> inTransaction(block: () -> T) = block()
+        }, clock, { usage }, trials = repo, prompts = prompts)
+        val due = java.time.LocalDate.parse("2026-08-21")
+        val command = cardCommand().copy(authorizedDue = due, authorizedCents = 3990)
+        for (bad in listOf(command.copy(authorizedDue = due.minusDays(1)), command.copy(authorizedCents = 1),
+            command.copy(billingType = AsaasBillingType.PIX))) {
+            assertEquals(CreateSubscriptionResult.PendingCheckoutMismatch, create.execute(bad))
+        }
+        assertTrue(gateway.dates.isEmpty())
+        repeat(2) {
+            val result = assertIs<CreateSubscriptionResult.Success>(create.execute(command))
+            assertEquals(Instant.parse("2026-09-21T03:00:00Z"), result.subscription.currentPeriodEnd)
+            assertNull(result.subscription.firstConfirmedAt)
+        }
+        assertEquals(listOf(due), gateway.dates)
+        assertEquals(CreateSubscriptionResult.PendingCheckoutMismatch, create.execute(cardCommand()))
     }
 
     private fun validCreditCard() = CreditCardDetails(
@@ -102,7 +139,7 @@ class CreateSubscriptionTest {
         val result = useCase.execute(baseCommand().copy(plan = Plan.ILIMITADO, cycle = SubscriptionCycle.ANNUAL))
 
         assertIs<CreateSubscriptionResult.Success>(result)
-        assertEquals(80_910, gateway.lastSubscriptionValueCents)
+        assertEquals(89_910, gateway.lastSubscriptionValueCents)
         assertEquals(SubscriptionCycle.ANNUAL, subscriptions.findByOwnerUserId(ownerId)?.cycle)
     }
 
@@ -1029,6 +1066,13 @@ class CreateSubscriptionTest {
     }
 
     private class FakeAsaasGateway : AsaasGateway {
+        val dates = mutableListOf<java.time.LocalDate>()
+        override fun scheduleCard(customerId: String, command: CreateSubscriptionCommand, price: Long,
+            key: String, due: java.time.LocalDate): AsaasSubscriptionCreation {
+            dates.add(due)
+            return AsaasSubscriptionCreation("sub_scheduled", null)
+        }
+
         var pixPayload: String? = "00020126DEFAULT-PIX"
         var pixQrImage: String? = null
         var invoiceUrl: String? = null

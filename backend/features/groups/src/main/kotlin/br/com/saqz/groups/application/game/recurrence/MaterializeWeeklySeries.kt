@@ -32,6 +32,9 @@ fun interface GameIdFactory { fun create(): UUID }
 
 fun interface OccurrenceMaterializationRepository {
     fun insertIfAbsent(occurrences: List<MaterializedGameOccurrence>): Int
+
+    /** Com [weeklyGameLimit], a ocorrência que estouraria a semana não nasce (conferido na transação, com trava). */
+    fun insertIfAbsent(occurrences: List<MaterializedGameOccurrence>, weeklyGameLimit: Int?): Int = insertIfAbsent(occurrences)
 }
 
 sealed interface MaterializeWeeklySeriesResult {
@@ -47,6 +50,8 @@ class MaterializeWeeklySeries(
     private val writeAccess: GroupWriteAccess = GroupWriteAccess.Unrestricted,
     private val schedulePolicy: ScheduleMaterializationPolicy = ScheduleMaterializationPolicy { false },
     private val horizon: GameCreationHorizon = GameCreationHorizon.Unlimited,
+    private val weeklyAllowance: br.com.saqz.groups.application.game.WeeklyGameAllowance =
+        br.com.saqz.groups.application.game.WeeklyGameAllowance.Unlimited,
 ) {
     fun execute(rule: WeeklySeriesRule, from: LocalDate): MaterializeWeeklySeriesResult {
         val resolved = when (val result = WeeklyRecurrenceResolver.resolve(rule, from, GameCapacity.LEGACY_MIN)) {
@@ -58,7 +63,8 @@ class MaterializeWeeklySeries(
         val materialized = resolved.creatableBetween(createdAt, until).map { MaterializedGameOccurrence(ids.create(), it, GameStatus.DRAFT, createdAt) }
         return transactionRunner.inTransaction {
             if (!writeAccess.canWrite(rule.groupId) || schedulePolicy.isPaused(rule.groupId)) return@inTransaction MaterializeWeeklySeriesResult.Success(0, 0)
-            val inserted = repository.insertIfAbsent(materialized)
+            val limit = weeklyAllowance.limitFor(rule.groupId)
+            val inserted = if (limit == null) repository.insertIfAbsent(materialized) else repository.insertIfAbsent(materialized, limit)
             MaterializeWeeklySeriesResult.Success(materialized.size, inserted)
         }
     }

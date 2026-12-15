@@ -15,11 +15,12 @@ class PlanTest {
     }
 
     @Test
-    fun `titular charges 39,90 monthly and 359,10 annually for one group and 25 athletes`() {
+    fun `titular charges 39,90 monthly and 359,10 annually for one group, unlimited athletes and one game a week`() {
         assertEquals(3_990, Plan.TITULAR.monthlyPriceCents)
         assertEquals(35_910, Plan.TITULAR.annualPriceCents)
         assertEquals(1, Plan.TITULAR.maxGroups)
-        assertEquals(25, Plan.TITULAR.maxAthletes)
+        assertNull(Plan.TITULAR.maxAthletes)
+        assertEquals(1, Plan.TITULAR.maxGamesPerWeek)
         assertFalse(Plan.TITULAR.multiAdmin)
         assertFalse(Plan.TITULAR.reports)
         assertFalse(Plan.TITULAR.whatsappSla)
@@ -31,17 +32,19 @@ class PlanTest {
         assertEquals(53_910, Plan.ORGANIZADOR.annualPriceCents)
         assertEquals(3, Plan.ORGANIZADOR.maxGroups)
         assertNull(Plan.ORGANIZADOR.maxAthletes)
+        assertNull(Plan.ORGANIZADOR.maxGamesPerWeek)
         assertFalse(Plan.ORGANIZADOR.multiAdmin)
         assertFalse(Plan.ORGANIZADOR.reports)
         assertFalse(Plan.ORGANIZADOR.whatsappSla)
     }
 
     @Test
-    fun `ilimitado charges 89,90 monthly and 809,10 annually for unlimited groups and athletes with all extras`() {
-        assertEquals(8_990, Plan.ILIMITADO.monthlyPriceCents)
-        assertEquals(80_910, Plan.ILIMITADO.annualPriceCents)
+    fun `ilimitado charges 99,90 monthly and 899,10 annually for unlimited groups, athletes and games with all extras`() {
+        assertEquals(9_990, Plan.ILIMITADO.monthlyPriceCents)
+        assertEquals(89_910, Plan.ILIMITADO.annualPriceCents)
         assertNull(Plan.ILIMITADO.maxGroups)
         assertNull(Plan.ILIMITADO.maxAthletes)
+        assertNull(Plan.ILIMITADO.maxGamesPerWeek)
         assertTrue(Plan.ILIMITADO.multiAdmin)
         assertTrue(Plan.ILIMITADO.reports)
         assertTrue(Plan.ILIMITADO.whatsappSla)

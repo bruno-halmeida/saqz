@@ -18,37 +18,46 @@ class SubscriptionLimitsAdapterTest {
     }
 
     @Test
-    fun `titular returns plan caps`() {
-        val adapter = adapter(EntitlingSubscription(Plan.TITULAR))
-
-        assertEquals(1, adapter.groupLimitFor(ownerId))
-        assertEquals(25, adapter.athleteLimitFor(ownerId))
+    fun `no entitling subscription leaves the weekly game limit to the write guard`() {
+        assertNull(adapter(null).weeklyGameLimitFor(ownerId))
     }
 
     @Test
-    fun `organizador returns finite groups and unlimited athletes`() {
+    fun `titular returns one group, unlimited athletes and one game a week`() {
+        val adapter = adapter(EntitlingSubscription(Plan.TITULAR))
+
+        assertEquals(1, adapter.groupLimitFor(ownerId))
+        assertNull(adapter.athleteLimitFor(ownerId))
+        assertEquals(1, adapter.weeklyGameLimitFor(ownerId))
+    }
+
+    @Test
+    fun `organizador returns finite groups and unlimited athletes and games`() {
         val adapter = adapter(EntitlingSubscription(Plan.ORGANIZADOR))
 
         assertEquals(3, adapter.groupLimitFor(ownerId))
         assertNull(adapter.athleteLimitFor(ownerId))
+        assertNull(adapter.weeklyGameLimitFor(ownerId))
     }
 
     @Test
-    fun `ilimitado returns unlimited groups and athletes`() {
+    fun `ilimitado returns unlimited groups, athletes and games`() {
         val adapter = adapter(EntitlingSubscription(Plan.ILIMITADO))
 
         assertNull(adapter.groupLimitFor(ownerId))
         assertNull(adapter.athleteLimitFor(ownerId))
+        assertNull(adapter.weeklyGameLimitFor(ownerId))
     }
 
     @Test
-    fun `pending downgrade uses the more restrictive group limit`() {
+    fun `pending downgrade uses the more restrictive limits`() {
         val adapter = adapter(
             EntitlingSubscription(plan = Plan.ORGANIZADOR, pendingPlan = Plan.TITULAR),
         )
 
         assertEquals(1, adapter.groupLimitFor(ownerId))
-        assertEquals(25, adapter.athleteLimitFor(ownerId))
+        assertNull(adapter.athleteLimitFor(ownerId))
+        assertEquals(1, adapter.weeklyGameLimitFor(ownerId))
     }
 
     @Test
@@ -59,6 +68,7 @@ class SubscriptionLimitsAdapterTest {
 
         assertEquals(3, adapter.groupLimitFor(ownerId))
         assertNull(adapter.athleteLimitFor(ownerId))
+        assertNull(adapter.weeklyGameLimitFor(ownerId))
     }
 
     @Test
@@ -68,7 +78,8 @@ class SubscriptionLimitsAdapterTest {
         )
 
         assertEquals(1, adapter.groupLimitFor(ownerId))
-        assertEquals(25, adapter.athleteLimitFor(ownerId))
+        assertNull(adapter.athleteLimitFor(ownerId))
+        assertEquals(1, adapter.weeklyGameLimitFor(ownerId))
     }
 
     @Test

@@ -27,6 +27,19 @@ class SubscriptionLimitsAdapter(
 
     override fun athleteLimitFor(ownerId: UUID): Int? = effectiveLimit(ownerId) { it.maxAthletes }
 
+    /**
+     * Só o Titular tem limite semanal. Sem plano nem teste não é `0`: quem barra o dono sem plano é a escrita do
+     * grupo; aqui só vale o plano. Como grupos e atletas, a troca pendente para o Titular já vale.
+     */
+    override fun weeklyGameLimitFor(ownerId: UUID): Int? {
+        val selector: (Plan) -> Int? = { it.maxGamesPerWeek }
+        val subscription = lookup.findEntitlingPlan(ownerId)
+            ?: return if (trials?.find(ownerId)?.isActiveAt(clock.instant()) == true) {
+                moreRestrictive(selector(OrganizerTrial.plan), lookup.findPendingCheckoutPlan(ownerId)?.let(selector))
+            } else null
+        return moreRestrictive(selector(subscription.plan), subscription.pendingPlan?.let(selector))
+    }
+
     private fun effectiveLimit(ownerId: UUID, selector: (Plan) -> Int?): Int? {
         val subscription = lookup.findEntitlingPlan(ownerId)
             ?: return if (trials?.find(ownerId)?.isActiveAt(clock.instant()) == true) {

@@ -28,6 +28,8 @@ data class CreateSubscriptionCommand(
     val creditCardHolderInfo: CreditCardHolderInfo? = null,
     /** IP do pagador — resolvido pelo controller a partir da request, nunca enviado pelo cliente. */
     val remoteIp: String? = null,
+    val authorizedDue: java.time.LocalDate? = null,
+    val authorizedCents: Long? = null,
 )
 
 sealed interface CreateSubscriptionResult {
@@ -75,6 +77,8 @@ class CreateSubscription(
     private val appStoreSubscriptions: AppStoreSubscriptionRepository? = null,
     private val googlePlaySubscriptions: GooglePlaySubscriptionRepository? = null,
     private val couponEligibility: CouponEligibilityLookup? = null,
+    private val trials: OrganizerTrialRepository? = null,
+    private val prompts: TrialPromptStore? = null,
 ) {
     private val recoverUnconfirmed = RecoverUnconfirmedPayment(
         subscriptions,
@@ -111,6 +115,22 @@ class CreateSubscription(
             transaction.inTransaction {
                 subscriptions.lockOwner(command.ownerUserId)
                 val existing = subscriptions.findByOwnerUserIdForUpdate(command.ownerUserId)
+                val scheduled = prompts?.schedule(command.ownerUserId)
+                val due = command.authorizedDue
+                if (scheduled != null) {
+                    if (existing == null || scheduled.firstDue != due || scheduled.priceCents != command.authorizedCents ||
+                        existing.plan != command.plan || existing.cycle != command.cycle
+                    ) return@inTransaction CommitOutcome.Rejected(CreateSubscriptionResult.PendingCheckoutMismatch)
+                    return@inTransaction CommitOutcome.Committed(existing)
+                }
+                if (due != null) {
+                    val trial = trials?.find(command.ownerUserId)
+                    if (trial == null || !trial.isActiveAt(clock.instant()) || prompts == null ||
+                        due != trial.endsAt.atZone(TRIAL_ZONE).toLocalDate().plusDays(1) ||
+                        command.billingType != AsaasBillingType.CREDIT_CARD ||
+                        existing != null && existing.status != SubscriptionStatus.CANCELED
+                    ) return@inTransaction CommitOutcome.Rejected(CreateSubscriptionResult.PendingCheckoutMismatch)
+                }
                 when {
                     existing == null -> newSubscriptionOutcome(command, now) { c, v ->
                         createNew(command, name, email, cpfDigits, c, v, now)
@@ -145,6 +165,9 @@ class CreateSubscription(
         }
         val committed = committedOutcome.subscription
 
+        if (command.authorizedDue != null) {
+            return CreateSubscriptionResult.Success(committed, AsaasBillingType.CREDIT_CARD, null, null, null)
+        }
         if (committed.status != SubscriptionStatus.CANCELED &&
             committed.firstConfirmedAt == null
         ) {
@@ -175,6 +198,9 @@ class CreateSubscription(
         if (couponOutcome is CouponOutcome.Failure) return CommitOutcome.Rejected(couponOutcome.result)
         val coupon = (couponOutcome as CouponOutcome.Ok).coupon
         val valueCents = discountedPriceCents(command.plan, command.cycle, coupon)
+        if (command.authorizedDue != null && command.authorizedCents != valueCents) {
+            return CommitOutcome.Rejected(CreateSubscriptionResult.PendingCheckoutMismatch)
+        }
         return CommitOutcome.Committed(create(coupon, valueCents))
     }
 
@@ -260,10 +286,13 @@ class CreateSubscription(
             customerId = customerId,
             asaasSubscriptionId = creation.asaasSubscriptionId,
             billingType = command.billingType,
-            now = now,
+            now = command.authorizedDue?.atStartOfDay(TRIAL_ZONE)?.toInstant() ?: now,
             coupon = coupon,
         )
         subscriptions.insert(subscription)
+        command.authorizedDue?.let { due ->
+            requireNotNull(prompts).record(command.ownerUserId, creation.asaasSubscriptionId, due, valueCents, now)
+        }
         persistCreditCardToken(creation)
         if (coupon != null) {
             coupons.saveRedemption(CouponRedemption(coupon.id, command.ownerUserId, now))
@@ -277,7 +306,11 @@ class CreateSubscription(
         valueCents: Long,
         idempotencyKey: String = "subscription-create:${command.ownerUserId}:${command.requestId}",
     ): AsaasSubscriptionCreation =
-        asaasGateway.createSubscription(
+        if (command.authorizedDue != null) {
+            val reference = "${command.ownerUserId}:${command.requestId}:${command.plan}:${command.cycle}:$valueCents:${command.authorizedDue}"
+            val key = "trial:${UUID.nameUUIDFromBytes(reference.toByteArray())}"
+            asaasGateway.scheduleCard(customerId, command, valueCents, key, command.authorizedDue)
+        } else asaasGateway.createSubscription(
             asaasCustomerId = customerId,
             plan = command.plan,
             cycle = command.cycle,
@@ -319,10 +352,13 @@ class CreateSubscription(
             customerId = customerId,
             asaasSubscriptionId = creation.asaasSubscriptionId,
             billingType = command.billingType,
-            now = now,
+            now = command.authorizedDue?.atStartOfDay(TRIAL_ZONE)?.toInstant() ?: now,
             coupon = coupon,
         )
         subscriptions.save(reactivated)
+        command.authorizedDue?.let { due ->
+            requireNotNull(prompts).record(command.ownerUserId, creation.asaasSubscriptionId, due, valueCents, now)
+        }
         persistCreditCardToken(creation)
         if (coupon != null && !coupons.hasRedemption(coupon.id, command.ownerUserId)) {
             coupons.saveRedemption(CouponRedemption(coupon.id, command.ownerUserId, now))

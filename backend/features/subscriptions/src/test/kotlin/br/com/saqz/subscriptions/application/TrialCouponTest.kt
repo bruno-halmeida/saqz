@@ -60,12 +60,12 @@ class TrialCouponTest {
     }
 
     @Test
-    fun `the open offer is always available and grants the default 14 days`() {
+    fun `the open offer is always available and grants the default 21 days`() {
         val owner = UUID.randomUUID()
         var started: Int? = null
 
         assertTrue(TrialOffer.Open.isAvailable(owner))
         assertTrue(TrialOffer.Open.grant(owner) { started = it })
-        assertEquals(14, started)
+        assertEquals(21, started)
     }
 }

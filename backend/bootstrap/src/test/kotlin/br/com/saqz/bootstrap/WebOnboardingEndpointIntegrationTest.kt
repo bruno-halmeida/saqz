@@ -93,10 +93,10 @@ class WebOnboardingEndpointIntegrationTest {
         val read = json.readTree(send("nova", "GET", "/api/groups/$group/games/$game").body())
         assertEquals("CONFIRMED", read["ownAttendance"]["status"].stringValue())
 
-        // O teste grátis de 14 dias começa como no caminho do app.
+        // O teste grátis de 21 dias começa como no caminho do app.
         val trial = jdbc.sql("SELECT started_at, ends_at FROM organizer_trials WHERE owner_user_id = :owner").param("owner", owner)
             .query { rs, _ -> rs.getTimestamp(1).toInstant() to rs.getTimestamp(2).toInstant() }.single()
-        assertEquals(Duration.ofDays(14), Duration.between(trial.first, trial.second))
+        assertEquals(Duration.ofDays(21), Duration.between(trial.first, trial.second))
 
         // Depois do commit a série semanal adota o jogo como o primeiro do horário; os próximos ficam em rascunho.
         assertNotNull(one("SELECT series_id FROM games WHERE id = '$game'", UUID::class.java))

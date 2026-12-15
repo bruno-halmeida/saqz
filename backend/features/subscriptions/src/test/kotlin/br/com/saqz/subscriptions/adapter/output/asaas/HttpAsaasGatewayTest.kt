@@ -152,6 +152,22 @@ class HttpAsaasGatewayTest {
     }
 
     @Test
+    fun `trial card is sent once with a future due date and never falls back to today`() {
+        server.enqueue(json(200, """{"id":"sub_TRIAL"}"""))
+        val command = br.com.saqz.subscriptions.application.CreateSubscriptionCommand(
+            UUID.randomUUID(), UUID.randomUUID(), Plan.TITULAR, SubscriptionCycle.MONTHLY, AsaasBillingType.CREDIT_CARD,
+            "Ana", "ana@example.com", "12345678900", creditCard = sampleCreditCard(), creditCardHolderInfo = sampleCreditCardHolderInfo(),
+        )
+        val due = java.time.LocalDate.parse("2030-12-15")
+        repeat(2) { gateway.scheduleCard("customer", command, 3990, "scheduled", due) }
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains(""""nextDueDate":"2030-12-15""""))
+        assertTrue(body.contains(""""billingType":"CREDIT_CARD""""))
+        assertThrows<IllegalArgumentException> { gateway.scheduleCard("customer", command, 3990, "old", due.minusYears(20)) }
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun `createSubscriptionStartingAt sends the future nextDueDate and the card token without card data`() {
         server.enqueue(json(200, """{"id":"sub_REACT"}"""))
 

@@ -21,8 +21,8 @@ class JdbcTrialEndingRepositoryIntegrationTest {
 
     @Test
     fun `lista os testes que terminam na janela e os que acabaram ha pouco`() {
-        val soon = trial(now.minus(Duration.ofDays(11))) // termina em 3 dias
-        val ended = trial(now.minus(Duration.ofDays(15))) // acabou ontem
+        val soon = trial(now.minus(Duration.ofDays(18))) // termina em 3 dias
+        val ended = trial(now.minus(Duration.ofDays(22))) // acabou ontem
         val longAgo = trial(now.minus(Duration.ofDays(40)))
         val far = trial(now)
         val ids = repository.around(now, Duration.ofDays(4), Duration.ofDays(16)).map { it.ownerUserId }
@@ -33,7 +33,7 @@ class JdbcTrialEndingRepositoryIntegrationTest {
 
     @Test
     fun `os marcos de depois do fim (-3 e -14) tem reserva propria`() {
-        val owner = trial(now.minus(Duration.ofDays(20))).ownerUserId
+        val owner = trial(now.minus(Duration.ofDays(27))).ownerUserId
 
         assertTrue(repository.claim(owner, listOf(3, 1, 0, -3)))
         assertFalse(repository.claim(owner, listOf(3, 1, 0, -3)))
@@ -45,7 +45,7 @@ class JdbcTrialEndingRepositoryIntegrationTest {
 
     @Test
     fun `reserva e idempotente e so o marco mais apertado libera o aviso`() {
-        val owner = trial(now.minus(Duration.ofDays(11))).ownerUserId
+        val owner = trial(now.minus(Duration.ofDays(18))).ownerUserId
 
         assertTrue(repository.claim(owner, listOf(3)))
         assertFalse(repository.claim(owner, listOf(3)))
@@ -71,7 +71,7 @@ class JdbcTrialEndingRepositoryIntegrationTest {
         jdbc.sql("SELECT milestone FROM organizer_trial_notices WHERE owner_user_id = :o").param("o", owner)
             .query(Short::class.java).set()
 
-    /** Teste que começou em [startedAt] e dura 14 dias. */
+    /** Teste que começou em [startedAt] e dura 21 dias. */
     private fun trial(startedAt: Instant): OrganizerTrial {
         val owner = UUID.randomUUID()
         jdbc.sql("INSERT INTO access_users (id, firebase_subject, email_verified, display_name, created_at, updated_at) VALUES (:id, :subject, true, 'Owner', now(), now())")

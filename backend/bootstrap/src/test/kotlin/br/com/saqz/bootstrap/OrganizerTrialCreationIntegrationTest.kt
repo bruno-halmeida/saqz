@@ -62,7 +62,7 @@ class OrganizerTrialCreationIntegrationTest {
         val request = UUID.randomUUID()
         val first = assertIs<CreateGroupResult.Success>(create().execute(owner, request, profile, "UTC"))
         assertEquals(now, trials.find(owner)?.startedAt)
-        assertEquals(now.plus(Duration.ofDays(14)), trials.find(owner)?.endsAt)
+        assertEquals(now.plus(Duration.ofDays(21)), trials.find(owner)?.endsAt)
         assertEquals(first, create().execute(owner, request, profile, "UTC"))
         assertEquals(1, count("access_groups"))
         assertEquals(1, count("organizer_trials"))
@@ -137,7 +137,7 @@ class OrganizerTrialCreationIntegrationTest {
             assertEquals(first, requests[1].get())
             assertEquals(1, count("access_groups"))
             assertEquals(1, count("organizer_trials"))
-            assertEquals(now.plus(Duration.ofDays(14)), trials.find(owner)?.endsAt)
+            assertEquals(now.plus(Duration.ofDays(21)), trials.find(owner)?.endsAt)
         } finally { executor.shutdownNow() }
     }
 }

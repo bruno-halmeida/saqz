@@ -61,6 +61,9 @@ data class CreateSubscriptionRequest @JsonCreator constructor(
     @JsonProperty("cpfCnpj") val cpfCnpj: String?,
     @JsonProperty("couponCode") val couponCode: String? = null,
     /** Obrigatório quando billingType é CREDIT_CARD; validado em [CreateSubscription]. */
+    @JsonProperty("authorizedDue") val authorizedDue: String? = null,
+    @JsonProperty("authorizedCents") val authorizedCents: Long? = null,
+    @JsonProperty("authorized") val authorized: Boolean? = null,
     @JsonProperty("creditCard") val creditCard: CreditCardRequest? = null,
     @JsonProperty("creditCardHolderInfo") val creditCardHolderInfo: CreditCardHolderInfoRequest? = null,
 )
@@ -149,14 +152,19 @@ class SubscriptionCommandController(
     private val cancelSubscription: CancelSubscription,
     private val reactivateSubscription: ReactivateSubscription,
 ) {
-    @PostMapping("/subscriptions")
+    @PostMapping("/subscriptions", "/subscriptions/schedule")
     fun create(
         @AuthenticationPrincipal identity: RequestIdentity,
         @RequestBody request: CreateSubscriptionRequest,
         servletRequest: HttpServletRequest,
     ): ResponseEntity<CreateSubscriptionResponse> {
         val ownerUserId = actors.resolve(identity)
+        val scheduling = servletRequest.requestURI.endsWith("/schedule")
+        if (scheduling != (request.authorized == true) || !scheduling && request.authorizedDue != null) invalid("authorized")
         val command = CreateSubscriptionCommand(
+            authorizedDue = if (scheduling) runCatching { java.time.LocalDate.parse(request.authorizedDue) }.getOrNull()
+                ?: invalid("authorizedDue") else null,
+            authorizedCents = request.authorizedCents,
             ownerUserId = ownerUserId,
             requestId = parseUuid(request.requestId, "requestId"),
             plan = parsePlan(request.planId, "planId"),
@@ -271,6 +279,13 @@ class SubscriptionCommandController(
             ChangePlanResult.DowngradeBlockedByUsage -> throw DowngradeBlockedException()
             ChangePlanResult.UpgradePendingBlocksChange -> throw SubscriptionConflictException()
         }
+    }
+
+    @PostMapping("/subscriptions/schedule/cancel")
+    fun cancelSchedule(@AuthenticationPrincipal identity: RequestIdentity): ResponseEntity<Void> {
+        val owner = actors.resolve(identity)
+        return if (cancelSubscription.execute(owner, onlyUnconfirmed = true) is CancelSubscriptionResult.Success)
+            ResponseEntity.noContent().build() else ResponseEntity.status(409).build()
     }
 
     @PostMapping("/subscriptions/me/cancel")

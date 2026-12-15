@@ -40,7 +40,7 @@ data class TrialAccessResponse(
     val offerMode: TrialOfferMode = TrialOfferMode.ON,
     val canRedeemCoupon: Boolean = false,
     val selectedCouponCode: String? = null,
-    val trialDays: Int = 14,
+    val trialDays: Int = br.com.saqz.subscriptions.domain.OrganizerTrial.DEFAULT_DAYS,
     val preauthorized: Boolean = false,
     /** Dias de calendário (São Paulo) até o fim do teste; só no teste ativo, para o dono. */
     val daysLeft: Int? = null,
@@ -48,6 +48,10 @@ data class TrialAccessResponse(
     val usage: TrialUsageResponse? = null,
     /** A folha de contagem do app já abriu hoje (dia de São Paulo) em algum aparelho do dono. */
     val countdownSeenToday: Boolean = false,
+    val scheduleActive: Boolean = false,
+    val offerAvailable: Boolean = false,
+    val scheduledCard: br.com.saqz.subscriptions.application.TrialSchedule? = null,
+    val firstDue: LocalDate? = null,
     /**
      * Primeiro instante em que um jogo do grupo já não pode começar (0h do dia do fim do plano ou do teste, no
      * fuso do grupo). Só na rota do grupo e só para dono e admins; o app tira dele o último dia que dá para marcar.
@@ -55,7 +59,10 @@ data class TrialAccessResponse(
     val gamesUntil: Instant? = null,
 )
 
-data class TrialUsageResponse(val games: Int, val confirmedAthletes: Int, val cashCents: Long)
+data class TrialUsageResponse(val games: Int, val confirmedAthletes: Int, val cashCents: Long,
+    val automaticGames: Int, val automaticConfirmations: Int, val automaticGroup: String?,
+    val recommendedPlan: String, val monthlyPriceCents: Long,
+)
 
 class ApplyTrialCouponRequest { var code: String? = null }
 
@@ -83,7 +90,13 @@ class OrganizerTrialController(
         val selected = if (canApply) campaigns?.selected(owner) else null
         val countdown = countdown(owner, access)
         val seenToday = countdown != null && prompts?.lastPromptDate(owner) == LocalDate.now(clock.withZone(TRIAL_ZONE))
-        return access.copy(daysLeft = countdown?.first, usage = countdown?.second, countdownSeenToday = seenToday, offerMode = mode, canRedeemCoupon = canApply, selectedCouponCode = selected?.code,
+        val scheduled = prompts?.schedule(owner)
+        return access.copy(
+            scheduleActive = scheduled != null,
+            scheduledCard = scheduled,
+            firstDue = access.endsAt?.takeIf { access.status == TrialStatus.ACTIVE }?.atZone(TRIAL_ZONE)?.toLocalDate()?.plusDays(1),
+            offerAvailable = scheduled == null && (countdown?.second?.automaticGames ?: 0) >= 2 && prompts?.offerDate(owner) == null,
+            daysLeft = countdown?.first, usage = countdown?.second, countdownSeenToday = seenToday, offerMode = mode, canRedeemCoupon = canApply, selectedCouponCode = selected?.code,
             trialDays = selected?.trialDays ?: access.trialDays,
             preauthorized = access.canCreateGroup && campaigns?.isPreauthorized(owner) == true)
     }
@@ -102,11 +115,20 @@ class OrganizerTrialController(
         if (access.status != TrialStatus.ACTIVE || started == null || ends == null || usageLookup == null) return null
         val now = clock.instant()
         val usage = usageLookup.usageOf(owner, started, now)
-        return trialDaysLeft(now, ends) to TrialUsageResponse(usage.games, usage.confirmedAthletes, usage.cashCents)
+        return trialDaysLeft(now, ends) to TrialUsageResponse(usage.games, usage.confirmedAthletes, usage.cashCents,
+            usage.automaticGames, usage.automaticConfirmations, usage.automaticGroup, usage.recommendedPlan,
+            br.com.saqz.subscriptions.domain.Plan.valueOf(usage.recommendedPlan).monthlyPriceCents)
     }
 
     @org.springframework.web.bind.annotation.ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException::class)
     fun invalidBody(): ResponseEntity<Void> = ResponseEntity.badRequest().build()
+
+    @PostMapping("/subscriptions/trial/offer")
+    fun claimOffer(@AuthenticationPrincipal identity: RequestIdentity): ResponseEntity<Void> {
+        val owner = actors.resolve(identity).userId
+        val claimed = ownerResponse(owner).offerAvailable && prompts?.claimOffer(owner, LocalDate.now(clock.withZone(TRIAL_ZONE))) == true
+        return if (claimed) ResponseEntity.noContent().build() else ResponseEntity.status(409).build()
+    }
 
     @PostMapping("/subscriptions/trial/enrollment")
     fun enroll(@AuthenticationPrincipal identity: RequestIdentity): ResponseEntity<TrialAccessResponse> {
@@ -138,5 +160,5 @@ class OrganizerTrialController(
 
     private fun OrganizerTrialAccess.response(isOwner: Boolean) =
         TrialAccessResponse(status, startedAt, endsAt, serverTime, readOnly, isOwner && canCreateGroup, isOwner, appUrl,
-            trialDays = if (startedAt != null && endsAt != null) java.time.Duration.between(startedAt, endsAt).toDays().toInt() else 14)
+            trialDays = if (startedAt != null && endsAt != null) java.time.Duration.between(startedAt, endsAt).toDays().toInt() else br.com.saqz.subscriptions.domain.OrganizerTrial.DEFAULT_DAYS)
 }

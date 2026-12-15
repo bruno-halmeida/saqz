@@ -1,6 +1,7 @@
 package br.com.saqz.groups.application.game.series
 
 import br.com.saqz.groups.application.game.ChangeGameLifecycle
+import br.com.saqz.groups.application.game.WeeklyGameLimitReachedException
 import br.com.saqz.groups.domain.game.GameMutation
 import br.com.saqz.sharedkernel.subscription.GameCreationHorizon
 import java.time.Clock
@@ -73,7 +74,10 @@ class ReleaseSeriesOccurrences(
                         mutation = GameMutation.PUBLISH,
                         enforceTiming = false,
                     )
-                }.onFailure { onFailure("game ${occurrence.gameId}", it) }
+                }.onFailure {
+                    // Semana já com o jogo do gestor no limite do plano (Titular): a ocorrência cede e fica em rascunho.
+                    if (it !is WeeklyGameLimitReachedException) onFailure("game ${occurrence.gameId}", it)
+                }
             }
     }
 }

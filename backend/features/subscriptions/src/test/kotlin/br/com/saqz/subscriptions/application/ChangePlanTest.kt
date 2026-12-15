@@ -253,12 +253,11 @@ class ChangePlanTest {
     }
 
     @Test
-    fun `downgrade blocked when athlete count exceeds target max athletes`() {
+    fun `one group with thirty athletes can downgrade to titular`() {
         subscriptions.save(baseSubscription().copy(plan = Plan.ORGANIZADOR))
         usage.usage = OwnerPlanUsage(ownedGroupCount = 1, largestGroupAthleteCount = 30)
 
-        assertEquals(
-            ChangePlanResult.DowngradeBlockedByUsage,
+        assertIs<ChangePlanResult.DowngradeScheduled>(
             useCase.execute(ChangePlanCommand(ownerId, requestId, Plan.TITULAR)),
         )
     }
@@ -388,8 +387,8 @@ class ChangePlanTest {
         useCase.execute(ChangePlanCommand(ownerId, requestId, Plan.ILIMITADO))
 
         assertEquals(listOf("Upgrade Saqz TITULAR → ILIMITADO"), gateway.oneOffDescriptions)
-        // delta 8990 - 3990 = 5000; metade do ciclo → 2500
-        assertEquals(2_500L, gateway.oneOffValues.single())
+        // delta 9990 - 3990 = 6000; metade do ciclo → 3000
+        assertEquals(3_000L, gateway.oneOffValues.single())
     }
 
     @Test

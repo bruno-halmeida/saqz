@@ -1,5 +1,6 @@
 package br.com.saqz.groups.application.game.series
 
+import br.com.saqz.groups.application.game.WeeklyGameAllowance
 import br.com.saqz.groups.application.game.recurrence.GameIdFactory
 import br.com.saqz.groups.application.game.recurrence.MaterializedGameOccurrence
 import br.com.saqz.groups.domain.GroupRole
@@ -39,6 +40,13 @@ interface WeeklySeriesRepository {
         occurrences: List<MaterializedGameOccurrence>,
         adopted: List<ResolvedWeeklyOccurrence> = emptyList(),
     ): Boolean
+    /** Com [weeklyGameLimit], a ocorrência que estouraria a semana não nasce (conferido na transação, com trava). */
+    fun create(
+        rule: WeeklySeriesRule,
+        occurrences: List<MaterializedGameOccurrence>,
+        adopted: List<ResolvedWeeklyOccurrence>,
+        weeklyGameLimit: Int?,
+    ): Boolean = create(rule, occurrences, adopted)
     fun find(groupId: UUID, lineageId: UUID): WeeklySeriesView?
     /** (grupo, linhagem) de toda série cuja última revisão segue aberta em grupo ativo. */
     fun openSeries(): List<Pair<UUID, UUID>> = emptyList()
@@ -61,6 +69,17 @@ interface WeeklySeriesRepository {
     fun gameFeeDefault(groupId: UUID): GameFeeDefault? = null
 }
 
+/** Cria a série com o limite semanal do plano; sem limite, o caminho de sempre. */
+fun WeeklySeriesRepository.createWithin(
+    allowance: WeeklyGameAllowance,
+    rule: WeeklySeriesRule,
+    occurrences: List<MaterializedGameOccurrence>,
+    adopted: List<ResolvedWeeklyOccurrence> = emptyList(),
+): Boolean {
+    val limit = allowance.limitFor(rule.groupId)
+    return if (limit == null) create(rule, occurrences, adopted) else create(rule, occurrences, adopted, limit)
+}
+
 data class GameFeeDefault(val gameFeeCents: Long?, val noGameFee: Boolean)
 
 /**
@@ -80,6 +99,7 @@ class WeeklySeriesService(
     private val clock: Clock,
     private val writeAccess: GroupWriteAccess = GroupWriteAccess.Unrestricted,
     private val horizon: GameCreationHorizon = GameCreationHorizon.Unlimited,
+    private val weeklyAllowance: WeeklyGameAllowance = WeeklyGameAllowance.Unlimited,
 ) {
     fun authorizeOrganizer(actor: UUID, groupId: UUID): WeeklySeriesResult? = when (repository.role(actor, groupId)) {
         null -> WeeklySeriesResult.NotFound
@@ -101,7 +121,7 @@ class WeeklySeriesService(
         // O resto da série nasce mês a mês, pela rotina ExtendGameSeries.
         val materialized = resolved.creatableBetween(now, horizon.until(rule.groupId) ?: now)
             .map { MaterializedGameOccurrence(ids.create(), it, GameStatus.DRAFT, now) }
-        val inserted = repository.create(rule, materialized)
+        val inserted = repository.createWithin(weeklyAllowance, rule, materialized)
         val stored = repository.find(rule.groupId, rule.seriesId) ?: error("created series not readable")
         return WeeklySeriesResult.Success(stored, replay = !inserted)
     }

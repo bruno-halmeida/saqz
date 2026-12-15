@@ -114,7 +114,7 @@ class TrialEndingIntegrationTest {
         expenseIn(1_500, "ACTIVE")
         expenseIn(700, "VOIDED")
 
-        assertEquals(TrialUsage(games = 2, confirmedAthletes = 2, cashCents = 4_500), usage.usageOf(owner, since, until))
+        assertEquals(TrialUsage(games = 2, confirmedAthletes = 2, cashCents = 4_500, recommendedPlan = "ORGANIZADOR"), usage.usageOf(owner, since, until))
         assertEquals(TrialUsage(0, 0, 0), usage.usageOf(user("Sem nada"), since, until))
     }
 
@@ -126,7 +126,38 @@ class TrialEndingIntegrationTest {
         game(group, "DRAFT", null)
         attendance(held, athlete, "CONFIRMED")
 
-        assertEquals(TrialUsage(games = 1, confirmedAthletes = 1, cashCents = 0), usage.usageOf(owner, since, until))
+        assertEquals(TrialUsage(games = 1, confirmedAthletes = 1, cashCents = 0, recommendedPlan = "ORGANIZADOR"), usage.usageOf(owner, since, until))
+    }
+
+    @Test fun `only completed distinct games with accepted automatic lists count within a single group`() {
+        val now = Instant.now()
+        val first = game(group, "COMPLETED", now)
+        val second = game(group, "COMPLETED", now)
+        val future = game(group, "PUBLISHED", now)
+        val other = group(owner, "Outro")
+        val third = game(other, "COMPLETED", now)
+        fun deliver(gameId: UUID, target: UUID = group, origin: String? = "SCHEDULED", status: String = "ACCEPTED") {
+            val message = UUID.randomUUID()
+            jdbc.sql("""INSERT INTO group_messages(id,group_id,author_id,author_name,channel,body,request_id,game_id,reminder_origin)
+                VALUES(:id,:g,:u,'Ana','REMINDER','Jogo',:id,:game,:origin)""")
+                .param("id", message).param("g", target).param("u", owner).param("game", gameId)
+                .param("origin", origin, java.sql.Types.VARCHAR).update()
+            jdbc.sql("INSERT INTO notification_whatsapp_group_queue(message_id,status,completed_at) VALUES(:id,:status,now())")
+                .param("id", message).param("status", status).update()
+        }
+        fun read() = usage.usageOf(owner, now.minusSeconds(60), now.plusSeconds(172800))
+        deliver(first)
+        deliver(first)
+        deliver(second, origin = null)
+        deliver(second, status = "FAILED")
+        deliver(future)
+        deliver(third, other)
+        assertEquals(1, read().automaticGames)
+        deliver(second)
+        attendance(first, athlete, "CONFIRMED")
+        attendance(second, athlete, "CONFIRMED")
+        assertEquals(2, read().automaticGames)
+        assertEquals(2, read().automaticConfirmations)
     }
 
     private fun pushEnabled(recipient: UUID) =

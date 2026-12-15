@@ -49,6 +49,8 @@ class SyncScheduleSeries(
     private val clock: Clock,
     private val horizon: GameCreationHorizon = GameCreationHorizon.Unlimited,
     private val release: SeriesOccurrenceRelease = SeriesOccurrenceRelease.None,
+    private val weeklyAllowance: br.com.saqz.groups.application.game.WeeklyGameAllowance =
+        br.com.saqz.groups.application.game.WeeklyGameAllowance.Unlimited,
 ) : ScheduleSeriesSync {
     override fun sync(groupId: UUID) {
         // A série recém-criada ou editada libera o próximo jogo de cada horário na hora. A rotina de hora em hora também
@@ -159,7 +161,7 @@ class SyncScheduleSeries(
         val materialized = creatable.filterNot { occurrence -> occurrence.startsAt in occupied || ranges.any { it.overlaps(occurrence.startsAt, occurrence.slot.durationMinutes) } }
             .map { MaterializedGameOccurrence(ids.create(), it, GameStatus.DRAFT, now) }
         val adopted = creatable.filter { it.startsAt in adoptable }
-        series.create(rule, materialized, adopted)
+        series.createWithin(weeklyAllowance, rule, materialized, adopted)
     }
 
     private fun lineageId(groupId: UUID, generation: Int) = derivedId(groupId, "series:$generation")

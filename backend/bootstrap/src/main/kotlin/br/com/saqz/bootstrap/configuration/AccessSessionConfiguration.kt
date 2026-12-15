@@ -506,6 +506,7 @@ class AccessSessionConfiguration {
         ids: GameIdFactory,
         horizon: br.com.saqz.sharedkernel.subscription.GameCreationHorizon,
         release: br.com.saqz.groups.application.game.series.ReleaseSeriesOccurrences,
+        weeklyAllowance: br.com.saqz.groups.application.game.WeeklyGameAllowance,
     ) = br.com.saqz.groups.application.game.series.SyncScheduleSeries(
         schedules,
         series,
@@ -514,6 +515,7 @@ class AccessSessionConfiguration {
         Clock.systemUTC(),
         horizon,
         release,
+        weeklyAllowance,
     )
 
     @Bean
@@ -888,23 +890,41 @@ class AccessSessionConfiguration {
     @Bean fun gameRepository(dataSource: DataSource) = JdbcGameOccurrenceRepository(dataSource)
     @Bean fun attendanceRepository(dataSource: DataSource) =
         JdbcAttendanceCommandRepository(dataSource, br.com.saqz.groups.adapter.output.jdbc.communication.JdbcAttendanceChangeNotice(dataSource))
+    /** Limite semanal de jogos do plano do dono do grupo (Titular: 1 por semana de calendário local). */
+    @Bean fun weeklyGameAllowance(
+        owners: br.com.saqz.sharedkernel.subscription.GroupPlanOwnerLookup,
+        limits: SubscriptionLimits,
+    ) = br.com.saqz.groups.application.game.WeeklyGameAllowance { groupId ->
+        owners.ownerOf(groupId)?.let(limits::weeklyGameLimitFor)
+    }
+    @Bean fun weeklyGameQuota(
+        allowance: br.com.saqz.groups.application.game.WeeklyGameAllowance,
+        dataSource: DataSource,
+    ) = br.com.saqz.groups.application.game.WeeklyGameQuota(
+        allowance,
+        br.com.saqz.groups.adapter.output.jdbc.game.TransactionalWeeklyGameLedger(dataSource),
+    )
     @Bean fun createGame(
         transaction: JdbcTransactionRunner, repository: JdbcGameOccurrenceRepository, clock: Clock,
         horizon: br.com.saqz.sharedkernel.subscription.GameCreationHorizon,
-    ) = CreateGame(transaction, repository, clock, horizon)
+        weekly: br.com.saqz.groups.application.game.WeeklyGameQuota,
+    ) = CreateGame(transaction, repository, clock, horizon, weekly)
     @Bean fun editGame(
         transaction: JdbcTransactionRunner, repository: JdbcGameOccurrenceRepository, effects: GameSideEffectPort, clock: Clock,
         capacity: AdjustGameCapacity, dataSource: DataSource,
         horizon: br.com.saqz.sharedkernel.subscription.GameCreationHorizon,
+        weekly: br.com.saqz.groups.application.game.WeeklyGameQuota,
     ) = EditGame(
         transaction, repository, effects, clock, capacity,
         br.com.saqz.groups.adapter.output.jdbc.communication.JdbcGameScheduleChangeNotice(dataSource),
         horizon,
+        weekly,
     )
     @Bean fun changeGameLifecycle(
         transaction: JdbcTransactionRunner, repository: JdbcGameOccurrenceRepository, effects: GameSideEffectPort, clock: Clock,
         horizon: br.com.saqz.sharedkernel.subscription.GameCreationHorizon,
-    ) = ChangeGameLifecycle(transaction, repository, effects, clock, horizon)
+        weekly: br.com.saqz.groups.application.game.WeeklyGameQuota,
+    ) = ChangeGameLifecycle(transaction, repository, effects, clock, horizon, weekly)
     @Bean fun listGames(repository: JdbcGameOccurrenceRepository, counts: GameAttendanceCountSource) = ListGames(repository, counts)
     @Bean fun getGame(repository: JdbcGameOccurrenceRepository, counts: GameAttendanceCountSource) = GetGame(repository, counts)
     @Bean fun gameController(
@@ -925,6 +945,7 @@ class AccessSessionConfiguration {
         ids: GameIdFactory,
         writeAccess: br.com.saqz.sharedkernel.subscription.GroupWriteAccess,
         horizon: br.com.saqz.sharedkernel.subscription.GameCreationHorizon,
+        weeklyAllowance: br.com.saqz.groups.application.game.WeeklyGameAllowance,
     ) = MaterializeWeeklySeries(
         transaction,
         repository,
@@ -933,6 +954,7 @@ class AccessSessionConfiguration {
         writeAccess,
         schedules,
         horizon,
+        weeklyAllowance,
     )
     @Bean fun weeklySeriesRepository(dataSource: DataSource) = JdbcWeeklySeriesRepository(dataSource)
     @Bean fun weeklySeriesService(
@@ -940,23 +962,27 @@ class AccessSessionConfiguration {
         ids: GameIdFactory,
         writeAccess: br.com.saqz.sharedkernel.subscription.GroupWriteAccess,
         horizon: br.com.saqz.sharedkernel.subscription.GameCreationHorizon,
+        weeklyAllowance: br.com.saqz.groups.application.game.WeeklyGameAllowance,
     ) = WeeklySeriesService(
         repository,
         ids,
         Clock.systemUTC(),
         writeAccess,
         horizon,
+        weeklyAllowance,
     )
     @Bean fun seriesBoundaryRepository(dataSource: DataSource) = JdbcSeriesBoundaryRepository(dataSource)
     @Bean fun applySeriesBoundary(
         repository: JdbcSeriesBoundaryRepository,
         ids: GameIdFactory,
         horizon: br.com.saqz.sharedkernel.subscription.GameCreationHorizon,
+        weeklyAllowance: br.com.saqz.groups.application.game.WeeklyGameAllowance,
     ) = ApplySeriesBoundary(
         repository,
         ids::create,
         Clock.systemUTC(),
         horizon,
+        weeklyAllowance,
     )
     @Bean fun seriesReleaseRepository(dataSource: DataSource) =
         br.com.saqz.groups.adapter.output.jdbc.game.JdbcSeriesReleaseRepository(dataSource)

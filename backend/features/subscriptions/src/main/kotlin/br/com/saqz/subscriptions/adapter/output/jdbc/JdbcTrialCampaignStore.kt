@@ -84,7 +84,7 @@ class JdbcTrialCampaignStore(dataSource: DataSource, private val clock: Clock) :
         if (mode == TrialOfferMode.OFF) return false
         val coupon = selected(ownerId, true)?.takeIf { it.isAvailable(clock.instant()) }
         if (mode == TrialOfferMode.COUPON_ONLY && coupon == null) return false
-        start(coupon?.trialDays ?: 14)
+        start(coupon?.trialDays ?: br.com.saqz.subscriptions.domain.OrganizerTrial.DEFAULT_DAYS)
         if (coupon != null) {
             jdbc.sql("""UPDATE organizer_trials SET coupon_id=:coupon,coupon_code=:code,campaign=:campaign
                 WHERE owner_user_id=:owner AND coupon_id IS NULL""")

@@ -7,14 +7,17 @@ enum class Plan(
     val multiAdmin: Boolean,
     val reports: Boolean,
     val whatsappSla: Boolean,
+    /** Jogos por semana de calendário local (segunda a domingo), cancelados fora; `null` = sem limite. */
+    val maxGamesPerWeek: Int? = null,
 ) {
     TITULAR(
         monthlyPriceCents = 3_990,
         maxGroups = 1,
-        maxAthletes = 25,
+        maxAthletes = null,
         multiAdmin = false,
         reports = false,
         whatsappSla = false,
+        maxGamesPerWeek = 1,
     ),
     ORGANIZADOR(
         monthlyPriceCents = 5_990,
@@ -25,7 +28,7 @@ enum class Plan(
         whatsappSla = false,
     ),
     ILIMITADO(
-        monthlyPriceCents = 8_990,
+        monthlyPriceCents = 9_990,
         maxGroups = null,
         maxAthletes = null,
         multiAdmin = true,

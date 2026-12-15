@@ -23,8 +23,14 @@ class TrialSubscriptionLimitsTest {
         val limits = limits(trial.endsAt.minusNanos(1))
         assertEquals(3, limits.groupLimitFor(owner))
         assertNull(limits.athleteLimitFor(owner))
+        assertNull(limits.weeklyGameLimitFor(owner))
         assertEquals(0, limits.groupLimitFor(UUID.randomUUID()))
         assertEquals(0, limits.athleteLimitFor(UUID.randomUUID()))
+    }
+
+    @Test
+    fun `free trial lasts twenty one days`() {
+        assertEquals(trial.startedAt.plus(java.time.Duration.ofDays(21)), trial.endsAt)
     }
 
     @Test
@@ -43,7 +49,8 @@ class TrialSubscriptionLimitsTest {
             assertNull(unlimited.athleteLimitFor(owner))
             val downgrade = limits(now, EntitlingSubscription(Plan.ILIMITADO, Plan.TITULAR))
             assertEquals(1, downgrade.groupLimitFor(owner))
-            assertEquals(25, downgrade.athleteLimitFor(owner))
+            assertNull(downgrade.athleteLimitFor(owner))
+            assertEquals(1, downgrade.weeklyGameLimitFor(owner))
         }
     }
 
@@ -55,10 +62,12 @@ class TrialSubscriptionLimitsTest {
         }
         val active = SubscriptionLimitsAdapter(lookup, repository, Clock.fixed(trial.startedAt, ZoneOffset.UTC))
         assertEquals(1, active.groupLimitFor(owner))
-        assertEquals(25, active.athleteLimitFor(owner))
+        assertNull(active.athleteLimitFor(owner))
+        assertEquals(1, active.weeklyGameLimitFor(owner))
         val expired = SubscriptionLimitsAdapter(lookup, repository, Clock.fixed(trial.endsAt, ZoneOffset.UTC))
         assertEquals(0, expired.groupLimitFor(owner))
         assertEquals(0, expired.athleteLimitFor(owner))
+        assertNull(expired.weeklyGameLimitFor(owner))
     }
 
     private fun limits(now: Instant, paid: EntitlingSubscription? = null) =

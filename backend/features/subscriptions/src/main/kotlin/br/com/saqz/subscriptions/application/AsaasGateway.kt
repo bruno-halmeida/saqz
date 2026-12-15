@@ -6,6 +6,9 @@ import java.time.LocalDate
 import java.util.UUID
 
 interface AsaasGateway {
+    fun scheduleCard(customerId: String, command: CreateSubscriptionCommand, price: Long, key: String, due: LocalDate): AsaasSubscriptionCreation =
+        throw UnsupportedOperationException("Agendamento indisponível")
+
     fun createCustomer(ownerUserId: UUID, name: String, email: String, cpfCnpj: String): String
 
     /**

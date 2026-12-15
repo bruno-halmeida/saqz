@@ -98,7 +98,7 @@ class OrganizerTrialEndpointIntegrationTest {
         val full = mapper.readTree(request("GET", "/subscriptions/trial").body())
         assertFalse(full["canCreateGroup"].booleanValue())
         assertEquals(original["endsAt"], full["endsAt"])
-        assertEquals(12, full["daysLeft"].intValue())
+        assertEquals(19, full["daysLeft"].intValue())
         assertEquals(0, full["usage"]["games"].intValue())
         assertEquals(0, full["usage"]["confirmedAthletes"].intValue())
         assertEquals(0, full["usage"]["cashCents"].longValue())
@@ -115,7 +115,7 @@ class OrganizerTrialEndpointIntegrationTest {
             assertEquals(original["endsAt"], active["endsAt"])
             assertTrue(active["maxAthletes"].isNull)
         }
-        clock.now = now.plus(Duration.ofDays(14))
+        clock.now = now.plus(Duration.ofDays(21))
         for (group in listOf(first, second, third)) {
             val expired = mapper.readTree(request("GET", "/api/groups/$group/trial").body())
             assertTrue(expired["readOnly"].booleanValue())
@@ -223,7 +223,7 @@ class OrganizerTrialEndpointIntegrationTest {
         val body = mapper.readTree(request("GET", "/api/groups/$group/trial").body())
         assertEquals("ACTIVE", body["status"].stringValue())
         assertEquals(now.toString(), body["startedAt"].stringValue())
-        assertEquals(now.plus(Duration.ofDays(14)).toString(), body["endsAt"].stringValue())
+        assertEquals(now.plus(Duration.ofDays(21)).toString(), body["endsAt"].stringValue())
         assertTrue(body["isOwner"].booleanValue())
         assertTrue(body["canCreateGroup"].booleanValue())
         val member = UUID.randomUUID().toString()
@@ -246,7 +246,7 @@ class OrganizerTrialEndpointIntegrationTest {
     @Test
     fun `exact expiry is read only while paid subscription removes trial restrictions`() {
         val group = createGroup()
-        clock.now = now.plus(Duration.ofDays(14))
+        clock.now = now.plus(Duration.ofDays(21))
         val expired = mapper.readTree(request("GET", "/api/groups/$group/trial").body())
         assertEquals("EXPIRED", expired["status"].stringValue())
         assertTrue(expired["readOnly"].booleanValue())
@@ -270,7 +270,7 @@ class OrganizerTrialEndpointIntegrationTest {
     fun `expired trial blocks every group mutation category and preserves readable history`() {
         val group = createGroup()
         val id = UUID.randomUUID()
-        clock.now = now.plus(Duration.ofDays(14))
+        clock.now = now.plus(Duration.ofDays(21))
         val base = "/api/groups/$group"
         val mutations = listOf(
             "PUT" to base, "DELETE" to base, "PUT" to "$base/settings",
@@ -311,7 +311,7 @@ class OrganizerTrialEndpointIntegrationTest {
             VALUES (:id, :g, 'Vôlei', current_date + 2, '19:00', 'America/Sao_Paulo',
                 now() + interval '2 days', 90, now() + interval '1 day', 'Arena', 'Rua 100', 12, 'PUBLISHED', now(), now(), now())
         """).param("id", game).param("g", group).update()
-        clock.now = now.plus(Duration.ofDays(14))
+        clock.now = now.plus(Duration.ofDays(21))
         assertTrue(mapper.readTree(request("GET", "/api/groups/$group/trial").body())["readOnly"].booleanValue())
 
         // O banco é compartilhado com os outros testes da classe: confere só as mensagens deste grupo.
@@ -349,7 +349,7 @@ class OrganizerTrialEndpointIntegrationTest {
         """).param("id", game).param("g", group).update()
         jdbc().sql("""INSERT INTO game_attendance(game_id, group_id, member_user_id, status, waitlist_sequence, responded_at, updated_at, version, member_display_name)
             VALUES (:game, :g, :u, CAST('WAITLISTED' AS attendance_status), 1, now(), now(), 1, 'Rafa')""").param("game", game).param("g", group).param("u", guest).update()
-        clock.now = now.plus(Duration.ofDays(14))
+        clock.now = now.plus(Duration.ofDays(21))
         assertTrue(mapper.readTree(request("GET", "/api/groups/$group/trial").body())["readOnly"].booleanValue())
 
         // O banco é compartilhado com os outros testes da classe: confere só as mensagens deste grupo.
@@ -375,7 +375,7 @@ class OrganizerTrialEndpointIntegrationTest {
         request("GET", "/subscriptions/trial", actor = member)
         jdbc().sql("INSERT INTO group_memberships (group_id,user_id,role,created_at,updated_at) SELECT :group,id,'ATHLETE',now(),now() FROM access_users WHERE firebase_subject=:subject")
             .param("group", group).param("subject", member).update()
-        clock.now = now.plus(Duration.ofDays(14))
+        clock.now = now.plus(Duration.ofDays(21))
         assertEquals(204, request("DELETE", "/api/groups/$group/memberships/me", actor = member).statusCode())
         assertEquals(0, jdbc().sql("SELECT count(*)::int FROM group_memberships m JOIN access_users u ON m.user_id=u.id WHERE group_id=:group AND firebase_subject=:subject")
             .param("group", group).param("subject", member).query(Int::class.java).single())
@@ -403,7 +403,7 @@ class OrganizerTrialEndpointIntegrationTest {
     fun `paused plan still accepts the not going answer but refuses going`() {
         val group = createGroup()
         val game = UUID.randomUUID()
-        clock.now = now.plus(Duration.ofDays(14))
+        clock.now = now.plus(Duration.ofDays(21))
         val going = request("PUT", "/api/groups/$group/games/$game/attendance", """{"intent":"CONFIRM","requestId":"${UUID.randomUUID()}"}""")
         assertEquals(403, going.statusCode())
         assertEquals("SUBSCRIPTION_REQUIRED", mapper.readTree(going.body())["code"].stringValue())
@@ -414,7 +414,7 @@ class OrganizerTrialEndpointIntegrationTest {
     private fun jdbc() = JdbcClient.create(ds)
 
     @Test
-    fun `replacing a deleted trial group uses remaining time instead of a new fourteen days`() {
+    fun `replacing a deleted trial group uses remaining time instead of a new twenty one days`() {
         val group = createGroup()
         val original = mapper.readTree(request("GET", "/subscriptions/trial").body())
         clock.now = now.plus(Duration.ofDays(2))
@@ -439,6 +439,37 @@ class OrganizerTrialEndpointIntegrationTest {
             .param("deadline", java.sql.Timestamp.from(Instant.parse("${date}T11:00:00Z"))).param("game", game).update()
     }
 
+    @Test
+    fun `only the second completed automatic list permits a single offer across devices`() {
+        val group = createGroup()
+        fun info() = mapper.readTree(request("GET", "/subscriptions/trial").body())
+        fun claim() = request("POST", "/subscriptions/trial/offer").statusCode()
+        assertEquals("2026-10-04", info()["firstDue"].stringValue())
+        assertEquals(409, claim())
+        for (index in 1..2) {
+            val game = UUID.randomUUID()
+            val day = LocalDate.of(2026, 9, 12).plusWeeks(index.toLong())
+            val body = createGameBody(game, day.toString(), "15:00:00")
+            assertEquals(201, request("POST", "/api/groups/$group/games", body).statusCode())
+            assertEquals(200, request("POST", "/api/groups/$group/games/$game/publish", ifMatch = "\"1\"").statusCode())
+            val message = UUID.randomUUID()
+            jdbc().sql("""INSERT INTO group_messages(id,group_id,author_id,author_name,channel,body,request_id,game_id,reminder_origin)
+                SELECT :id,id,owner_user_id,'Ana','REMINDER','Lista',:id,:game,'SCHEDULED' FROM access_groups WHERE id=:g""")
+                .param("id", message).param("g", group).param("game", game).update()
+            jdbc().sql("""INSERT INTO notification_whatsapp_group_queue(message_id,status,completed_at)
+                VALUES(:id,'ACCEPTED',:sent)""").param("id", message).param("sent", java.sql.Timestamp.from(clock.now)).update()
+            assertEquals(409, claim())
+            clock.now = now.plus(Duration.ofDays(7L * index + 1))
+            jdbc().sql("UPDATE games SET status='COMPLETED' WHERE id=:id").param("id", game).update()
+            assertEquals(index, info()["usage"]["automaticGames"].intValue())
+        }
+        assertTrue(info()["offerAvailable"].booleanValue())
+        assertEquals(204, claim())
+        assertEquals(409, claim())
+        clock.now = clock.now.plus(Duration.ofDays(1))
+        assertFalse(info()["offerAvailable"].booleanValue())
+    }
+
     private fun createGameBody(game: UUID, date: String, time: String, zone: String = "UTC", startsAt: String = "${date}T${time}Z") = """{
         "requestId":"$game","title":"Jogo","venue":{"name":"Arena Central","address":"Rua Central 100"},
         "localDate":"$date","localTime":"$time","zoneId":"$zone","startsAt":"$startsAt",
@@ -451,13 +482,13 @@ class OrganizerTrialEndpointIntegrationTest {
         // Attendance uses the system clock, while trial expiration uses the fixture clock.
         val gameDate = maxOf(LocalDate.now(ZoneOffset.UTC), now.atZone(ZoneOffset.UTC).toLocalDate()).plusDays(15)
         publishedGameBeyondTrial(group, game, gameDate)
-        assertEquals("2026-09-26T12:00:00Z", mapper.readTree(request("GET", "/api/groups/$group/trial").body())["endsAt"].stringValue())
+        assertEquals("2026-10-03T12:00:00Z", mapper.readTree(request("GET", "/api/groups/$group/trial").body())["endsAt"].stringValue())
         jdbc().sql("UPDATE group_memberships SET membership_type='MENSALISTA' WHERE group_id=:group").param("group", group).update()
         val confirmed = request("PUT", "/api/groups/$group/games/$game/attendance", """{"requestId":"${UUID.randomUUID()}","intent":"CONFIRM"}""")
         assertEquals(200, confirmed.statusCode(), confirmed.body())
         val state = jdbc().sql("SELECT status::text FROM game_attendance WHERE game_id=:game").param("game", game).query(String::class.java).single()
         assertEquals("CONFIRMED", state)
-        clock.now = now.plus(Duration.ofDays(14))
+        clock.now = now.plus(Duration.ofDays(21))
         val going = request("PUT", "/api/groups/$group/games/$game/attendance", """{"requestId":"${UUID.randomUUID()}","intent":"CONFIRM"}""")
         assertEquals(403, going.statusCode(), going.body())
         assertEquals("SUBSCRIPTION_REQUIRED", mapper.readTree(going.body())["code"].stringValue())
@@ -487,14 +518,14 @@ class OrganizerTrialEndpointIntegrationTest {
     @Test
     fun `trial limits a single game to the day before the end in the group time zone`() {
         val group = createGroup()
-        // Teste de 14 dias começa em 12/09 12h UTC e acaba em 26/09 12h UTC; no fuso de São Paulo o limite é 26/09 0h = 03h UTC.
-        val lastOk = request("POST", "/api/groups/$group/games", createGameBody(UUID.randomUUID(), "2026-09-26", "02:59:00"))
+        // Teste de 21 dias começa em 12/09 12h UTC e acaba em 03/10 12h UTC; no fuso de São Paulo o limite é 03/10 0h = 03h UTC.
+        val lastOk = request("POST", "/api/groups/$group/games", createGameBody(UUID.randomUUID(), "2026-10-03", "02:59:00"))
         assertEquals(201, lastOk.statusCode(), lastOk.body())
-        val refused = request("POST", "/api/groups/$group/games", createGameBody(UUID.randomUUID(), "2026-09-26", "03:00:00"))
+        val refused = request("POST", "/api/groups/$group/games", createGameBody(UUID.randomUUID(), "2026-10-03", "03:00:00"))
         assertEquals(422, refused.statusCode(), refused.body())
         val problem = mapper.readTree(refused.body())
         assertEquals("GAME_AFTER_PLAN_END", problem["code"].stringValue())
-        assertEquals("2026-09-26T03:00:00Z", problem["expiredAt"].stringValue())
+        assertEquals("2026-10-03T03:00:00Z", problem["expiredAt"].stringValue())
         assertEquals("must be before the plan end", problem["fieldErrors"]["startsAt"][0].stringValue())
         assertEquals(1, jdbc().sql("SELECT count(*)::int FROM games WHERE group_id=:group").param("group", group).query(Int::class.java).single())
     }
@@ -504,14 +535,14 @@ class OrganizerTrialEndpointIntegrationTest {
         val group = createGroup()
         val game = UUID.randomUUID()
         assertEquals(201, request("POST", "/api/groups/$group/games", createGameBody(game, "2026-09-20", "12:00:00")).statusCode())
-        val moved = request("PUT", "/api/groups/$group/games/$game", createGameBody(game, "2026-09-27", "12:00:00"), ifMatch = "\"1\"")
+        val moved = request("PUT", "/api/groups/$group/games/$game", createGameBody(game, "2026-10-04", "12:00:00"), ifMatch = "\"1\"")
         assertEquals(422, moved.statusCode(), moved.body())
         assertEquals("GAME_AFTER_PLAN_END", mapper.readTree(moved.body())["code"].stringValue())
         assertEquals("2026-09-20T12:00:00Z", mapper.readTree(request("GET", "/api/groups/$group/games/$game").body())["startsAt"].stringValue())
         // Jogo legado além do fim: mudar só o título não toca no início e passa.
-        jdbc().sql("UPDATE games SET local_date='2026-09-28', starts_at=:start, confirmation_deadline=:start WHERE id=:game")
-            .param("start", java.sql.Timestamp.from(Instant.parse("2026-09-28T12:00:00Z"))).param("game", game).update()
-        val renamed = request("PUT", "/api/groups/$group/games/$game", createGameBody(game, "2026-09-28", "12:00:00").replace("\"Jogo\"", "\"Outro nome\""), ifMatch = "\"1\"")
+        jdbc().sql("UPDATE games SET local_date='2026-10-05', starts_at=:start, confirmation_deadline=:start WHERE id=:game")
+            .param("start", java.sql.Timestamp.from(Instant.parse("2026-10-05T12:00:00Z"))).param("game", game).update()
+        val renamed = request("PUT", "/api/groups/$group/games/$game", createGameBody(game, "2026-10-05", "12:00:00").replace("\"Jogo\"", "\"Outro nome\""), ifMatch = "\"1\"")
         assertEquals(200, renamed.statusCode(), renamed.body())
     }
 
@@ -520,12 +551,34 @@ class OrganizerTrialEndpointIntegrationTest {
         val group = createGroup()
         val game = UUID.randomUUID()
         assertEquals(201, request("POST", "/api/groups/$group/games", createGameBody(game, "2026-09-20", "12:00:00")).statusCode())
-        jdbc().sql("UPDATE games SET local_date='2026-09-28', starts_at=:start, confirmation_deadline=:start WHERE id=:game")
-            .param("start", java.sql.Timestamp.from(Instant.parse("2026-09-28T12:00:00Z"))).param("game", game).update()
+        jdbc().sql("UPDATE games SET local_date='2026-10-05', starts_at=:start, confirmation_deadline=:start WHERE id=:game")
+            .param("start", java.sql.Timestamp.from(Instant.parse("2026-10-05T12:00:00Z"))).param("game", game).update()
         val refused = request("POST", "/api/groups/$group/games/$game/publish", ifMatch = "\"1\"")
         assertEquals(422, refused.statusCode(), refused.body())
         assertEquals("GAME_AFTER_PLAN_END", mapper.readTree(refused.body())["code"].stringValue())
         assertEquals("DRAFT", jdbc().sql("SELECT status::text FROM games WHERE id=:game").param("game", game).query(String::class.java).single())
+    }
+
+    @Test
+    fun `titular concurrent games in the same calendar week compete for a single slot`() {
+        val group = createGroup()
+        assertEquals(200, request("GET", "/subscriptions/trial").statusCode())
+        // O plano lê o relógio do banco; o horizonte, o do fixture: os dois ficam no agora real.
+        clock.now = Instant.now()
+        val endDay = LocalDate.now(ZoneOffset.UTC).plusDays(28)
+        jdbc().sql("""INSERT INTO subscriptions (owner_user_id,plan,cycle,status,asaas_customer_id,asaas_subscription_id,current_period_end,first_confirmed_at,created_at,updated_at)
+            SELECT id,'TITULAR','MONTHLY','ACTIVE','customer',:sub,:end,now(),now(),now() FROM access_users WHERE firebase_subject=:subject""")
+            .param("sub", UUID.randomUUID().toString()).param("subject", token)
+            .param("end", java.sql.Timestamp.from(Instant.parse("${endDay}T12:00:00Z"))).update()
+        val monday = LocalDate.now(ZoneOffset.UTC).with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.MONDAY))
+        fun create(day: LocalDate) = request("POST", "/api/groups/$group/games", createGameBody(UUID.randomUUID(), day.toString(), "18:00:00"))
+        val attempts = listOf(monday, monday.plusDays(6)).map { day ->
+            java.util.concurrent.CompletableFuture.supplyAsync { create(day) }
+        }
+        val results = attempts.map { it.get(30, java.util.concurrent.TimeUnit.SECONDS) }
+        assertEquals(listOf(201, 409), results.map { it.statusCode() }.sorted(), results.map { it.body() }.toString())
+        assertTrue(results.single { it.statusCode() == 409 }.body().contains("WEEKLY_GAMES"))
+        assertEquals(201, create(monday.plusWeeks(1)).statusCode())
     }
 
     @Test
@@ -558,11 +611,11 @@ class OrganizerTrialEndpointIntegrationTest {
         request("GET", "/subscriptions/trial", actor = athlete)
         jdbc().sql("INSERT INTO group_memberships (group_id,user_id,role,created_at,updated_at) SELECT :group,id,'ATHLETE',now(),now() FROM access_users WHERE firebase_subject=:subject")
             .param("group", group).param("subject", athlete).update()
-        assertEquals("2026-09-26T03:00:00Z", mapper.readTree(request("GET", "/api/groups/$group/trial").body())["gamesUntil"].stringValue())
+        assertEquals("2026-10-03T03:00:00Z", mapper.readTree(request("GET", "/api/groups/$group/trial").body())["gamesUntil"].stringValue())
         assertTrue(mapper.readTree(request("GET", "/api/groups/$group/trial", actor = athlete).body()).path("gamesUntil").let { it.isMissingNode || it.isNull })
         jdbc().sql("UPDATE group_memberships SET role='ADMIN' WHERE group_id=:group AND user_id=(SELECT id FROM access_users WHERE firebase_subject=:subject)")
             .param("group", group).param("subject", athlete).update()
-        assertEquals("2026-09-26T03:00:00Z", mapper.readTree(request("GET", "/api/groups/$group/trial", actor = athlete).body())["gamesUntil"].stringValue())
+        assertEquals("2026-10-03T03:00:00Z", mapper.readTree(request("GET", "/api/groups/$group/trial", actor = athlete).body())["gamesUntil"].stringValue())
     }
 
     @Test
@@ -589,7 +642,7 @@ class OrganizerTrialEndpointIntegrationTest {
     @Test
     fun `expired trial refuses multipart group photo uploads`() {
         val group = createGroup()
-        clock.now = now.plus(Duration.ofDays(14))
+        clock.now = now.plus(Duration.ofDays(21))
         val body = "--trial-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"photo.png\"\r\nContent-Type: image/png\r\n\r\nimage\r\n--trial-boundary--\r\n"
         val result = request("PUT", "/api/groups/$group/photo", body, contentType = "multipart/form-data; boundary=trial-boundary")
         assertEquals(403, result.statusCode(), result.body())
@@ -602,7 +655,7 @@ class OrganizerTrialEndpointIntegrationTest {
         val group = createGroup()
         jdbc().sql("UPDATE access_groups SET monthly_fee_cents=2000, monthly_due_day=1 WHERE id=:group").param("group", group).update()
         jdbc().sql("UPDATE group_memberships SET membership_type='MENSALISTA' WHERE group_id=:group").param("group", group).update()
-        clock.now = now.plus(Duration.ofDays(14))
+        clock.now = now.plus(Duration.ofDays(21))
         monthlySchedule.run()
         assertEquals(0, jdbc().sql("SELECT count(*)::int FROM group_charges WHERE group_id=:group").param("group", group).query(Int::class.java).single())
         assertEquals(0, jdbc().sql("SELECT count(*)::int FROM group_charge_events WHERE group_id=:group").param("group", group).query(Int::class.java).single())
@@ -623,7 +676,7 @@ class OrganizerTrialEndpointIntegrationTest {
         val original = jdbc().sql("SELECT requested_at FROM group_entry_requests WHERE group_id=:group").param("group", group).query(java.sql.Timestamp::class.java).single()
         // Keep the invitation valid to isolate the trial guard, rather than the link's own expiry.
         jdbc().sql("UPDATE group_invites SET expires_at=:end WHERE group_id=:group").param("end", java.sql.Timestamp.from(now.plus(Duration.ofDays(30)))).param("group", group).update()
-        clock.now = now.plus(Duration.ofDays(14))
+        clock.now = now.plus(Duration.ofDays(21))
         val retry = request("POST", "/api/invites/redeem", """{"code":"$code"}""", actor = member)
         assertEquals(403, retry.statusCode(), retry.body())
         assertEquals("SUBSCRIPTION_REQUIRED", mapper.readTree(retry.body())["code"].stringValue())

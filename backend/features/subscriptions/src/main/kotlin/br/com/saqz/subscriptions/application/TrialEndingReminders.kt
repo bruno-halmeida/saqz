@@ -14,10 +14,10 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * Marcos do aviso, em dias de calendário que faltam para o fim do teste: faltam 3, falta 1, o dia do fim e, depois
+ * Marcos do aviso, em dias de calendário que faltam para o fim do teste: faltam 3, o dia do fim e, depois
  * dele, -3 e -14 (3 e 14 dias depois, DEB-078). O mais apertado de uma rodada é sempre o menor.
  */
-internal val TRIAL_ENDING_MILESTONES = listOf(3, 1, 0, -3, -14)
+internal val TRIAL_ENDING_MILESTONES = listOf(3, 0, -3, -14)
 
 /** Quantos dias depois do fim o teste ainda pode receber o último aviso (o marco -14 e um dia de folga). */
 internal const val TRIAL_ENDED_WINDOW_DAYS = 15L
@@ -48,7 +48,7 @@ const val SUBSCRIBE_URL = "https://saqz.app/assinar"
 data class TrialEndingMessage(val body: String, val push: String)
 
 /**
- * Job diário: a 3 dias, a 1 dia, no dia do fim do teste e 3 e 14 dias depois, quem ainda não assinou recebe, uma vez
+ * Job diário: a 3 dias, no dia do fim do teste e 3 e 14 dias depois, quem ainda não assinou recebe, uma vez
  * por marco, o aviso na central, no push e no WhatsApp. Número e horário calculados aqui, no backend.
  */
 class TrialEndingReminders(
@@ -59,6 +59,7 @@ class TrialEndingReminders(
     private val whatsApp: TrialEndingWhatsApp,
     private val clock: Clock,
     private val zone: ZoneId = TRIAL_ZONE,
+    private val prompts: TrialPromptStore? = null,
 ) {
     /** Devolve quantos avisos saíram nesta rodada. */
     fun run(): Int {
@@ -70,9 +71,13 @@ class TrialEndingReminders(
             // Depois do fim só valem os marcos de depois do fim: "termina hoje" não sai com o teste já acabado.
             val due = TRIAL_ENDING_MILESTONES.filter { daysLeft <= it && (it < 0 || trial.endsAt > now) }
             if (due.isEmpty() || paid.findEntitlingPlan(trial.ownerUserId) != null) return@forEach
+            if (daysLeft == 1 || prompts?.schedule(trial.ownerUserId) != null ||
+                prompts?.offerDate(trial.ownerUserId) == now.atZone(zone).toLocalDate()
+            ) return@forEach
+            val stats = usage.usageOf(trial.ownerUserId, trial.startedAt, now)
             if (!trials.claim(trial.ownerUserId, due)) return@forEach
             val milestone = due.min()
-            val message = trialEndingMessage(milestone, daysLeft, trial.endsAt, usage.usageOf(trial.ownerUserId, trial.startedAt, now), zone)
+            val message = trialEndingMessage(milestone, daysLeft, trial.endsAt, stats, zone)
             val published = runCatching { notice.publish(trial.ownerUserId, message.body, message.push) }.getOrDefault(false)
             if (!published) {
                 trials.release(trial.ownerUserId, milestone)
@@ -92,30 +97,20 @@ class TrialEndingReminders(
  * não dizer 3 quando faltam 2. Sem jogo marcado, o resumo do primeiro aviso vira o convite para criar o primeiro.
  */
 fun trialEndingMessage(milestone: Int, daysLeft: Int, endsAt: Instant, usage: TrialUsage, zone: ZoneId = TRIAL_ZONE): TrialEndingMessage {
-    val hour = formatClock(endsAt, zone)
-    return when {
-        milestone >= 3 -> {
-            val summary = if (usage.games == 0) "Você ainda não marcou nenhum jogo. Crie o primeiro em 1 minuto e veja a lista da galera se fechando."
-            else "Até aqui, ${trialUsageSummary(usage)}."
-            TrialEndingMessage(
-                "Faltam $daysLeft dias do seu teste do Saqz. $summary Para a galera continuar confirmando presença, " +
-                    "assine até ${formatDay(endsAt, zone)}, a partir de R\$ 39,90 por mês. Assinar agora: $SUBSCRIBE_URL",
-                "Faltam $daysLeft dias do seu teste. Veja como seguir com a galera.",
-            )
-        }
-        milestone == 1 -> TrialEndingMessage(
-            "Seu teste termina amanhã, às $hour. Depois disso você não marca jogos e a galera não confirma presença. " +
-                "Seus grupos e o histórico ficam guardados, e voltam na hora quando você assina. Assinar agora: $SUBSCRIBE_URL",
-            "Seu teste termina amanhã. Assine para a galera não ficar sem lista.",
-        )
-        milestone == 0 -> TrialEndingMessage(
-            "Seu teste termina hoje, às $hour. Assine agora para a galera continuar confirmando presença sem parar. " +
-                "Tudo o que você montou fica guardado. Assinar agora: $SUBSCRIBE_URL",
-            "Seu teste termina hoje às $hour. Toque para assinar.",
-        )
-        milestone == -3 -> afterTheEnd("Sua galera está esperando: seus grupos estão congelados. Assine para voltar de onde parou.")
-        else -> afterTheEnd("Seus grupos e o histórico seguem guardados. Quando quiser voltar, é só assinar.")
+    if (milestone == -3) return afterTheEnd("Sua galera está esperando: seus grupos estão congelados. Assine para voltar de onde parou.")
+    if (milestone < 0) return afterTheEnd("Seus grupos e o histórico seguem guardados. Quando quiser voltar, é só assinar.")
+    val end = when (daysLeft) {
+        0 -> "Seu teste termina hoje às ${formatClock(endsAt, zone)}."
+        1 -> "Seu teste termina amanhã."
+        else -> "Faltam $daysLeft dias do seu teste do Saqz."
     }
+    val action = when (usage.automaticGames) {
+        0 -> "Confira a conexão com o WhatsApp e envie sua primeira lista."
+        1 -> "Sua primeira lista já funcionou. Confira o próximo jogo do grupo."
+        else -> "${usage.automaticGames} jogos com lista automática e ${usage.automaticConfirmations} presenças. Veja os planos."
+    }
+    val text = "$end $action"
+    return TrialEndingMessage(if (usage.automaticGames >= 2) "$text $SUBSCRIBE_URL" else text, text)
 }
 
 /** DEB-078: o push é o próprio texto, sem o link (o toque abre a tela de planos). */

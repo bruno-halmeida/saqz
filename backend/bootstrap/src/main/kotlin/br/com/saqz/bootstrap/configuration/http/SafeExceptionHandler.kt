@@ -428,6 +428,27 @@ class SafeExceptionHandler(
         )
     }
 
+    /**
+     * Limite semanal do plano (Titular): o mesmo `PLAN_LIMIT` do convite, com o motivo `WEEKLY_GAMES`, o limite e
+     * a segunda-feira da semana cheia no campo `localDate`. Aditivo: quem não conhece o motivo mostra o erro de limite.
+     */
+    @ExceptionHandler(br.com.saqz.groups.application.game.WeeklyGameLimitReachedException::class)
+    fun weeklyGameLimit(
+        failure: br.com.saqz.groups.application.game.WeeklyGameLimitReachedException,
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+    ) {
+        problemWriter.write(
+            request,
+            response,
+            409,
+            ErrorCode.PLAN_LIMIT,
+            fieldErrors = mapOf("localDate" to listOf("week of ${failure.weekStart} already has ${failure.limit} game(s)")),
+            reason = "WEEKLY_GAMES",
+            planLimit = listOf(failure.limit, failure.limit, 1, 0),
+        )
+    }
+
     @ExceptionHandler(GameScheduleConflictWriteException::class)
     fun gameScheduleConflictWrite(request: HttpServletRequest, response: HttpServletResponse) {
         problemWriter.write(request, response, 409, ErrorCode.GAME_SCHEDULE_CONFLICT)

@@ -44,47 +44,25 @@ class TrialEndingRemindersTest {
     }
 
     @Test
-    fun `avisa a 3 dias, a 1 dia e no dia do fim, uma vez por marco, com a copy aprovada`() {
+    fun `avisa a tres dias e no ultimo dia com resultados de jogos automatizados sem repetir na vespera`() {
+        currentUsage = usage.copy(automaticGames = 2, automaticConfirmations = 34)
         assertEquals(1, runAt("2026-10-12T13:00:00Z"))
         assertEquals(0, runAt("2026-10-12T13:00:00Z"))
         assertEquals(0, runAt("2026-10-13T13:00:00Z"))
-        assertEquals(1, runAt("2026-10-14T13:00:00Z"))
         assertEquals(0, runAt("2026-10-14T13:00:00Z"))
         assertEquals(1, runAt("2026-10-15T13:00:00Z"))
-        assertEquals(
-            listOf(
-                "Faltam 3 dias do seu teste do Saqz. Até aqui, 3 jogos organizados, 12 atletas confirmados e R\$ 450,00 no caixa. Para a galera continuar confirmando presença, assine até 15/10, a partir de R\$ 39,90 por mês. Assinar agora: https://saqz.app/assinar",
-                "Seu teste termina amanhã, às 12h. Depois disso você não marca jogos e a galera não confirma presença. Seus grupos e o histórico ficam guardados, e voltam na hora quando você assina. Assinar agora: https://saqz.app/assinar",
-                "Seu teste termina hoje, às 12h. Assine agora para a galera continuar confirmando presença sem parar. Tudo o que você montou fica guardado. Assinar agora: https://saqz.app/assinar",
-            ),
-            published,
-        )
-        assertEquals(
-            listOf(
-                "Faltam 3 dias do seu teste. Veja como seguir com a galera.",
-                "Seu teste termina amanhã. Assine para a galera não ficar sem lista.",
-                "Seu teste termina hoje às 12h. Toque para assinar.",
-            ),
-            pushed,
-        )
+        assertTrue(published.all { "2 jogos com lista automática e 34 presenças" in it && SUBSCRIBE_URL in it })
+        assertTrue(pushed.all { SUBSCRIBE_URL !in it })
         assertEquals(published, whatsApp)
     }
 
     @Test
-    fun `sem jogo marcado o primeiro aviso troca o resumo pelo convite para criar o primeiro`() {
-        currentUsage = TrialUsage(0, 0, 0)
-        runAt("2026-10-12T13:00:00Z")
-        assertEquals(
-            "Faltam 3 dias do seu teste do Saqz. Você ainda não marcou nenhum jogo. Crie o primeiro em 1 minuto e veja a lista da galera se fechando. Para a galera continuar confirmando presença, assine até 15/10, a partir de R\$ 39,90 por mês. Assinar agora: https://saqz.app/assinar",
-            published.single(),
-        )
-    }
-
-    @Test
-    fun `o horario vem do fim do teste no fuso de Sao Paulo, com minutos quando houver`() {
-        val message = trialEndingMessage(0, 0, Instant.parse("2026-10-15T21:30:00Z"), usage)
-        assertEquals("Seu teste termina hoje, às 18h30. Assine agora para a galera continuar confirmando presença sem parar. Tudo o que você montou fica guardado. Assinar agora: https://saqz.app/assinar", message.body)
-        assertEquals("Seu teste termina hoje às 18h30. Toque para assinar.", message.push)
+    fun `sem dois jogos o aviso ajuda com a lista e nao oferece assinatura`() {
+        for (games in 0..1) {
+            val message = trialEndingMessage(0, 0, Instant.parse("2026-10-15T21:30:00Z"), usage.copy(automaticGames = games))
+            assertTrue("18h30" in message.body && "lista" in message.body)
+            assertTrue(SUBSCRIBE_URL !in message.body && "assine" !in message.push.lowercase())
+        }
     }
 
     @Test
@@ -154,11 +132,9 @@ class TrialEndingRemindersTest {
     }
 
     @Test
-    fun `rodada perdida avisa so o marco mais apertado e nao repete os anteriores`() {
-        assertEquals(1, runAt("2026-10-14T13:00:00Z"))
-        assertEquals(0, runAt("2026-10-14T14:00:00Z"))
-        assertEquals(1, published.size)
-        assertTrue(published.single().startsWith("Seu teste termina amanhã"))
+    fun `rodada perdida nao adiciona aviso na vespera`() {
+        assertEquals(0, runAt("2026-10-14T13:00:00Z"))
+        assertTrue(published.isEmpty())
     }
 
     @Test
@@ -189,7 +165,7 @@ class TrialEndingRemindersTest {
     fun `rodada perdida do primeiro aviso diz quantos dias faltam de verdade`() {
         assertEquals(1, runAt("2026-10-13T13:00:00Z"))
         assertTrue(published.single().startsWith("Faltam 2 dias do seu teste do Saqz."))
-        assertEquals("Faltam 2 dias do seu teste. Veja como seguir com a galera.", pushed.single())
+        assertTrue(pushed.single().startsWith("Faltam 2 dias"))
     }
 
     @Test

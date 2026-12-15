@@ -109,6 +109,7 @@ class CreateGame(
     private val repository: GameCommandRepository,
     private val clock: java.time.Clock = java.time.Clock.systemUTC(),
     private val horizon: GameCreationHorizon = GameCreationHorizon.Unlimited,
+    private val weekly: WeeklyGameQuota = WeeklyGameQuota.Unlimited,
 ) {
     fun execute(actor: UUID, groupId: UUID, gameId: UUID, input: CreateGameInput): GameCommandResult =
         transactionRunner.inTransaction {
@@ -131,6 +132,8 @@ class CreateGame(
                     ?: repository.recurringConflict(groupId, validation.snapshot.startsAt, validation.snapshot.durationMinutes, excludingGameId = null)
                     ?.let(GameCommandResult::ScheduleConflict)
                     ?: run {
+                        // Limite semanal do plano (Titular): por último, já com a trava, para a recusa não deixar rastro.
+                        weekly.require(groupId, validation.snapshot.localDate, excludingGameId = null)
                         repository.yieldHiddenOccurrences(groupId, validation.snapshot.startsAt, validation.snapshot.durationMinutes, excludingGameId = null)
                         repository.create(
                             Game(gameId, groupId, validation.snapshot, advancePaymentRequired = context.defaults.advancePaymentRequired),
@@ -148,6 +151,7 @@ class EditGame(
     private val capacityAdjuster: GameCapacityAdjuster? = null,
     private val scheduleNotice: GameScheduleChangeNotice = GameScheduleChangeNotice { _, _, _ -> },
     private val horizon: GameCreationHorizon = GameCreationHorizon.Unlimited,
+    private val weekly: WeeklyGameQuota = WeeklyGameQuota.Unlimited,
 ) {
     internal fun groupDefaults(actor: UUID, groupId: UUID): GroupGameDefaults? = repository.creationContext(actor, groupId)?.defaults
 
@@ -198,6 +202,8 @@ class EditGame(
         if (snapshot.startsAt != current.startsAt) horizon.limitFor(groupId, snapshot.startsAt)?.let { return it }
         repository.recurringConflict(groupId, snapshot.startsAt, snapshot.durationMinutes, excludingGameId = gameId)
             ?.let { return GameCommandResult.ScheduleConflict(it) }
+        // Só quem muda de semana entra na conta de novo: editar o resto de um jogo já marcado segue livre.
+        if (snapshot.localDate.weekStart() != current.localDate.weekStart()) weekly.require(groupId, snapshot.localDate, excludingGameId = gameId)
         repository.yieldHiddenOccurrences(groupId, snapshot.startsAt, snapshot.durationMinutes, excludingGameId = gameId)
         // Num jogo publicado a capacidade só muda pelo ajuste de vagas (fila, diária, avisos); o resto é gravado antes.
         val adjustCapacity = capacityAdjuster != null && context.game.status == GameStatus.PUBLISHED &&
@@ -249,6 +255,7 @@ class ChangeGameLifecycle(
     private val sideEffects: GameSideEffectPort,
     private val clock: java.time.Clock = java.time.Clock.systemUTC(),
     private val horizon: GameCreationHorizon = GameCreationHorizon.Unlimited,
+    private val weekly: WeeklyGameQuota = WeeklyGameQuota.Unlimited,
 ) {
     fun execute(
         actor: UUID,
@@ -274,6 +281,9 @@ class ChangeGameLifecycle(
             // Publicar também move o jogo para dentro do plano: vale no manual e na rotina da série.
             if (mutation == GameMutation.PUBLISH) {
                 horizon.limitFor(groupId, context.game.snapshot.startsAt)?.let { return@inTransaction it }
+                // Publicar põe o jogo à vista: na semana não pode haver outro visível além do limite (rascunho do gestor
+                // já conta; a ocorrência escondida da série cede para o jogo do gestor e fica em rascunho).
+                weekly.require(groupId, context.game.snapshot.localDate, excludingGameId = gameId)
             }
             val changed = context.game.copy(status = requireNotNull(GameLifecyclePolicy.target(mutation)))
             when (val write = repository.update(changed, expectedVersion)) {

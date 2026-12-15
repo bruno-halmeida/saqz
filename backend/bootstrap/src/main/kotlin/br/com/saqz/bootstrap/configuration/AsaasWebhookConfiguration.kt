@@ -119,6 +119,8 @@ class AsaasWebhookConfiguration {
         appStoreSubscriptions: AppStoreSubscriptionRepository,
         googlePlaySubscriptions: GooglePlaySubscriptionRepository,
         couponEligibility: CouponEligibilityLookup,
+        trials: br.com.saqz.subscriptions.application.OrganizerTrialRepository,
+        prompts: br.com.saqz.subscriptions.application.TrialPromptStore,
     ) = CreateSubscription(
         subscriptions,
         coupons,
@@ -129,7 +131,7 @@ class AsaasWebhookConfiguration {
         creditCardTokens,
         appStoreSubscriptions,
         googlePlaySubscriptions,
-        couponEligibility,
+        couponEligibility, trials, prompts,
     )
 
     @Bean
@@ -148,7 +150,8 @@ class AsaasWebhookConfiguration {
         asaasGateway: AsaasGateway,
         transaction: SubscriptionsTransactionRunner,
         clock: Clock,
-    ) = CancelSubscription(subscriptions, asaasGateway, transaction, clock)
+        schedules: br.com.saqz.subscriptions.application.TrialPromptStore,
+    ) = CancelSubscription(subscriptions, asaasGateway, transaction, clock, schedules)
 
     @Bean
     fun reactivateSubscription(
