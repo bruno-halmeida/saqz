@@ -84,7 +84,7 @@ class MonthlyInviteRetentionIntegrationTest {
                 override fun groupLimitFor(ownerId: UUID): Int? = null
                 override fun athleteLimitFor(ownerId: UUID): Int? = null
             },
-            Clock.systemUTC(),
+            Clock.fixed(now, ZoneOffset.UTC),
         )
         assertSame(RedeemInviteResult.GroupDeleted, redeem.execute(user(), code))
     }
