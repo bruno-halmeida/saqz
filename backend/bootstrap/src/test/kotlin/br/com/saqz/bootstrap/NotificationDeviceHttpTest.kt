@@ -71,6 +71,13 @@ class NotificationDeviceHttpTest {
             .param("id", installation).query(Long::class.java).single())
     }
 
+    @Test fun `web accepts FCM tokens but never live activities`() {
+        assertEquals(204, register("""{"token":"web-fcm-token","platform":"WEB"}"""))
+        assertEquals("WEB", jdbc.sql("SELECT platform FROM notification_devices WHERE installation_id = :id")
+            .param("id", installation).query(String::class.java).single())
+        assertEquals(422, register("""{"token":"web-fcm-token","platform":"WEB","liveActivityStartToken":"start-token"}"""))
+    }
+
     private fun register(body: String) = mvc.perform(put("/api/me/notification-devices/$installation")
         .contentType("application/json").content(body)).andReturn().response.status
 

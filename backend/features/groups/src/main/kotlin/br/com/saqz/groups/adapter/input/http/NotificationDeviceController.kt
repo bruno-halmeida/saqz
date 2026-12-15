@@ -22,7 +22,7 @@ class NotificationDeviceController(private val actors: VerifiedGroupActorResolve
         @RequestBody body: NotificationDeviceBody) {
         val actor = actors.resolve(identity)
         val start = body.liveActivityStartToken
-        val invalid = !body.token.isDeviceToken() || body.platform !in setOf("ANDROID", "IOS") ||
+        val invalid = !body.token.isDeviceToken() || body.platform !in setOf("ANDROID", "IOS", "WEB") ||
             (start != null && (!start.isDeviceToken() || body.platform != "IOS"))
         if (invalid) throw InvalidGroupRequestException(mapOf("device" to listOf("is invalid")), 422)
         devices.register(actor, installation, body.token, body.platform, start)
