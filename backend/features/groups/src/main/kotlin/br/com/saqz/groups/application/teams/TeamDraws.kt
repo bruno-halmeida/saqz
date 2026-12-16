@@ -71,6 +71,8 @@ data class TeamsView(
     val setup: TeamSetup?,
     /** Quem chegou depois entrou neste time. */
     val lateTeam: Int? = null,
+    /** Só o dono: o jogo terminou, teve times divulgados e espera "Os times ficaram equilibrados?" (SORT-005). */
+    val feedbackPending: Boolean = false,
 )
 
 sealed interface TeamDrawResult {
@@ -238,6 +240,10 @@ class TeamDraws(
     private fun viewFor(group: TeamsGroup, game: TeamsGame): TeamsView {
         val published = repository.latestPublishedDraw(game.id)
         if (!group.organizer) return TeamsView(canManage = false, draw = published?.let { athleteView(it) }, groupSeesPublished = published != null, setup = null)
+        val now = clock()
+        val ended = game.status == GameStatus.COMPLETED || (game.status == GameStatus.PUBLISHED && !now.isBefore(game.endsAt))
+        val feedbackPending = group.role == br.com.saqz.groups.domain.GroupRole.OWNER && published != null && ended &&
+            now.isBefore(game.endsAt.plus(TeamFeedback.WINDOW)) && repository.feedback(game.id) == null
         val current = repository.currentDraw(game.id)
         val inDraw = current?.activePlayers?.map { it.ref }?.toSet().orEmpty()
         val cards = repository.cards(group.id)
@@ -256,6 +262,7 @@ class TeamDraws(
             draw = current?.let { organizerView(it, game, group) },
             groupSeesPublished = published != null,
             setup = setup,
+            feedbackPending = feedbackPending,
         )
     }
 

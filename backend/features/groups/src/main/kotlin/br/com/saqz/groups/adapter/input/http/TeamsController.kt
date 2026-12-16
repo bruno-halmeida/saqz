@@ -177,6 +177,7 @@ data class TeamsResponse(
     val groupSeesPublished: Boolean,
     val setup: TeamSetupResponse?,
     val lateTeam: Int?,
+    val feedbackPending: Boolean = false,
 )
 
 data class FeedbackPlayerResponse(val memberId: UUID, val guestSeq: Int, val displayName: String, val hostName: String?, val rated: Boolean)
@@ -467,4 +468,5 @@ private fun TeamsView.response() = TeamsResponse(
         )
     },
     lateTeam = lateTeam,
+    feedbackPending = feedbackPending,
 )

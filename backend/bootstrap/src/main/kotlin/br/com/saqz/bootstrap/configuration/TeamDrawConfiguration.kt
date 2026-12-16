@@ -12,6 +12,7 @@ import br.com.saqz.groups.application.teams.TeamFeedback
 import br.com.saqz.groups.application.teams.TeamFeedbackNotices
 import br.com.saqz.groups.domain.teams.TeamLearningSettings
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.security.SecureRandom
@@ -23,6 +24,7 @@ import javax.sql.DataSource
  * servidor (`saqz.teams.learning.*`): 0,1 por jogo com ficha, 0,3 sem ficha, no máximo 1 ponto.
  */
 @Configuration(proxyBeanMethods = false)
+@ConditionalOnProperty("spring.datasource.url")
 class TeamDrawConfiguration {
     @Bean fun teamsRepository(dataSource: DataSource) = JdbcTeamsRepository(dataSource)
 
