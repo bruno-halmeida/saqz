@@ -81,7 +81,7 @@ button svg { display: block; width: 24px; stroke: currentColor; stroke-width: 2;
 .primary:hover, .barra-cta a:hover { transform: translateY(-2px); }
 .primary:focus-visible { outline-color: var(--blue); }
 .hero .primary, .final .primary, .barra-cta a, dialog .primary {
-  color: var(--ink);
+  color: #0b643e;
   background: var(--lime);
   outline-color: white;
 }
@@ -92,15 +92,16 @@ header, .hero, .final { background: var(--blue); color: white; }
 header { position: relative; z-index: 2; }
 nav, .nav-links, .nav-actions { display: flex; align-items: center; }
 nav { min-height: 94px; justify-content: space-between; gap: 20px; border-bottom: 1px solid rgb(255 255 255 / 20%); }
-/* Do mesmo SVG de 1166 × 374, mostramos as duas partes com 66 unidades de espaço entre elas. */
+/* Do mesmo SVG de 1110 × 302, mostramos as duas partes com 62 unidades de espaço entre elas. */
 .logo {
   display: grid;
   flex: none;
-  width: 184px;
-  aspect-ratio: 1232 / 374;
-  grid-template-columns: 375fr 791fr;
-  column-gap: calc(100% * 66 / 1232);
+  width: 172px;
+  aspect-ratio: 1096 / 302;
+  grid-template-columns: 264fr 770fr;
+  column-gap: calc(100% * 62 / 1096);
 }
+img.logo { height: auto; aspect-ratio: 1200 / 360; }
 .logo::before, .logo::after {
   content: "";
   background: url("saqz-logo-negativo.svg") no-repeat left center / auto 100%;
