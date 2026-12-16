@@ -247,7 +247,7 @@ test('a página da Lista: a tela de entrar no HTML, o conta.js antes da lista e 
   }
   assert.match(lista, /id="entrar-senha" type="password" autocomplete="current-password"/);
   assert.match(lista, /<a class="btn btn-contorno" href="\.\.\/#jogo">Criar um grupo<\/a>/);
-  assert.match(lista, /<script src="\.\.\/conta\.js\?v=5" defer><\/script>[\s\S]*<script src="lista\.js\?v=15" defer><\/script>/);
+  assert.match(lista, /<script src="\.\.\/conta\.js\?v=5" defer><\/script>[\s\S]*<script src="lista\.js\?v=16" defer><\/script>/);
   // O logo leva à raiz do site: no saqz.app é a landing, que não carrega o login do Firebase (a sessão fica).
   for (const pagina of [lista, criar]) assert.match(pagina, /<a href="\/" aria-label="Saqz, página inicial">/);
   const landing = ler('../landing-page/index.html');
@@ -300,30 +300,32 @@ test('no iPhone a Apple vem primeiro e o Google fica em contorno; no Instagram o
   assert.ok(!android.$('entrar-acoes').classList.contains('apple-primeiro'));
 });
 
-test('guia visual só lê no toque, preserva a confirmação e permite colagem manual', async () => {
-  let leituras = 0;
-  const clipboard = { async readText() {
-    leituras++;
-    if (leituras === 1) throw new Error('negado');
-    return leituras === 2 ? 'texto particular' : 'Convite do grupo ' + LINK;
-  } };
-  const p = abrir({ logado: 'dono', guia: 'visual', clipboard });
-  await esperar();
-  assert.ok(p.$('tela-lista').classList.contains('guia-visual'));
-  assert.equal(leituras, 0);
-  await p.tocar('colar');
-  assert.ok(p.visivel('colar-apoio'));
-  await p.tocar('colar');
-  assert.equal(p.$('link-grupo').value, '');
-  assert.ok(p.visivel('erro-link'));
-  await p.tocar('colar');
-  assert.equal(p.$('link-grupo').value, LINK);
-  const enviou = () => p.srv.pedidos.some(([m, url]) => m === 'PUT' && url.endsWith('/whatsapp-binding'));
-  assert.equal(enviou(), false);
-  assert.deepEqual(p.telaAberta(), ['lista']);
-  await p.tocar('colocar');
-  assert.equal(enviou(), true);
-});
+for (const guia of ['', 'visual']) {
+  test('guia ' + (guia || 'padrão') + ' só lê no toque, preserva a confirmação e permite colagem manual', async () => {
+    let leituras = 0;
+    const clipboard = { async readText() {
+      leituras++;
+      if (leituras === 1) throw new Error('negado');
+      return leituras === 2 ? 'texto particular' : 'Convite do grupo ' + LINK;
+    } };
+    const p = abrir({ logado: 'dono', guia, clipboard });
+    await esperar();
+    assert.equal(p.$('tela-lista').classList.contains('guia-visual'), guia === 'visual');
+    assert.equal(leituras, 0);
+    await p.tocar('colar');
+    assert.ok(p.visivel('colar-apoio'));
+    await p.tocar('colar');
+    assert.equal(p.$('link-grupo').value, '');
+    assert.ok(p.visivel('erro-link'));
+    await p.tocar('colar');
+    assert.equal(p.$('link-grupo').value, LINK);
+    const enviou = () => p.srv.pedidos.some(([m, url]) => m === 'PUT' && url.endsWith('/whatsapp-binding'));
+    assert.equal(enviou(), false);
+    assert.deepEqual(p.telaAberta(), ['lista']);
+    await p.tocar('colocar');
+    assert.equal(enviou(), true);
+  });
+}
 
 test('Gerenciar pelo navegador abre o mesmo grupo no aplicativo web', async () => {
   const p = abrir({ logado: 'dono', srv: backend({ vinculo: { status: 'ACTIVE', bound: true } }) });

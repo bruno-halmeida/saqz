@@ -98,7 +98,7 @@ test('a tela que abre: vínculo ativo é Pronto, pedido pendente é a espera (n�
 test('datas como a lista do WhatsApp e o Pronto escrevem', () => {
   assert.equal(L.quandoNaLista('2026-12-03', '20:00:00'), 'quinta, 03/12 às 20:00');
   assert.equal(L.quandoNoPronto('2026-12-03', '20:00'), 'Quinta, 3/12 às 20:00');
-  assert.equal(L.diaCurto('2026-12-03'), 'quinta, 3/12');
+  assert.equal(L.quandoNoPronto('', '20:00'), '');
   assert.equal(L.quandoNaLista('', '20:00'), '');
 });
 

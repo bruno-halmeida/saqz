@@ -19,13 +19,12 @@
   var L = window.SaqzLista;
   var M = window.SaqzMedicao;
   var C = window.SaqzConta;
-  var SALVO = "saqz-criar-salvo";
   var PEDIDO = "saqz-criar-eu-mando";
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   var ATUALIZAR_MS = 30000;
   var CONFERIR_PENDENTE_MS = 15000;
   var TITULOS = {
-    lista: "Coloque a lista no seu grupo · Saqz",
+    lista: "Lista no WhatsApp · Saqz",
     pendente: "Quase lá · Saqz",
     entrar: "Entre para continuar · Saqz",
     grupos: "Meus grupos · Saqz",
@@ -134,16 +133,6 @@
     Promise.resolve().then(function () { return auth.signOut(); }).catch(function () {
       erroDeCarga("Sua sessão terminou. Recarregue a página e entre de novo na sua conta.", false);
     });
-  }
-
-  /** O que a gravação da conta deixou (fatia 2): o aviso "Conta criada. O jogo de quinta, 3/12 está salvo." */
-  function lerSalvo() {
-    try {
-      var salvo = JSON.parse((sessao && sessao.getItem(SALVO)) || "null");
-      return salvo && salvo.groupId === registro.groupId ? salvo : null;
-    } catch (ignorado) {
-      return null;
-    }
   }
 
   function listarGrupos() {
@@ -315,14 +304,6 @@
     var pendente = vinculo === "pendente";
     $("tela-lista").setAttribute("data-estado", pendente ? "pendente" : "campo");
     document.title = TITULOS[pendente ? "pendente" : "lista"];
-    var salvo = lerSalvo();
-    if (salvo && !pendente) {
-      var dia = L.diaCurto(salvo.data);
-      $("lista-salvo-texto").textContent = (salvo.contaNova ? "Conta criada. " : "") + (dia ? "O jogo de " + dia + " está salvo." : "O jogo está salvo.");
-      $("lista-salvo").hidden = false;
-    } else {
-      $("lista-salvo").hidden = true;
-    }
     var nomeZap = grupoDoWhatsApp ? " " + grupoDoWhatsApp : "";
     var avisoVinculo = "";
     if (vinculo === "quebrado") avisoVinculo = "O Saqz saiu do grupo do WhatsApp" + nomeZap + ". Cole o link do grupo de novo para ele voltar.";

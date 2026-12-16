@@ -19,8 +19,6 @@
     previa:"Seu jogo está pronto · Saqz",
     conta: "Falta só a sua conta · Saqz",
   };
-  // A tela Lista no grupo (lista/) mostra o grupo e o jogo na hora com o que a gravação devolveu.
-  var SALVO = "saqz-criar-salvo";
   // O grupo criado neste navegador (lista/logica.js guarda): quem volta sem rascunho vai à Lista no grupo / Pronto.
   var GRUPO_CRIADO = "saqz-criar-grupo";
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -657,23 +655,6 @@
   function concluir(evento) {
     var grupo = evento.resultado.group;
     var jogo = evento.resultado.game;
-    var perfil = grupo.profile || {};
-    try {
-      if (sessao) {
-        sessao.setItem(SALVO, JSON.stringify({
-          groupId: grupo.id,
-          gameId: jogo.id,
-          contaNova: Boolean(evento.contaNova),
-          nome: grupo.name,
-          modalidade: perfil.modality || null,
-          data: jogo.localDate,
-          hora: String(jogo.localTime || "").slice(0, 5),
-          local: jogo.venue && jogo.venue.name,
-          vagas: jogo.capacity,
-          diaria: jogo.noGameFee ? null : jogo.gameFeeCents,
-        }));
-      }
-    } catch (ignorado) {}
     // Gravado: o próximo /criar/ começa um grupo novo (outro draftId).
     R.apagar(local);
     window.location.replace("lista/?grupo=" + encodeURIComponent(grupo.id) + "&jogo=" + encodeURIComponent(jogo.id));

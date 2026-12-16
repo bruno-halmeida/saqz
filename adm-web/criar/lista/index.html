@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0638DF">
   <meta name="robots" content="noindex">
-  <title>Coloque a lista no seu grupo · Saqz</title>
+  <title>Lista no WhatsApp · Saqz</title>
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@110,800&family=Anton&family=Inter:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="../criar.css?v=19">
-  <link rel="stylesheet" href="guia.css?v=2">
+  <link rel="stylesheet" href="guia.css?v=3">
 </head>
 <body class="lista-final">
   <svg class="sprite" aria-hidden="true" focusable="false">
@@ -115,34 +115,17 @@
           <div class="barras" aria-hidden="true"><span class="on"></span><span class="on"></span><span class="on"></span></div>
           <p class="passo">Passo 3 de 3 · Lista no grupo</p>
         </div>
-        <div class="aviso ok" id="lista-salvo" role="status" hidden>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"></path></svg>
-          <span id="lista-salvo-texto"></span>
-        </div>
         <div class="aviso atencao" id="lista-vinculo" role="status" hidden>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></svg>
           <span id="lista-vinculo-texto"></span>
         </div>
         <div class="titulo so-campo">
-          <h1 id="lista-titulo" tabindex="-1">Coloque a lista no seu grupo</h1>
-          <p class="sub">Cole o link de convite do grupo e o Saqz entra sozinho. A partir daí, a lista de cada jogo chega no grupo sem você mandar nada.</p>
+          <h1 id="lista-titulo" tabindex="-1">Lista no WhatsApp</h1>
+          <p class="sub">O Saqz entra no grupo e envia a lista de cada jogo automaticamente.</p>
         </div>
         <div class="titulo so-pendente">
           <h1 id="pendente-titulo" tabindex="-1">Quase lá</h1>
           <p class="sub" id="pendente-sub">O Saqz pediu para entrar no grupo.</p>
-        </div>
-        <div class="cartao so-campo">
-          <ol class="guia-zap" aria-label="Como copiar o convite">
-            <li><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2q0-5 7-5t7 5v2M16 4q6 4 0 8m2 3q4 1 4 6"/></svg><span>No WhatsApp, toque no <strong>nome do grupo</strong>.</span></li>
-            <li><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/></svg><span>Escolha <strong>Convidar via link</strong>.</span></li>
-            <li><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16H3V3h13v2"/></svg><span>Toque em <strong>Copiar link</strong> e volte aqui.</span></li>
-          </ol>
-          <ol class="passos">
-            <li><span class="numero" aria-hidden="true">1</span><span>Abra seu grupo no WhatsApp e toque no nome dele.</span></li>
-            <li><span class="numero" aria-hidden="true">2</span><span>Toque em <strong>Convidar via link</strong> e depois em <strong>Copiar link</strong>.</span></li>
-            <li><span class="numero" aria-hidden="true">3</span><span>Volte aqui e toque em <strong>Colar</strong>.</span></li>
-          </ol>
-          <p class="passos-nota" id="passos-nota"><strong>É só uma vez.</strong> Não é admin do grupo? Peça o link de convite a um admin e cole aqui.</p>
         </div>
         <div class="cartao so-pendente">
           <div class="espera">
@@ -159,7 +142,7 @@
           <span>Ainda não aprovaram. Assim que um admin aprovar o Saqz no WhatsApp, toque de novo em conferir.</span>
         </div>
         <div class="campo">
-          <label for="link-grupo">Link do grupo do WhatsApp</label>
+          <label for="link-grupo">Link de convite do grupo</label>
           <div class="entrada entrada-colar" id="entrada-link">
             <input id="link-grupo" type="url" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="chat.whatsapp.com/…" aria-describedby="colar-apoio erro-link">
             <button class="colar" id="colar" type="button">
@@ -168,6 +151,28 @@
           </div>
           <p class="apoio" id="colar-apoio" hidden>O navegador não deixou colar por aqui. Toque e segure no campo e escolha Colar.</p>
           <p class="erro-campo" id="erro-link" role="alert" hidden></p>
+          <details class="ajuda-link so-campo">
+            <summary>
+              <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M9.2 9a2.8 2.8 0 0 1 5.6.1c0 2-2.8 2.4-2.8 4.2M12 17h.01"></path></svg>
+              <span>Não sei como fazer<span class="ver-passos">Ver passo a passo</span><span class="fechar-passos">Fechar passo a passo</span></span>
+              <svg class="seta" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+            </summary>
+            <div class="ajuda-conteudo">
+              <ol class="passos">
+                <li><span class="numero" aria-hidden="true">1</span><span>Abra o grupo do jogo no WhatsApp.</span></li>
+                <li><span class="numero" aria-hidden="true">2</span><span>Toque no <strong>nome do grupo</strong>, lá em cima.</span></li>
+                <li><span class="numero" aria-hidden="true">3</span><span>Toque em <strong>Convidar via link</strong>.</span></li>
+                <li><span class="numero" aria-hidden="true">4</span><span>Toque em <strong>Copiar link</strong>.</span></li>
+                <li><span class="numero" aria-hidden="true">5</span><span>Volte a esta tela do Saqz e toque em <strong>Colar</strong>.</span></li>
+              </ol>
+              <ol class="guia-zap" aria-label="Como copiar o convite">
+                <li><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2q0-5 7-5t7 5v2M16 4q6 4 0 8m2 3q4 1 4 6"/></svg><span>No WhatsApp, toque no <strong>nome do grupo</strong>.</span></li>
+                <li><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/></svg><span>Escolha <strong>Convidar via link</strong>.</span></li>
+                <li><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16H3V3h13v2"/></svg><span>Toque em <strong>Copiar link</strong> e volte aqui.</span></li>
+              </ol>
+              <p class="passos-nota"><strong>Não achou “Convidar via link”?</strong> Peça o link a quem administra o grupo.</p>
+            </div>
+          </details>
         </div>
         <div class="aviso erro" id="lista-erro" role="alert" hidden>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>
@@ -176,11 +181,11 @@
       </div>
       <div class="rodape">
         <button class="btn" id="colocar" type="button">
-          <span class="so-campo">Colocar a lista no grupo</span>
+          <span class="so-campo">Vincular e enviar lista</span>
           <span class="so-pendente"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path><path d="M16 16h5v5"></path></svg>Já aprovaram, conferir</span>
         </button>
         <div class="salvando" id="colocando" role="status" hidden><span class="giro" aria-hidden="true"></span><span id="colocando-texto">Colocando a lista no grupo…</span></div>
-        <a class="link" href="#eu-mando" id="ir-eu-mando"><span class="so-campo">Prefiro mandar a lista eu mesmo a cada jogo</span><span class="so-pendente">Prefiro mandar eu</span></a>
+        <a class="link" href="#eu-mando" id="ir-eu-mando"><span class="so-campo">Prefiro enviar manualmente</span><span class="so-pendente">Prefiro mandar eu</span></a>
       </div>
       <!-- Computador: a lista que vai chegar no grupo (canvas Nova-zap-lista), com o jogo de verdade. -->
       <aside class="ao-vivo" aria-labelledby="exemplo-titulo">
@@ -335,7 +340,7 @@
   <script src="../rascunho.js?v=8" defer></script>
   <script src="../medicao.js?v=1" defer></script>
   <script src="../conta.js?v=5" defer></script>
-  <script src="logica.js?v=5" defer></script>
-  <script src="lista.js?v=15" defer></script>
+  <script src="logica.js?v=6" defer></script>
+  <script src="lista.js?v=16" defer></script>
 </body>
 </html>

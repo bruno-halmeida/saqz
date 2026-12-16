@@ -1,3 +1,65 @@
+#tela-lista[data-estado="campo"] > .conteudo { gap: 28px; }
+#tela-lista[data-estado="campo"] > .rodape { position: static; gap: 8px; }
+@media (max-width: 759px) {
+  #lista-titulo { font-size: min(10vw, 38px); letter-spacing: -.015em; }
+  #tela-lista[data-estado="campo"] > .conteudo { padding-block: 28px 14px; }
+}
+@media (min-width: 760px) {
+  /* Mantém o campo no mesmo lugar quando a ajuda abre ao lado da prévia. */
+  #tela-lista[data-estado="campo"] { margin-top: 0; grid-template-rows: 8svh auto auto 1fr; }
+}
+
+.ajuda-link {
+  margin-top: 4px;
+  border: 1px solid #bacbff;
+  border-radius: 12px;
+  background: #f7f9ff;
+}
+.ajuda-link summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 11px;
+  background: #eaf0ff;
+  color: var(--azul);
+  font-size: 15px;
+  line-height: 1.35;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+.ajuda-link summary::-webkit-details-marker { display: none; }
+.ajuda-link summary:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
+.ajuda-link summary:hover { background: #e0e9ff; }
+.ajuda-link summary svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ajuda-link .seta { margin-left: auto; }
+.ajuda-link[open] .seta { transform: rotate(180deg); }
+.ajuda-link[open] summary { border-radius: 11px 11px 0 0; }
+.ver-passos, .fechar-passos { display: block; margin-top: 2px; color: #344e93; font-size: 14px; font-weight: 400; }
+.ajuda-link:not([open]) .fechar-passos, .ajuda-link[open] .ver-passos { display: none; }
+.ajuda-conteudo { padding: 16px 14px; }
+.ajuda-conteudo .passos li { gap: 10px; }
+.ajuda-conteudo .passos li > span:last-child { padding-top: 1px; }
+.ajuda-conteudo .numero { width: 24px; height: 24px; font-size: 13px; }
+.ajuda-conteudo .passos-nota { margin-top: 14px; }
+.ajuda-conteudo .passos-nota strong { display: block; margin-bottom: 3px; }
+@media (max-width: 360px) {
+  #tela-lista[data-estado="campo"] > :is(.conteudo, .rodape) { padding-inline: 16px; }
+  .entrada-colar input::placeholder { font-size: 14px; }
+  .entrada-colar .colar { padding-inline: 11px; }
+  .ajuda-link summary { gap: 7px; padding-inline: 10px; font-size: 14px; }
+  .ajuda-conteudo { padding-inline: 12px; }
+}
+
+/* Prévia com ícones e botão de colar maior (?guia=visual). */
 .guia-zap, .guia-visual .passos { display: none; }
 .guia-visual .guia-zap {
   display: grid;

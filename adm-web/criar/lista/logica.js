@@ -155,11 +155,6 @@
     var dia = SEMANA[d.getDay()];
     return dia.charAt(0).toUpperCase() + dia.slice(1) + ", " + d.getDate() + "/" + (d.getMonth() + 1) + " às " + String(localTime || "").slice(0, 5);
   }
-  /** "quinta, 3/12": o dia do aviso "O jogo de quinta, 3/12 está salvo." */
-  function diaCurto(localDate) {
-    var d = dataLocal(localDate);
-    return d ? SEMANA[d.getDay()] + ", " + d.getDate() + "/" + (d.getMonth() + 1) : "";
-  }
 
   // ---------- Exemplo da lista que chega no grupo (quadro Nova-zap-lista) ----------
   /** dados: dono (nome de quem liga), modalidade, data (AAAA-MM-DD), hora, local, vagas. O dono já vem confirmado. */
@@ -282,7 +277,6 @@
     telaInicial: telaInicial,
     quandoNaLista: quandoNaLista,
     quandoNoPronto: quandoNoPronto,
-    diaCurto: diaCurto,
     exemploDaLista: exemploDaLista,
     partesDoTexto: partesDoTexto,
     urlDoWhatsApp: urlDoWhatsApp,

@@ -75,7 +75,7 @@ eventos já é a de pessoas no funil. A regra está em `adm-web/criar/medicao.js
 | 3 | `onboarding_previa` | /criar/#previa | prévia na tela |
 | 4 | `onboarding_conta` | /criar/#conta | tela da conta |
 | 5 | `sign_up` ou `login`, depois `group_created` | /criar/#conta | o Firebase aceitou a conta; o backend gravou o grupo e o jogo (`replay` = repetição do mesmo rascunho) |
-| 6 | `onboarding_lista` | /criar/lista/ | tela "Coloque a lista no seu grupo" |
+| 6 | `onboarding_lista` | /criar/lista/ | tela "Lista no WhatsApp" |
 | 7 | `onboarding_lista_pendente` | /criar/lista/ | o grupo do WhatsApp pede aprovação (202, ou volta com o pedido pendente) |
 | 8 | `onboarding_lista_ligada` | /criar/lista/ | grupo ligado (200, ou volta com o vínculo ativo, como quem foi aprovado depois) |
 | 9 | `onboarding_eu_mando` | /criar/lista/#eu-mando | tela "Eu mando a lista" |
