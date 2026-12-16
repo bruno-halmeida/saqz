@@ -10,6 +10,8 @@ import br.com.saqz.groups.domain.AthleteMembershipType
 import br.com.saqz.groups.domain.AthletePosition
 import br.com.saqz.groups.domain.AthletePreferredSide
 import br.com.saqz.groups.domain.GroupRole
+import br.com.saqz.groups.domain.teams.PlayerGender
+import br.com.saqz.groups.application.athlete.GenderUpdate
 import org.springframework.jdbc.core.simple.JdbcClient
 import java.sql.ResultSet
 import java.sql.Types
@@ -44,7 +46,8 @@ class JdbcAthleteRepository(
             m.monthly_due_day,
             m.membership_type,
             m.active,
-            m.monthly_fee_exempt
+            m.monthly_fee_exempt,
+            m.gender
         FROM group_memberships m
         JOIN access_users u ON u.id = m.user_id
         JOIN access_groups g ON g.id = m.group_id AND g.deleted_at IS NULL
@@ -68,6 +71,7 @@ class JdbcAthleteRepository(
                 preferred_side = CASE WHEN $SIDE_NOW THEN :preferredSide ELSE group_memberships.preferred_side END,
                 height_cm = CASE WHEN $COURT_NOW THEN :heightCm ELSE group_memberships.height_cm END,
                 athlete_registration_completed = true,
+                gender = CASE WHEN :genderKeep THEN group_memberships.gender ELSE :gender END,
                 updated_at = now()
             WHERE group_id = :groupId AND user_id = :userId
               AND EXISTS (
@@ -76,7 +80,7 @@ class JdbcAthleteRepository(
               )
             RETURNING user_id, group_id, role, position, secondary_position, level,
                       preferred_side, height_cm, nickname, monthly_fee_cents,
-                      monthly_due_day, membership_type, active, monthly_fee_exempt
+                      monthly_due_day, membership_type, active, monthly_fee_exempt, gender
         )
         SELECT
             updated.user_id,
@@ -92,7 +96,8 @@ class JdbcAthleteRepository(
             updated.monthly_due_day,
             updated.membership_type,
             updated.active,
-            updated.monthly_fee_exempt
+            updated.monthly_fee_exempt,
+            updated.gender
         FROM updated
         JOIN access_users u ON u.id = updated.user_id
         JOIN access_groups g ON g.id = updated.group_id AND g.deleted_at IS NULL
@@ -106,6 +111,7 @@ class JdbcAthleteRepository(
         .param("level", command.level?.name, Types.OTHER)
         .param("preferredSide", command.preferredSide?.name, Types.OTHER)
         .param("heightCm", command.heightCm, Types.SMALLINT)
+        .gender(command.gender)
         .query(::mapAthlete)
         .single()
 
@@ -138,6 +144,7 @@ class JdbcAthleteRepository(
                 membership_type = :membershipType,
                 active = :active,
                 monthly_fee_exempt = :monthlyFeeExempt,
+                gender = CASE WHEN :genderKeep THEN group_memberships.gender ELSE :gender END,
                 updated_at = now()
             WHERE group_id = :groupId AND user_id = :userId
               AND EXISTS (
@@ -146,7 +153,7 @@ class JdbcAthleteRepository(
               )
             RETURNING user_id, group_id, role, position, secondary_position, level,
                       preferred_side, height_cm, nickname, monthly_fee_cents,
-                      monthly_due_day, membership_type, active, monthly_fee_exempt
+                      monthly_due_day, membership_type, active, monthly_fee_exempt, gender
         )
         SELECT
             updated.user_id,
@@ -162,7 +169,8 @@ class JdbcAthleteRepository(
             updated.monthly_due_day,
             updated.membership_type,
             updated.active,
-            updated.monthly_fee_exempt
+            updated.monthly_fee_exempt,
+            updated.gender
         FROM updated
         JOIN access_users u ON u.id = updated.user_id
         JOIN access_groups g ON g.id = updated.group_id AND g.deleted_at IS NULL
@@ -181,6 +189,7 @@ class JdbcAthleteRepository(
         .param("membershipType", command.membershipType.name, Types.OTHER)
         .param("active", command.active)
         .param("monthlyFeeExempt", command.monthlyFeeExempt ?: false)
+        .gender(command.gender)
         .query(::mapAthlete)
         .single()
 
@@ -230,7 +239,13 @@ class JdbcAthleteRepository(
         membershipType = AthleteMembershipType.valueOf(rs.getString("membership_type")),
         active = rs.getBoolean("active"),
         monthlyFeeExempt = rs.getBoolean("monthly_fee_exempt"),
+        gender = rs.getString("gender")?.let(PlayerGender::valueOf),
     )
+
+    /** Nulo mantém o gênero gravado: os apps das lojas não mandam o campo (SORT-001). */
+    private fun JdbcClient.StatementSpec.gender(update: GenderUpdate?): JdbcClient.StatementSpec =
+        param("genderKeep", update == null)
+            .param("gender", (update as? GenderUpdate.Set)?.gender?.name, Types.VARCHAR)
 
     private fun ResultSet.getNullableInt(column: String): Int? {
         val value = getInt(column)

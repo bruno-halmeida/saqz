@@ -76,7 +76,7 @@ class JdbcAthleteRosterRepository(
                    CASE WHEN groups.modality IN ('BEACH_VOLLEYBALL', 'FOOTVOLLEY') THEN m.preferred_side END AS preferred_side,
                    CASE WHEN groups.modality = 'COURT_VOLLEYBALL' THEN m.height_cm END AS height_cm,
                    m.nickname, m.monthly_fee_cents, m.monthly_due_day,
-                   m.membership_type, m.active, m.monthly_fee_exempt, m.created_at
+                   m.membership_type, m.active, m.monthly_fee_exempt, m.created_at, m.gender
             FROM group_memberships m
             JOIN access_users u ON u.id = m.user_id
             JOIN access_groups groups ON groups.id = m.group_id AND groups.deleted_at IS NULL
@@ -115,6 +115,7 @@ class JdbcAthleteRosterRepository(
                 monthlyFeeExempt = row.monthlyFeeExempt,
                 joinedAt = row.joinedAt,
                 role = row.role,
+                gender = row.gender,
             )
         }
         return if (filter.financialStatus == null) withStatus else withStatus.filter { it.financialStatus == filter.financialStatus }
@@ -144,6 +145,7 @@ class JdbcAthleteRosterRepository(
                 m.membership_type,
                 m.active,
                 m.created_at,
+                m.gender,
                 (SELECT photos.version FROM group_photos photos WHERE photos.group_id = m.group_id) AS photo_version
             FROM group_memberships m
             JOIN access_groups g ON g.id = m.group_id
@@ -170,6 +172,7 @@ class JdbcAthleteRosterRepository(
                     active = rs.getBoolean("active"),
                     joinedAt = rs.getTimestamp("created_at").toInstant(),
                     photoVersion = rs.getObject("photo_version", Long::class.javaObjectType),
+                    gender = rs.getString("gender")?.let(br.com.saqz.groups.domain.teams.PlayerGender::valueOf),
                 )
             }
             .list()
@@ -228,6 +231,7 @@ class JdbcAthleteRosterRepository(
         monthlyFeeExempt = rs.getBoolean("monthly_fee_exempt"),
         joinedAt = rs.getTimestamp("created_at").toInstant(),
         role = GroupRole.valueOf(rs.getString("role")),
+        gender = rs.getString("gender")?.let(br.com.saqz.groups.domain.teams.PlayerGender::valueOf),
     )
 
     private data class RosterRow(
@@ -247,6 +251,7 @@ class JdbcAthleteRosterRepository(
         val monthlyFeeExempt: Boolean,
         val joinedAt: Instant,
         val role: GroupRole,
+        val gender: br.com.saqz.groups.domain.teams.PlayerGender?,
     )
 
     private fun ResultSet.getNullableInt(column: String): Int? {

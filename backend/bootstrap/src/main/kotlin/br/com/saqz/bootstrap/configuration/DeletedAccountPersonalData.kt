@@ -35,6 +35,9 @@ internal fun removeDeletedAccountPersonalData(jdbc: JdbcClient, userId: UUID) {
     execute("DELETE FROM group_photos WHERE updated_by = :id OR group_id IN (SELECT id FROM access_groups WHERE owner_user_id = :id)")
     execute("DELETE FROM group_invites WHERE created_by_user_id = :id OR group_id IN (SELECT id FROM access_groups WHERE owner_user_id = :id)")
     execute("UPDATE game_attendance SET member_display_name = 'Conta excluída' WHERE member_user_id = :id")
+    // Sorteio de times (SORT-001): a ficha da pessoa sai; nos sorteios gravados fica só "Conta excluída".
+    execute("DELETE FROM team_skill_cards WHERE user_id = :id")
+    execute("UPDATE team_draw_players SET display_name = 'Conta excluída', host_name = NULL WHERE member_user_id = :id")
     execute("UPDATE group_charges SET member_display_name = 'Conta excluída' WHERE member_user_id = :id")
     execute("""UPDATE attendance_events SET reason = 'Conta excluída'
         WHERE (actor_user_id = :id OR member_user_id = :id) AND reason IS NOT NULL""")

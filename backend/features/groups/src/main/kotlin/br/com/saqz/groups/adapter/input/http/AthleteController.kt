@@ -10,6 +10,7 @@ import br.com.saqz.groups.application.athlete.AthleteStats
 import br.com.saqz.groups.application.athlete.GetAthleteStats
 import br.com.saqz.groups.application.athlete.GetAthleteStatsResult
 import br.com.saqz.groups.application.athlete.FinancialStatus
+import br.com.saqz.groups.application.athlete.GenderUpdate
 import br.com.saqz.groups.application.athlete.GetOwnAthleteProfile
 import br.com.saqz.groups.application.athlete.GetOwnAthleteProfileResult
 import br.com.saqz.groups.application.athlete.ListAthletes
@@ -51,6 +52,8 @@ data class UpdateOwnAthleteProfileRequest @JsonCreator constructor(
     @JsonProperty("level") val level: String?,
     @JsonProperty("preferredSide") val preferredSide: String?,
     @JsonProperty("heightCm") val heightCm: Int?,
+    /** FEMALE, MALE ou NONE (apaga); ausente mantém (SORT-001). */
+    @JsonProperty("gender") val gender: String? = null,
 )
 
 data class UpdateAthleteRequest @JsonCreator constructor(
@@ -66,6 +69,8 @@ data class UpdateAthleteRequest @JsonCreator constructor(
     @JsonProperty("monthlyDueDay") val monthlyDueDay: Int?,
     // Opcional: ausente mantém a isenção atual (apps das lojas não mandam o campo).
     @JsonProperty("monthlyFeeExempt") val monthlyFeeExempt: Boolean? = null,
+    /** FEMALE, MALE ou NONE (apaga); ausente mantém (SORT-001). */
+    @JsonProperty("gender") val gender: String? = null,
 )
 
 data class AthleteResponse(
@@ -83,6 +88,7 @@ data class AthleteResponse(
     val monthlyFeeCents: Long?,
     val monthlyDueDay: Int?,
     val monthlyFeeExempt: Boolean,
+    val gender: String? = null,
 )
 
 data class AthleteRosterEntryResponse(
@@ -105,6 +111,8 @@ data class AthleteRosterEntryResponse(
     val monthlyFeeExempt: Boolean,
     /** Resumo da foto de perfil para `/members/{userId}/photo?v=` (MEM-006); nulo sem foto ou bloqueado. */
     val photoTag: String? = null,
+    /** Gênero no grupo (SORT-001), só para dono e admins. */
+    val gender: String? = null,
 )
 
 data class AthleteRosterResponse(val athletes: List<AthleteRosterEntryResponse>)
@@ -126,6 +134,7 @@ data class OwnAthleteMembershipResponse(
     val joinedAt: Instant,
     /** Versão da foto do grupo para `/api/groups/{id}/photo?v=`; nula sem foto. */
     val photoVersion: Long? = null,
+    val gender: String? = null,
 )
 
 data class OwnAthleteProfileResponse(
@@ -199,6 +208,7 @@ class AthleteController(
             level = request.level?.let { parseEnum<AthleteLevel>(it, "level") },
             preferredSide = request.preferredSide?.let { parseEnum<AthletePreferredSide>(it, "preferredSide") },
             heightCm = request.heightCm,
+            gender = genderUpdate(request.gender),
         )
         return when (val result = updateOwnAthleteProfile.execute(actor(identity), parseId(groupId), command)) {
             UpdateOwnAthleteProfileResult.GroupNotFound -> throw GroupNotFoundException()
@@ -228,6 +238,7 @@ class AthleteController(
             monthlyFeeCents = request.monthlyFeeCents,
             monthlyDueDay = request.monthlyDueDay,
             monthlyFeeExempt = request.monthlyFeeExempt,
+            gender = genderUpdate(request.gender),
         )
         return when (val result = updateAthlete.execute(actor(identity), command)) {
             UpdateAthleteResult.GroupNotFound -> throw GroupNotFoundException()
@@ -292,6 +303,7 @@ class AthleteController(
                         monthlyDueDay = it.monthlyDueDay,
                         joinedAt = it.joinedAt,
                         photoVersion = it.photoVersion,
+                        gender = it.gender?.name,
                     )
                 },
             )
@@ -315,6 +327,12 @@ class AthleteController(
     private fun parseId(raw: String): UUID = runCatching { UUID.fromString(raw) }.getOrNull()
         ?: throw GroupNotFoundException()
 
+    private fun genderUpdate(raw: String?): GenderUpdate? = when (raw) {
+        null -> null
+        "NONE" -> GenderUpdate.Clear
+        else -> GenderUpdate.Set(parseEnum<br.com.saqz.groups.domain.teams.PlayerGender>(raw, "gender"))
+    }
+
     private inline fun <reified T : Enum<T>> parseEnum(raw: String, field: String): T =
         runCatching { enumValueOf<T>(raw) }.getOrNull()
             ?: throw InvalidGroupRequestException(mapOf(field to listOf("is invalid")))
@@ -335,6 +353,7 @@ private fun AthleteMembership.toResponse() = AthleteResponse(
     monthlyFeeCents = monthlyFeeCents,
     monthlyDueDay = monthlyDueDay,
     monthlyFeeExempt = monthlyFeeExempt,
+    gender = gender?.name,
 )
 
 private fun AthleteRosterEntry.toResponse(viewerRole: GroupRole?): AthleteRosterEntryResponse {
@@ -361,6 +380,7 @@ private fun AthleteRosterEntry.toResponse(viewerRole: GroupRole?): AthleteRoster
             GroupRole.OWNER, GroupRole.ADMIN -> financialStatus.name
             GroupRole.ATHLETE, null -> FinancialStatus.DESCONHECIDO.name
         },
+        gender = gender?.name.takeIf { canReadFinancial },
     )
 }
 

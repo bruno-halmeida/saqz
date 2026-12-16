@@ -21,6 +21,7 @@ import br.com.saqz.groups.application.home.HomeQuery
 import br.com.saqz.groups.application.home.HomeReadModel
 import br.com.saqz.groups.application.home.HomeRosterMember
 import br.com.saqz.groups.application.home.HomeUpcomingGame
+import br.com.saqz.groups.application.teams.TeamFeedbackPrompts
 import br.com.saqz.sharedkernel.RequestIdentity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
@@ -178,10 +179,22 @@ data class HomeOwnChargesResponse(
     val groups: List<HomeOwnChargeGroupResponse>,
 )
 
+/** Jogo que espera a resposta do dono no pós-jogo do sorteio (SORT-005): o cartão da Início por 7 dias. */
+data class HomeTeamFeedbackResponse(
+    val groupId: UUID,
+    val groupName: String,
+    val gameId: UUID,
+    val startsAt: Instant,
+    val zoneId: String,
+    val localDate: LocalDate,
+)
+
 data class HomeResponse(
     val member: HomeMemberResponse,
     val admin: HomeAdminResponse?,
     val ownCharges: HomeOwnChargesResponse?,
+    /** Campo novo (SORT-005): os apps antigos ignoram. */
+    val teamFeedback: List<HomeTeamFeedbackResponse> = emptyList(),
 )
 
 @RestController
@@ -190,14 +203,20 @@ class MyHomeController(
     private val query: HomeQuery,
     private val photos: MemberPhotoDirectory = NoMemberPhotos,
     private val receivables: GroupReceivables = GroupReceivables.NONE,
+    private val teamFeedback: TeamFeedbackPrompts = TeamFeedbackPrompts { emptyList() },
 ) {
     @GetMapping("/api/me/home")
     fun home(@AuthenticationPrincipal identity: RequestIdentity): HomeResponse {
         val actor = actorResolver.resolve(identity)
         val response = query.execute(actor).toResponse().let { home ->
-            home.copy(ownCharges = home.ownCharges?.let { own ->
-                own.copy(groups = own.groups.map { it.copy(receivablesActive = receivables.active(it.groupId)) })
-            })
+            home.copy(
+                ownCharges = home.ownCharges?.let { own ->
+                    own.copy(groups = own.groups.map { it.copy(receivablesActive = receivables.active(it.groupId)) })
+                },
+                teamFeedback = teamFeedback.pending(actor).map {
+                    HomeTeamFeedbackResponse(it.groupId, it.groupName, it.gameId, it.startsAt, it.zoneId, it.localDate)
+                },
+            )
         }
         val next = response.member.nextGame ?: return response
         val preview = next.rosterPreview

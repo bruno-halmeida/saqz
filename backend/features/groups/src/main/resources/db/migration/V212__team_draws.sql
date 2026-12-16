@@ -145,3 +145,8 @@ ALTER TABLE group_messages ADD CONSTRAINT group_messages_event_kind_check
     CHECK (event_kind IN ('GAME_CANCELLED', 'GAME_SCHEDULE_CHANGED', 'MEMBER_JOINED_BY_LINK', 'SETTLE_TIME', 'GAME_FEE_UNDEFINED',
         'TEAM_FEEDBACK'));
 CREATE UNIQUE INDEX ux_group_messages_team_feedback ON group_messages (game_id) WHERE event_kind = 'TEAM_FEEDBACK';
+-- O aviso vem ligado ao jogo (o toque abre a pergunta daquele jogo): a regra da V126 com a exceção desta marca.
+ALTER TABLE group_messages DROP CONSTRAINT group_messages_check;
+ALTER TABLE group_messages ADD CONSTRAINT group_messages_check
+    CHECK (channel = 'NOTICE' OR event_kind = 'TEAM_FEEDBACK'
+        OR (channel IN ('REMINDER', 'GAME_OPEN', 'ATTENDANCE_WINDOW', 'WAITLIST_DEADLINE', 'FIRST_CONFIRMATION')) = (game_id IS NOT NULL));

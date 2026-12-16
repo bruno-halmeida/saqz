@@ -6,6 +6,7 @@ import br.com.saqz.groups.domain.AthleteLevel
 import br.com.saqz.groups.domain.AthletePosition
 import br.com.saqz.groups.domain.AthletePreferredSide
 import br.com.saqz.groups.domain.GroupRole
+import br.com.saqz.groups.domain.teams.PlayerGender
 import java.time.Instant
 import java.util.UUID
 
@@ -24,7 +25,16 @@ data class AthleteMembership(
     val monthlyFeeCents: Long? = null,
     val monthlyDueDay: Int? = null,
     val monthlyFeeExempt: Boolean = false,
+    /** Gênero no grupo (SORT-001): só reparte as mulheres no sorteio do grupo misto. */
+    val gender: PlayerGender? = null,
 )
+
+/** Gênero vindo do app: nulo mantém o atual (os apps das lojas não mandam), [Clear] apaga. */
+sealed interface GenderUpdate {
+    data class Set(val gender: PlayerGender) : GenderUpdate
+
+    data object Clear : GenderUpdate
+}
 
 data class UpdateAthleteCommand(
     val groupId: UUID,
@@ -41,6 +51,7 @@ data class UpdateAthleteCommand(
     val monthlyDueDay: Int? = null,
     // Nulo mantém o valor atual: os apps das lojas não mandam o campo e não podem apagar a isenção (DEB-115).
     val monthlyFeeExempt: Boolean? = null,
+    val gender: GenderUpdate? = null,
 )
 
 data class UpdateOwnAthleteProfileCommand(
@@ -52,6 +63,7 @@ data class UpdateOwnAthleteProfileCommand(
     val level: AthleteLevel?,
     val preferredSide: AthletePreferredSide?,
     val heightCm: Int?,
+    val gender: GenderUpdate? = null,
 )
 
 sealed interface UpdateOwnAthleteProfileResult {
@@ -114,6 +126,7 @@ data class AthleteRosterEntry(
     val monthlyFeeExempt: Boolean = false,
     val joinedAt: Instant = Instant.EPOCH,
     val role: GroupRole = GroupRole.ATHLETE,
+    val gender: PlayerGender? = null,
 )
 
 sealed interface ListAthletesResult {
@@ -141,6 +154,7 @@ data class OwnAthleteMembership(
     val joinedAt: Instant = Instant.EPOCH,
     /** Versão da foto do grupo; nula sem foto. */
     val photoVersion: Long? = null,
+    val gender: PlayerGender? = null,
 )
 
 data class OwnAthleteProfile(
