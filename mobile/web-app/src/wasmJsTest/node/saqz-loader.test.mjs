@@ -105,6 +105,27 @@ function fakeDocument() {
   return { contextNode, doc: { getElementById: (id) => (id === "saqz-loading" ? host : null) } };
 }
 
+test("tabelas de texto acompanham a versão do loader, mesmo com cache da publicação anterior", async () => {
+  const baseURI = "https://saqz.app/gestao/";
+  const table = "composeResources/group/values/strings.commonMain.cvr";
+  const calls = [];
+  const { doc } = fakeDocument();
+  doc.baseURI = baseURI;
+  doc.currentScript = { src: baseURI + "saqz-loader.js?v=def456" };
+  const win = { ...fakeWindow({}), document: doc, Request, fetch: async (input, init) => calls.push({ input, init }) };
+  loader.start(win, doc);
+  const options = { credentials: "same-origin" };
+  await win.fetch(table, options);
+  assert.deepEqual(calls[0], { input: baseURI + table + "?v=def456", init: options });
+  await win.fetch(new Request(baseURI + table + "?lang=pt", { headers: { Range: "bytes=0-10" } }));
+  assert.equal(calls[1].input.url, baseURI + table + "?lang=pt&v=def456");
+  assert.equal(calls[1].input.headers.get("Range"), "bytes=0-10");
+  for (const url of [table + "?v=abc", "https://outro.test/" + table, "api/text.cvr", "composeResources/icon.png"]) {
+    await win.fetch(url);
+    assert.equal(calls.at(-1).input, url);
+  }
+});
+
 test("conta os bytes do .wasm, entrega o corpo intacto e lembra o tamanho", async () => {
   const body = new Uint8Array(1000).fill(7);
   const win = fakeWindow({ wasmBody: body });

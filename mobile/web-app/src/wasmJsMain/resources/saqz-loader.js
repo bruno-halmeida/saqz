@@ -113,6 +113,29 @@
     };
   }
 
+  // O Compose lê cada texto por posição no .cvr. Uma tabela antiga com o Wasm novo
+  // pode falhar ao decodificar a primeira tela. A URL precisa mudar antes de chegar
+  // ao cache HTTP ou ao service worker, inclusive quando o worker anterior ainda está ativo.
+  function versionTables(win, script) {
+    if (!script || !script.src || typeof win.fetch !== "function") return;
+    var version = new URL(script.src).searchParams.get("v");
+    if (!version) return;
+    var resources = new URL("composeResources/", script.src).href;
+    var original = win.fetch;
+    win.fetch = function (input, init) {
+      var path = typeof input === "string" ? input : input && (input.url || input.href);
+      if (path && /\.cvr(?:[?#]|$)/.test(path)) {
+        var url = new URL(path, win.document.baseURI);
+        if (url.href.startsWith(resources) && !url.searchParams.has("v")) {
+          url.searchParams.set("v", version);
+          var target = input instanceof win.Request ? new win.Request(url.href, input) : url.href;
+          return original.call(this, target, init);
+        }
+      }
+      return original.apply(this, arguments);
+    };
+  }
+
   /** Embrulha o fetch para contar os bytes dos .wasm sem mudar a resposta que o loader do Kotlin recebe. */
   function trackWasm(win, onProgress) {
     var original = win.fetch;
@@ -207,6 +230,7 @@
   }
 
   function start(win, doc) {
+    versionTables(win, doc.currentScript);
     var ui = mount(doc);
     if (!ui) return;
     ui.setProgress(0);
