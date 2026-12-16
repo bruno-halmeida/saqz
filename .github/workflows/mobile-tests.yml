@@ -69,7 +69,9 @@ jobs:
             -only-testing:SaqzIOSTests CODE_SIGNING_ALLOWED=NO | tee xcodebuild-test.log | xcbeautify
       - name: Testes Node do projeto iOS
         if: ${{ !cancelled() && (inputs.keep_going || success()) }}
-        run: node --test mobile/ios-app/tests/ | tee node-test.log
+        run: |
+          set -euo pipefail
+          node --test mobile/ios-app/tests/*.test.cjs 2>&1 | tee node-test.log
       - name: Listar os testes que falharam
         id: falhas
         if: ${{ failure() }}
