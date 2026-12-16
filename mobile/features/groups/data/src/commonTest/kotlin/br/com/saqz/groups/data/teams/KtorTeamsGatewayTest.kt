@@ -78,7 +78,7 @@ class KtorTeamsGatewayTest {
         assertEquals(TeamsError.Conflict, assertIs<SaqzResult.Failure<TeamsError>>(conflict.publish(GROUP, "game-1", 2)).error)
         val closed = gateway { respond("""{"status":409,"code":"ATTENDANCE_FROZEN","correlationId":"c"}""", HttpStatusCode.Conflict, json()) }
         assertEquals(TeamsError.Closed, assertIs<SaqzResult.Failure<TeamsError>>(closed.draw(GROUP, "game-1", "r", 2, null)).error)
-        val forbidden = gateway { respond("""{"status":403,"code":"ACCESS_FORBIDDEN","correlationId":"c"}""", HttpStatusCode.Forbidden, json()) }
+        val forbidden = cards { respond("""{"status":403,"code":"ACCESS_FORBIDDEN","correlationId":"c"}""", HttpStatusCode.Forbidden, json()) }
         assertEquals(TeamsError.Forbidden, assertIs<SaqzResult.Failure<TeamsError>>(forbidden.cards(GROUP)).error)
         val hidden = gateway { respond("""{"status":404,"code":"GAME_NOT_FOUND","correlationId":"c"}""", HttpStatusCode.NotFound, json()) }
         assertEquals(TeamsError.Hidden, assertIs<SaqzResult.Failure<TeamsError>>(hidden.teams(GROUP, "game-1")).error)
@@ -87,7 +87,7 @@ class KtorTeamsGatewayTest {
     @Test
     fun `ficha manda as seis notas e o genero sem campos vazios`() = runTest {
         var seen: HttpRequestData? = null
-        val gateway = gateway { request ->
+        val gateway = cards { request ->
             seen = request
             respond(
                 """{"userId":"m1","displayName":"Ana","gender":"FEMALE","skills":{"attack":4,"defense":3,"block":2,"setting":5,"pass":4,"serve":3},"adjustment":0.0}""",
@@ -121,6 +121,11 @@ class KtorTeamsGatewayTest {
     private fun gateway(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): KtorTeamsGateway {
         val network = NetworkClient(MockEngine { request -> handler(request) }, NetworkConfig(NetworkEnvironment.Test, "https://api.example.test/"))
         return KtorTeamsGateway(AuthenticatedNetworkClient(network, Tokens(), NoopInvalidator()))
+    }
+
+    private fun cards(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): KtorTeamCardsGateway {
+        val network = NetworkClient(MockEngine { request -> handler(request) }, NetworkConfig(NetworkEnvironment.Test, "https://api.example.test/"))
+        return KtorTeamCardsGateway(AuthenticatedNetworkClient(network, Tokens(), NoopInvalidator()))
     }
 
     private fun json() = headersOf(HttpHeaders.ContentType, "application/json")

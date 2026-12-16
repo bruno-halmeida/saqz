@@ -8,7 +8,7 @@ import br.com.saqz.groups.domain.athlete.AthleteGender
 import br.com.saqz.groups.domain.group.GroupComposition
 import br.com.saqz.groups.domain.teams.TeamCardMember
 import br.com.saqz.groups.domain.teams.TeamSkills
-import br.com.saqz.groups.domain.teams.TeamsGateway
+import br.com.saqz.groups.domain.teams.TeamCardsGateway
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -31,7 +31,7 @@ data class SkillCardTarget(
  */
 internal class SkillCardViewModel(
     private val target: SkillCardTarget,
-    private val gateway: TeamsGateway,
+    private val gateway: TeamCardsGateway,
 ) : MviViewModel<SkillCardState, SkillCardIntent, SkillCardEffect>(SkillCardState(mode = target.mode)) {
     private var queue: List<TeamCardMember> = emptyList()
     private var index = 0
@@ -81,7 +81,8 @@ internal class SkillCardViewModel(
                     }
                     index = queue.indexOfFirst { it.userId == target.userId }.coerceAtLeast(0)
                     if (queue.isEmpty()) {
-                        update { it.copy(isLoading = false, allDone = target.mode == SkillCardMode.Sequence, loadFailed = target.mode != SkillCardMode.Sequence) }
+                        val sequence = target.mode == SkillCardMode.Sequence
+                        update { it.copy(isLoading = false, allDone = sequence, loadFailed = !sequence) }
                     } else {
                         show(queue[index], mixed)
                     }
@@ -118,7 +119,8 @@ internal class SkillCardViewModel(
         val gender = current.gender.takeIf { current.showGender && it != originalGender }
         viewModelScope.launch {
             val ok = if (current.guest) {
-                gateway.saveGuestCard(GroupId(target.groupId), current.name, current.skills ?: TeamSkills.Average, current.gender) is SaqzResult.Success
+                val skills = current.skills ?: TeamSkills.Average
+                gateway.saveGuestCard(GroupId(target.groupId), current.name, skills, current.gender) is SaqzResult.Success
             } else {
                 val member = queue.getOrNull(index) ?: return@launch
                 gateway.saveMemberCard(

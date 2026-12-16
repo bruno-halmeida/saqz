@@ -25,6 +25,7 @@ import br.com.saqz.groups.domain.teams.TeamPlayer
 import br.com.saqz.groups.domain.teams.TeamSetup
 import br.com.saqz.groups.domain.teams.TeamSkills
 import br.com.saqz.groups.domain.teams.TeamsError
+import br.com.saqz.groups.domain.teams.TeamCardsGateway
 import br.com.saqz.groups.domain.teams.TeamsGateway
 import br.com.saqz.network.AuthenticatedNetworkClient
 import br.com.saqz.network.NetworkError
@@ -62,7 +63,12 @@ internal data class TeamCardsTransport(
 )
 
 @Serializable
-internal data class GuestCardTransport(val name: String, val gender: String? = null, val skills: SkillsTransport? = null, val adjustment: Double = 0.0)
+internal data class GuestCardTransport(
+    val name: String,
+    val gender: String? = null,
+    val skills: SkillsTransport? = null,
+    val adjustment: Double = 0.0,
+)
 
 @Serializable
 internal data class TeamPlayerTransport(
@@ -159,7 +165,13 @@ private data class FeedbackRequest(
 )
 
 @Serializable
-internal data class FeedbackPlayerTransport(val memberId: String, val guestSeq: Int, val displayName: String, val hostName: String? = null, val rated: Boolean = false)
+internal data class FeedbackPlayerTransport(
+    val memberId: String,
+    val guestSeq: Int,
+    val displayName: String,
+    val hostName: String? = null,
+    val rated: Boolean = false,
+)
 
 @Serializable
 internal data class FeedbackTeamTransport(val number: Int, val players: List<FeedbackPlayerTransport> = emptyList())
@@ -180,113 +192,17 @@ internal data class FeedbackFormTransport(
 @Serializable
 internal data class FeedbackOutcomeTransport(val adjustedCount: Int = 0, val outlierCount: Int = 0)
 
-/** Sorteio de times (SORT-001 a SORT-005). Mudança nos times leva a versão do sorteio em `If-Match`. */
-class KtorTeamsGateway(
-    private val network: AuthenticatedNetworkClient,
-    private val json: Json = Json { explicitNulls = false },
-) : TeamsGateway {
-    override suspend fun cards(groupId: GroupId): SaqzResult<TeamCards, TeamsError> =
-        read("api/groups/${groupId.value}/teams/cards", TeamCardsTransport.serializer()) { it.toDomain() }
+/** Leitura e escrita comuns das duas portas do sorteio: rede, tradução de erro e versão no `If-Match`. */
+internal class TeamsHttp(private val network: AuthenticatedNetworkClient) {
+    val json: Json = Json { explicitNulls = false }
 
-    override suspend fun saveMemberCard(
-        groupId: GroupId,
-        userId: String,
-        skills: TeamSkills?,
-        clear: Boolean,
-        gender: AthleteGender?,
-    ): SaqzResult<TeamCardMember, TeamsError> = write(
-        HttpMethod.Put,
-        "api/groups/${groupId.value}/teams/cards/members/$userId",
-        json.encodeToString(MemberCardRequest(skills?.toTransport(), clear.takeIf { it }, gender?.name)),
-        TeamCardMemberTransport.serializer(),
-        // PUT com o estado inteiro: repetir depois de falha de rede grava o mesmo.
-        RetrySafety.IdempotentWrite,
-    ) { it.toDomain() }
-
-    override suspend fun saveGuestCard(
-        groupId: GroupId,
-        name: String,
-        skills: TeamSkills?,
-        gender: AthleteGender?,
-    ): SaqzResult<GuestCard, TeamsError> = write(
-        HttpMethod.Put,
-        "api/groups/${groupId.value}/teams/cards/guests",
-        json.encodeToString(GuestCardRequest(name, skills?.toTransport(), gender?.name)),
-        GuestCardTransport.serializer(),
-        RetrySafety.IdempotentWrite,
-    ) { GuestCard(it.name, it.gender.gender(), it.skills?.toDomain(), it.adjustment) }
-
-    override suspend fun teams(groupId: GroupId, gameId: String): SaqzResult<GameTeams, TeamsError> =
-        read("api/groups/${groupId.value}/games/$gameId/teams", TeamsTransport.serializer()) { it.toDomain() }
-
-    override suspend fun draw(
-        groupId: GroupId,
-        gameId: String,
-        requestId: String,
-        teamCount: Int,
-        participants: List<PlayerKey>?,
-    ): SaqzResult<GameTeams, TeamsError> = write(
-        HttpMethod.Post,
-        "api/groups/${groupId.value}/games/$gameId/teams/draw",
-        json.encodeToString(DrawRequest(requestId, teamCount, participants?.map { it.toTransport() })),
-        TeamsTransport.serializer(),
-        // Com requestId o servidor devolve o mesmo sorteio no reenvio.
-        RetrySafety.IdempotentWrite,
-    ) { it.toDomain() }
-
-    override suspend fun swap(groupId: GroupId, gameId: String, version: Long, a: PlayerKey, b: PlayerKey) =
-        change(HttpMethod.Post, "api/groups/${groupId.value}/games/$gameId/teams/swap", version, json.encodeToString(SwapRequest(a.toTransport(), b.toTransport())))
-
-    override suspend fun move(groupId: GroupId, gameId: String, version: Long, player: PlayerKey, team: Int) =
-        change(HttpMethod.Post, "api/groups/${groupId.value}/games/$gameId/teams/move", version, json.encodeToString(MoveRequest(player.toTransport(), team)))
-
-    override suspend fun addLate(groupId: GroupId, gameId: String, version: Long, player: PlayerKey) =
-        change(HttpMethod.Post, "api/groups/${groupId.value}/games/$gameId/teams/players", version, json.encodeToString(LateRequest(player.toTransport())))
-
-    override suspend fun remove(groupId: GroupId, gameId: String, version: Long, player: PlayerKey) =
-        change(HttpMethod.Delete, "api/groups/${groupId.value}/games/$gameId/teams/players/${player.memberId}/${player.guestSeq}", version, null)
-
-    override suspend fun publish(groupId: GroupId, gameId: String, version: Long) =
-        change(HttpMethod.Post, "api/groups/${groupId.value}/games/$gameId/teams/publish", version, null)
-
-    override suspend fun feedbackForm(groupId: GroupId, gameId: String): SaqzResult<TeamFeedbackForm, TeamsError> =
-        read("api/groups/${groupId.value}/games/$gameId/teams/feedback", FeedbackFormTransport.serializer()) { form ->
-            TeamFeedbackForm(
-                form.gameId, form.startsAt, form.zoneId, form.deadline,
-                form.teams.map { team ->
-                    FeedbackTeam(team.number, team.players.map { FeedbackPlayer(PlayerKey(it.memberId, it.guestSeq), it.displayName, it.hostName, it.rated) })
-                },
-                answered = form.answer != null,
-            )
-        }
-
-    override suspend fun sendFeedback(
-        groupId: GroupId,
-        gameId: String,
-        requestId: String,
-        answer: TeamFeedbackAnswer,
-    ): SaqzResult<TeamFeedbackOutcome, TeamsError> = write(
-        HttpMethod.Post,
-        "api/groups/${groupId.value}/games/$gameId/teams/feedback",
-        json.encodeToString(
-            FeedbackRequest(
-                requestId, answer.balanced, answer.strongerTeam, answer.weakerTeam,
-                answer.outliers.map { (key, direction) ->
-                    OutlierTransport(key.memberId, key.guestSeq, if (direction == OutlierDirection.Above) "ABOVE" else "BELOW")
-                },
-            ),
-        ),
-        FeedbackOutcomeTransport.serializer(),
-        RetrySafety.IdempotentWrite,
-    ) { TeamFeedbackOutcome(it.adjustedCount, it.outlierCount) }
-
-    private suspend fun <T, R> read(path: String, serializer: KSerializer<T>, map: (T) -> R): SaqzResult<R, TeamsError> =
+    suspend fun <T, R> read(path: String, serializer: KSerializer<T>, map: (T) -> R): SaqzResult<R, TeamsError> =
         when (val result = retryTransport(RetrySafety.Read) { network.execute(HttpMethod.Get, path, serializer) }) {
             is NetworkResult.Success -> SaqzResult.Success(map(result.value))
             is NetworkResult.Failure -> SaqzResult.Failure(result.error.toDomain())
         }
 
-    private suspend fun <T, R> write(
+    suspend fun <T, R> write(
         method: HttpMethod,
         path: String,
         body: String?,
@@ -301,9 +217,123 @@ class KtorTeamsGateway(
         }
 
     /** Mudança nos times: a versão vai em `If-Match`; sem `requestId`, não repete sozinha (versão velha daria conflito). */
-    private suspend fun change(method: HttpMethod, path: String, version: Long, body: String?): SaqzResult<GameTeams, TeamsError> =
-        write(method, path, body ?: "{}", TeamsTransport.serializer(), RetrySafety.Never, mapOf(HttpHeaders.IfMatch to "\"$version\"")) { it.toDomain() }
+    suspend fun change(method: HttpMethod, path: String, version: Long, body: String?): SaqzResult<GameTeams, TeamsError> =
+        write(method, path, body ?: "{}", TeamsTransport.serializer(), RetrySafety.Never, mapOf(HttpHeaders.IfMatch to "\"$version\"")) {
+            it.toDomain()
+        }
 }
+
+/** Fichas do sorteio (SORT-001). PUT com o estado inteiro: repetir depois de falha de rede grava o mesmo. */
+class KtorTeamCardsGateway(network: AuthenticatedNetworkClient) : TeamCardsGateway {
+    private val http = TeamsHttp(network)
+
+    override suspend fun cards(groupId: GroupId): SaqzResult<TeamCards, TeamsError> =
+        http.read("api/groups/${groupId.value}/teams/cards", TeamCardsTransport.serializer()) { it.toDomain() }
+
+    override suspend fun saveMemberCard(
+        groupId: GroupId,
+        userId: String,
+        skills: TeamSkills?,
+        clear: Boolean,
+        gender: AthleteGender?,
+    ): SaqzResult<TeamCardMember, TeamsError> = http.write(
+        HttpMethod.Put,
+        "api/groups/${groupId.value}/teams/cards/members/$userId",
+        http.json.encodeToString(MemberCardRequest(skills?.toTransport(), clear.takeIf { it }, gender?.name)),
+        TeamCardMemberTransport.serializer(),
+        RetrySafety.IdempotentWrite,
+    ) { it.toDomain() }
+
+    override suspend fun saveGuestCard(
+        groupId: GroupId,
+        name: String,
+        skills: TeamSkills?,
+        gender: AthleteGender?,
+    ): SaqzResult<GuestCard, TeamsError> = http.write(
+        HttpMethod.Put,
+        "api/groups/${groupId.value}/teams/cards/guests",
+        http.json.encodeToString(GuestCardRequest(name, skills?.toTransport(), gender?.name)),
+        GuestCardTransport.serializer(),
+        RetrySafety.IdempotentWrite,
+    ) { GuestCard(it.name, it.gender.gender(), it.skills?.toDomain(), it.adjustment) }
+}
+
+/** Sorteio de times (SORT-002 a SORT-005). Mudança nos times leva a versão do sorteio em `If-Match`. */
+class KtorTeamsGateway(network: AuthenticatedNetworkClient) : TeamsGateway {
+    private val http = TeamsHttp(network)
+    private val json = http.json
+
+    override suspend fun teams(groupId: GroupId, gameId: String): SaqzResult<GameTeams, TeamsError> =
+        http.read(path(groupId, gameId), TeamsTransport.serializer()) { it.toDomain() }
+
+    override suspend fun draw(
+        groupId: GroupId,
+        gameId: String,
+        requestId: String,
+        teamCount: Int,
+        participants: List<PlayerKey>?,
+    ): SaqzResult<GameTeams, TeamsError> = http.write(
+        HttpMethod.Post,
+        path(groupId, gameId, "/draw"),
+        json.encodeToString(DrawRequest(requestId, teamCount, participants?.map { it.toTransport() })),
+        TeamsTransport.serializer(),
+        // Com requestId o servidor devolve o mesmo sorteio no reenvio.
+        RetrySafety.IdempotentWrite,
+    ) { it.toDomain() }
+
+    override suspend fun swap(groupId: GroupId, gameId: String, version: Long, a: PlayerKey, b: PlayerKey) =
+        http.change(
+            HttpMethod.Post, path(groupId, gameId, "/swap"), version, json.encodeToString(SwapRequest(a.toTransport(), b.toTransport())),
+        )
+
+    override suspend fun move(groupId: GroupId, gameId: String, version: Long, player: PlayerKey, team: Int) =
+        http.change(HttpMethod.Post, path(groupId, gameId, "/move"), version, json.encodeToString(MoveRequest(player.toTransport(), team)))
+
+    override suspend fun addLate(groupId: GroupId, gameId: String, version: Long, player: PlayerKey) =
+        http.change(HttpMethod.Post, path(groupId, gameId, "/players"), version, json.encodeToString(LateRequest(player.toTransport())))
+
+    override suspend fun remove(groupId: GroupId, gameId: String, version: Long, player: PlayerKey) =
+        http.change(HttpMethod.Delete, path(groupId, gameId, "/players/${player.memberId}/${player.guestSeq}"), version, body = null)
+
+    override suspend fun publish(groupId: GroupId, gameId: String, version: Long) =
+        http.change(HttpMethod.Post, path(groupId, gameId, "/publish"), version, null)
+
+    override suspend fun feedbackForm(groupId: GroupId, gameId: String): SaqzResult<TeamFeedbackForm, TeamsError> =
+        http.read(path(groupId, gameId, "/feedback"), FeedbackFormTransport.serializer()) { it.toDomain() }
+
+    override suspend fun sendFeedback(
+        groupId: GroupId,
+        gameId: String,
+        requestId: String,
+        answer: TeamFeedbackAnswer,
+    ): SaqzResult<TeamFeedbackOutcome, TeamsError> = http.write(
+        HttpMethod.Post,
+        path(groupId, gameId, "/feedback"),
+        json.encodeToString(
+            FeedbackRequest(
+                requestId, answer.balanced, answer.strongerTeam, answer.weakerTeam,
+                answer.outliers.map { (key, direction) ->
+                    OutlierTransport(key.memberId, key.guestSeq, if (direction == OutlierDirection.Above) "ABOVE" else "BELOW")
+                },
+            ),
+        ),
+        FeedbackOutcomeTransport.serializer(),
+        RetrySafety.IdempotentWrite,
+    ) { TeamFeedbackOutcome(it.adjustedCount, it.outlierCount) }
+
+    private fun path(groupId: GroupId, gameId: String, suffix: String = "") = "api/groups/${groupId.value}/games/$gameId/teams$suffix"
+}
+
+private fun FeedbackFormTransport.toDomain() = TeamFeedbackForm(
+    gameId, startsAt, zoneId, deadline,
+    teams.map { team ->
+        FeedbackTeam(
+            team.number,
+            team.players.map { FeedbackPlayer(PlayerKey(it.memberId, it.guestSeq), it.displayName, it.hostName, it.rated) },
+        )
+    },
+    answered = answer != null,
+)
 
 private fun NetworkError.toDomain(): TeamsError = when (this) {
     is NetworkError.ApiProblemError -> when (problem.code) {

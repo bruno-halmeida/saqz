@@ -372,18 +372,10 @@ class HomeViewModel(
                         if (generation < loadGeneration) return@launch
                         // Formatar suspende (`getString`): a guarda é re-checada depois de
                         // cada bloco, não só no retorno da rede.
-                        val ownCharges = homeResult.value.ownCharges?.toUi()
-                        if (generation < loadGeneration) return@launch
-                        val teamFeedback = homeResult.value.teamFeedback.map { prompt ->
-                            val day = runCatching { kotlinx.datetime.LocalDate.parse(prompt.localDate) }.getOrNull()
-                                ?.let { date -> date.gameMenuTitle() }
-                                ?.replaceFirstChar { c -> c.lowercase() }
-                            HomeTeamFeedbackUi(prompt.groupId, prompt.gameId, listOfNotNull(prompt.groupName, day).joinToString(" · "))
-                        }
+                        val extras = homeResult.value.extrasUi()
                         if (generation < loadGeneration) return@launch
                         update {
                             it.copy(
-                                teamFeedback = teamFeedback,
                                 isLoading = false,
                                 loadFailed = false,
                                 error = null,
@@ -397,8 +389,7 @@ class HomeViewModel(
                                 responseFailed = false,
                                 responsePlanPaused = false,
                                 responseOffline = false,
-                                ownCharges = ownCharges,
-                            )
+                            ).withExtras(extras)
                         }
                         responseRetry.reset()
                         checkOwnerTrial(generation, homeResult.value.member.groups)
@@ -851,6 +842,10 @@ class HomeViewModel(
      * O texto do aviso sai dos agregados do topo, não da soma das linhas — é o mesmo número
      * que o backend usou para decidir que existe pendência.
      */
+    /** O que a Início formata além do membro: as cobranças próprias e o pós-jogo do dono (SORT-005). */
+    private suspend fun br.com.saqz.groups.domain.home.HomeReadModel.extrasUi() =
+        HomeExtras(ownCharges?.toUi(), teamFeedback.map { it.toUi() })
+
     private suspend fun HomeOwnCharges.toUi(): HomeOwnChargesUi {
         val total = formatBrl(totalCents)
         val bannerText = if (groupCount > 1) {
@@ -1056,3 +1051,13 @@ private fun String.monthIndexOrNull(): Int? = split("-").let { parts ->
 }
 
 private const val PixCopiedDwellMillis = 2_000L
+
+/** SORT-005: "Vôlei do CERET · jogo de terça, 15/12" no cartão do pós-jogo. */
+private suspend fun br.com.saqz.groups.domain.home.HomeTeamFeedback.toUi(): HomeTeamFeedbackUi {
+    val day = runCatching { kotlinx.datetime.LocalDate.parse(localDate) }.getOrNull()?.gameMenuTitle()?.replaceFirstChar { it.lowercase() }
+    return HomeTeamFeedbackUi(groupId, gameId, listOfNotNull(groupName, day).joinToString(" · "))
+}
+
+private data class HomeExtras(val ownCharges: HomeOwnChargesUi?, val teamFeedback: List<HomeTeamFeedbackUi>)
+
+private fun HomeState.withExtras(extras: HomeExtras) = copy(ownCharges = extras.ownCharges, teamFeedback = extras.teamFeedback)

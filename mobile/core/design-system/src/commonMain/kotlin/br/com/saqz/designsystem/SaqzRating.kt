@@ -43,6 +43,11 @@ fun SaqzRatingDots(
     ) {
         for (score in 1..max) {
             val filled = value != null && score <= value
+            val outline = when {
+                filled -> colors.primary
+                value == null -> colors.border
+                else -> colors.textPlaceholder
+            }
             Box(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
@@ -55,7 +60,7 @@ fun SaqzRatingDots(
                     Modifier
                         .size(DOT_SIZE)
                         .background(if (filled) colors.primary else colors.surface, CircleShape)
-                        .border(2.dp, if (filled) colors.primary else if (value == null) colors.border else colors.textPlaceholder, CircleShape),
+                        .border(2.dp, outline, CircleShape),
                 )
             }
         }

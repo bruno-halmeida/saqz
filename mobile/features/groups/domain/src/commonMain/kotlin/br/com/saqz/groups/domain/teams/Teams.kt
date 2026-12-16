@@ -175,7 +175,8 @@ sealed interface TeamsError : SaqzError {
     data class Data(val error: DataError) : TeamsError
 }
 
-interface TeamsGateway {
+/** Fichas do sorteio (SORT-001): só dono e admins. */
+interface TeamCardsGateway {
     suspend fun cards(groupId: GroupId): SaqzResult<TeamCards, TeamsError>
 
     /** [skills] nulo mantém as notas; [clear] apaga ("sem ficha"); [gender] nulo mantém o gênero. */
@@ -188,8 +189,16 @@ interface TeamsGateway {
     ): SaqzResult<TeamCardMember, TeamsError>
 
     /** [skills] nulo = "Não conheço": grava só o gênero. */
-    suspend fun saveGuestCard(groupId: GroupId, name: String, skills: TeamSkills?, gender: AthleteGender?): SaqzResult<GuestCard, TeamsError>
+    suspend fun saveGuestCard(
+        groupId: GroupId,
+        name: String,
+        skills: TeamSkills?,
+        gender: AthleteGender?,
+    ): SaqzResult<GuestCard, TeamsError>
+}
 
+/** Sorteio, mudanças à mão, divulgação e pós-jogo (SORT-002 a SORT-005). */
+interface TeamsGateway {
     suspend fun teams(groupId: GroupId, gameId: String): SaqzResult<GameTeams, TeamsError>
 
     suspend fun draw(

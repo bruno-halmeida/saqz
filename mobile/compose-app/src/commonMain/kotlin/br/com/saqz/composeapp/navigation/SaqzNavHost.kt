@@ -1271,7 +1271,9 @@ internal fun SaqzNavHost(
                         userId = route.userId,
                         onBack = pop,
                         onRemove = pop,
-                        onOpenSkillCard = { mixed -> backStack.add(GroupsRoute.SkillCard(route.groupId, userId = route.userId, mixed = mixed)) },
+                        onOpenSkillCard = { mixed ->
+                            backStack.add(GroupsRoute.SkillCard(route.groupId, userId = route.userId, mixed = mixed))
+                        },
                     )
                 }
                 entry<FinanceRoute.OwnMonthlyPayments> {
@@ -1357,7 +1359,7 @@ internal fun SaqzNavHost(
                             backStack.add(GroupsRoute.Invite(groupId))
                         },
                         onOpenMonthlyInvite = { groupId -> backStack.add(GroupsRoute.MonthlyInvite(groupId)) },
-                        onRateUnrated = { groupId -> backStack.add(GroupsRoute.SkillCard(groupId, mode = "Sequence")) },
+                        onRateMembers = { groupId -> backStack.add(GroupsRoute.SkillCard(groupId, mode = "Sequence")) },
                         autopay = if (receipts.configurationEntryAvailable) {
                             rememberMemberAutopay(route.groupId)?.mapValues { (_, status) ->
                                 if (status == MemberAutopayStatus.ACTIVE) MemberAutopayUi.Active else MemberAutopayUi.Refused
@@ -1403,7 +1405,14 @@ internal fun SaqzNavHost(
                         },
                         onRateGuest = { name, host, gender, mixed ->
                             backStack.add(
-                                GroupsRoute.SkillCard(route.groupId, guestName = name, hostName = host, guestGender = gender?.name, mixed = mixed, mode = "Quick"),
+                                GroupsRoute.SkillCard(
+                                    route.groupId,
+                                    guestName = name,
+                                    hostName = host,
+                                    guestGender = gender?.name,
+                                    mixed = mixed,
+                                    mode = "Quick",
+                                ),
                             )
                         },
                     )
@@ -1415,7 +1424,8 @@ internal fun SaqzNavHost(
                             userId = route.userId,
                             guestName = route.guestName,
                             hostName = route.hostName,
-                            guestGender = br.com.saqz.groups.domain.athlete.AthleteGender.entries.firstOrNull { it.name == route.guestGender },
+                            guestGender = br.com.saqz.groups.domain.athlete.AthleteGender.entries
+                                .firstOrNull { it.name == route.guestGender },
                             mixed = route.mixed,
                             mode = br.com.saqz.groups.presentation.teams.SkillCardMode.entries.firstOrNull { it.name == route.mode }
                                 ?: br.com.saqz.groups.presentation.teams.SkillCardMode.Single,
@@ -1433,7 +1443,9 @@ internal fun SaqzNavHost(
                             backStack.add(GroupsRoute.SkillCard(route.groupId, userId = userId, mixed = mixed, mode = "Quick"))
                         },
                         onRateGuest = { name, host, mixed ->
-                            backStack.add(GroupsRoute.SkillCard(route.groupId, guestName = name, hostName = host, mixed = mixed, mode = "Quick"))
+                            backStack.add(
+                                GroupsRoute.SkillCard(route.groupId, guestName = name, hostName = host, mixed = mixed, mode = "Quick"),
+                            )
                         },
                     )
                 }

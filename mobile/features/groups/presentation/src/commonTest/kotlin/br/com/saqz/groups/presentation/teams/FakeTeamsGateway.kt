@@ -19,6 +19,7 @@ import br.com.saqz.groups.domain.teams.TeamPlayer
 import br.com.saqz.groups.domain.teams.TeamSetup
 import br.com.saqz.groups.domain.teams.TeamSkills
 import br.com.saqz.groups.domain.teams.TeamsError
+import br.com.saqz.groups.domain.teams.TeamCardsGateway
 import br.com.saqz.groups.domain.teams.TeamsGateway
 
 /** Fake em memória do sorteio: devolve o que o teste preparar e anota cada chamada. */
@@ -28,7 +29,7 @@ class FakeTeamsGateway(
     var cardsResult: SaqzResult<TeamCards, TeamsError> = SaqzResult.Success(TeamCards(GroupComposition.MIXED, emptyList())),
     var formResult: SaqzResult<TeamFeedbackForm, TeamsError>? = null,
     var feedbackResult: SaqzResult<TeamFeedbackOutcome, TeamsError> = SaqzResult.Success(TeamFeedbackOutcome(0, 0)),
-) : TeamsGateway {
+) : TeamsGateway, TeamCardsGateway {
     val calls = mutableListOf<String>()
     var lastDraw: Pair<Int, List<PlayerKey>?>? = null
     var lastSwap: Triple<Long, PlayerKey, PlayerKey>? = null

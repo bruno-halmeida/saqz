@@ -60,8 +60,7 @@ class MemberEditorViewModel(
                 savedState[KEY_SECONDARY_POSITION] = intent.value?.name
                 update { it.copy(secondaryPosition = intent.value, error = null) }
             }
-            is MemberEditorIntent.GenderSelected -> update { it.copy(gender = intent.value, error = null) }
-            MemberEditorIntent.OpenSkillCard -> if (state.value.isCourt) emit(MemberEditorEffect.OpenSkillCard(state.value.isMixed))
+            is MemberEditorTeamsIntent -> handleTeams(intent)
             is MemberEditorIntent.LevelSelected -> {
                 savedState[KEY_LEVEL] = intent.value?.name
                 update { it.copy(level = intent.value, error = null) }
@@ -75,7 +74,7 @@ class MemberEditorViewModel(
                 update { it.copy(heightCm = intent.value, heightError = false, error = null) }
             }
             is MemberEditorIntent.MembershipSelected -> selectMembership(intent.value)
-            MemberEditorIntent.OpenBilling -> openBilling()
+            MemberEditorIntent.OpenBilling, MemberEditorIntent.OpenRemove -> openSheet(intent)
             is MemberEditorIntent.BillingAmountChanged -> {
                 savedState[KEY_BILLING_AMOUNT] = intent.value
                 update { it.copy(billingAmountText = intent.value, error = null) }
@@ -88,13 +87,19 @@ class MemberEditorViewModel(
             is MemberEditorIntent.AdminChanged -> changeRole(intent.value)
             is MemberEditorExemptionIntent -> handleExemption(intent)
             MemberEditorIntent.Save -> save()
-            MemberEditorIntent.OpenRemove -> openRemove()
             MemberEditorIntent.ConfirmRemove -> remove()
             MemberEditorIntent.DismissBilling,
             MemberEditorIntent.DismissRemove,
             MemberEditorIntent.DismissSubscriptionRequired,
             -> dismissSheet(intent)
         }
+    }
+
+    private fun openSheet(intent: MemberEditorIntent) = if (intent == MemberEditorIntent.OpenBilling) openBilling() else openRemove()
+
+    private fun handleTeams(intent: MemberEditorTeamsIntent) = when (intent) {
+        is MemberEditorIntent.GenderSelected -> update { it.copy(gender = intent.value, error = null) }
+        MemberEditorIntent.OpenSkillCard -> if (state.value.isCourt) emit(MemberEditorEffect.OpenSkillCard(state.value.isMixed)) else Unit
     }
 
     /** As folhas que a tela abre por cima do formulário fecham da mesma forma: baixando a bandeira. */

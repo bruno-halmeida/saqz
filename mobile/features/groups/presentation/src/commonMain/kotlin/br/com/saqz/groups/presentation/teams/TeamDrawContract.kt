@@ -76,40 +76,46 @@ sealed interface TeamDrawIntent {
     /** Volta de outra tela (a ficha avaliada): recarrega sem esqueleto. */
     data object Refresh : TeamDrawIntent
 
-    data class TogglePresent(val key: PlayerKey) : TeamDrawIntent
+    data class TogglePresent(val key: PlayerKey) : TeamDrawSetupIntent
 
-    data class SetTeams(val count: Int) : TeamDrawIntent
+    data class SetTeams(val count: Int) : TeamDrawSetupIntent
 
-    data class Rate(val key: PlayerKey) : TeamDrawIntent
+    data class Rate(val key: PlayerKey) : TeamDrawSetupIntent
 
-    data object Draw : TeamDrawIntent
+    data object Draw : TeamDrawSetupIntent
 
-    data object Redraw : TeamDrawIntent
+    data object Redraw : TeamDrawResultIntent
 
-    data object ChangeList : TeamDrawIntent
+    data object ChangeList : TeamDrawResultIntent
 
-    data class Pick(val key: PlayerKey) : TeamDrawIntent
+    data class Pick(val key: PlayerKey) : TeamDrawResultIntent
 
-    data class OpenPlayer(val key: PlayerKey) : TeamDrawIntent
+    data class OpenPlayer(val key: PlayerKey) : TeamDrawResultIntent
 
-    data object DismissPlayer : TeamDrawIntent
+    data object DismissPlayer : TeamDrawResultIntent
 
-    data class Move(val key: PlayerKey, val team: Int) : TeamDrawIntent
+    data class Move(val key: PlayerKey, val team: Int) : TeamDrawResultIntent
 
-    data class Remove(val key: PlayerKey) : TeamDrawIntent
+    data class Remove(val key: PlayerKey) : TeamDrawResultIntent
 
-    data object OpenLate : TeamDrawIntent
+    data object OpenLate : TeamDrawResultIntent
 
-    data object DismissLate : TeamDrawIntent
+    data object DismissLate : TeamDrawResultIntent
 
-    data class AddLate(val key: PlayerKey) : TeamDrawIntent
+    data class AddLate(val key: PlayerKey) : TeamDrawResultIntent
 
-    data object Publish : TeamDrawIntent
+    data object Publish : TeamDrawResultIntent
 
-    data object Share : TeamDrawIntent
+    data object Share : TeamDrawResultIntent
 
     data object DismissNotice : TeamDrawIntent
 }
+
+/** Conferência antes de sortear. */
+sealed interface TeamDrawSetupIntent : TeamDrawIntent
+
+/** Times sorteados: trocar, mover, incluir, tirar, sortear de novo, divulgar e enviar. */
+sealed interface TeamDrawResultIntent : TeamDrawIntent
 
 sealed interface TeamDrawEffect {
     data class RateMember(val userId: String, val mixed: Boolean) : TeamDrawEffect

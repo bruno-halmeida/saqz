@@ -162,8 +162,6 @@ private fun MemberUi.moderationActions(): List<GroupMemberAction> = if (isSelf) 
 sealed interface GroupMembersIntent {
     data object Retry : GroupMembersIntent
 
-    /** SORT-001: "Avaliar" do aviso de quem está sem ficha. */
-    data object RateUnrated : GroupMembersIntent
 
     /** Volta à tela: recarga por baixo, sem esqueleto nem tela de erro. */
     data object Refresh : GroupMembersIntent
@@ -209,8 +207,6 @@ sealed interface GroupMembersIntent {
 }
 
 sealed interface GroupMembersEffect {
-    /** SORT-001: avaliar, uma a uma, quem está sem ficha. */
-    data class RateUnrated(val groupId: String) : GroupMembersEffect
 
     data class OpenMemberProfile(val memberId: String) : GroupMembersEffect
 

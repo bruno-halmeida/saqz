@@ -94,15 +94,23 @@ internal class TeamFeedbackViewModel(
             TeamFeedbackIntent.Retry -> load(soft = false)
             TeamFeedbackIntent.Refresh -> if (!current.isLoading && current.done == null) load(soft = true)
             is TeamFeedbackIntent.Answer -> update {
-                if (intent.balanced) it.copy(balanced = true, stronger = null, weaker = null, sendFailed = false) else it.copy(balanced = false, sendFailed = false)
+                if (intent.balanced) {
+                    it.copy(balanced = true, stronger = null, weaker = null, sendFailed = false)
+                } else {
+                    it.copy(balanced = false, sendFailed = false)
+                }
             }
             is TeamFeedbackIntent.Stronger -> update {
-                val weaker = if (it.teams.size == 2) it.teams.map { team -> team.number }.first { n -> n != intent.team } else it.weaker?.takeIf { w -> w != intent.team }
+                val other = it.teams.map { team -> team.number }.firstOrNull { n -> n != intent.team }
+                val weaker = if (it.teams.size == 2) other else it.weaker?.takeIf { w -> w != intent.team }
                 it.copy(stronger = intent.team, weaker = weaker)
             }
-            is TeamFeedbackIntent.Weaker -> update { it.copy(weaker = intent.team, stronger = it.stronger?.takeIf { s -> s != intent.team }) }
+            is TeamFeedbackIntent.Weaker -> update {
+                it.copy(weaker = intent.team, stronger = it.stronger?.takeIf { s -> s != intent.team })
+            }
             is TeamFeedbackIntent.Outlier -> update {
-                val outliers = if (it.outliers[intent.key] == intent.direction) it.outliers - intent.key else it.outliers + (intent.key to intent.direction)
+                val same = it.outliers[intent.key] == intent.direction
+                val outliers = if (same) it.outliers - intent.key else it.outliers + (intent.key to intent.direction)
                 it.copy(outliers = outliers)
             }
             is TeamFeedbackIntent.Rate -> {
@@ -124,15 +132,23 @@ internal class TeamFeedbackViewModel(
             val group = async { groups.read(GroupId(groupId)) }
             val form = gateway.feedbackForm(GroupId(groupId), gameId)
             mixed = (group.await() as? SaqzResult.Success)?.value?.group?.profile?.composition == GroupComposition.MIXED
-            val date = (game.await() as? SaqzResult.Success)?.value?.game?.localDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            val localDate = (game.await() as? SaqzResult.Success)?.value?.game?.localDate
+            val date = localDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             val header = date?.gameMenuTitle().orEmpty()
             if (current != generation) return@launch
             when (form) {
                 is SaqzResult.Failure -> if (!soft) {
-                    update { it.copy(isLoading = false, loadFailed = form.error !is TeamsError.Closed, closed = form.error is TeamsError.Closed) }
+                    val closed = form.error is TeamsError.Closed
+                    update { it.copy(isLoading = false, loadFailed = !closed, closed = closed) }
                 }
                 is SaqzResult.Success -> update {
-                    it.copy(isLoading = false, loadFailed = false, closed = form.value.answered, header = header.ifEmpty { it.header }, teams = form.value.teams)
+                    it.copy(
+                        isLoading = false,
+                        loadFailed = false,
+                        closed = form.value.answered,
+                        header = header.ifEmpty { it.header },
+                        teams = form.value.teams,
+                    )
                 }
             }
         }
@@ -155,7 +171,8 @@ internal class TeamFeedbackViewModel(
                     it.copy(sending = false, done = TeamFeedbackDone(balanced, result.value.adjustedCount, result.value.outlierCount))
                 }
                 is SaqzResult.Failure -> update {
-                    if (result.error is TeamsError.Closed) it.copy(sending = false, closed = true) else it.copy(sending = false, sendFailed = true)
+                    val closed = result.error is TeamsError.Closed
+                    it.copy(sending = false, closed = closed, sendFailed = !closed)
                 }
             }
         }

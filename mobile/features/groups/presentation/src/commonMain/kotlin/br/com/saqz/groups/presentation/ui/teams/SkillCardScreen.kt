@@ -118,17 +118,28 @@ fun SkillCardRoot(target: SkillCardTarget, onDone: () -> Unit, onBack: () -> Uni
 }
 
 @Composable
-internal fun SkillCardScreen(state: SkillCardState, onIntent: (SkillCardIntent) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SkillCardScreen(
+    state: SkillCardState,
+    onIntent: (SkillCardIntent) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val metrics = SaqzTheme.metrics
     Column(modifier.fillMaxSize().background(SaqzTheme.colors.background).testTag(SkillCardTags.Screen)) {
         SaqzTopAppBar(title = stringResource(Res.string.teams_card_title), onBack = onBack)
         when {
             state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { SaqzSpinner() }
-            state.allDone -> Column(Modifier.fillMaxSize().padding(metrics.horizontalPadding), verticalArrangement = Arrangement.spacedBy(metrics.blockGap)) {
+            state.allDone -> Column(
+                Modifier.fillMaxSize().padding(metrics.horizontalPadding),
+                verticalArrangement = Arrangement.spacedBy(metrics.blockGap),
+            ) {
                 SaqzEmptyState(title = stringResource(Res.string.teams_card_all_done))
                 SaqzButton(stringResource(Res.string.teams_feedback_back), onBack, fullWidth = true)
             }
-            state.loadFailed -> Column(Modifier.fillMaxSize().padding(metrics.horizontalPadding), verticalArrangement = Arrangement.spacedBy(metrics.blockGap)) {
+            state.loadFailed -> Column(
+                Modifier.fillMaxSize().padding(metrics.horizontalPadding),
+                verticalArrangement = Arrangement.spacedBy(metrics.blockGap),
+            ) {
                 SaqzEmptyState(title = stringResource(Res.string.teams_card_load_failed))
                 SaqzButton(stringResource(Res.string.teams_card_retry), { onIntent(SkillCardIntent.Retry) }, fullWidth = true)
             }
@@ -138,7 +149,7 @@ internal fun SkillCardScreen(state: SkillCardState, onIntent: (SkillCardIntent) 
 }
 
 @Composable
-private fun SkillCardContent(state: SkillCardState, onIntent: (SkillCardIntent) -> Unit, modifier: Modifier) {
+private fun SkillCardContent(state: SkillCardState, onIntent: (SkillCardIntent) -> Unit, modifier: Modifier = Modifier) {
     val metrics = SaqzTheme.metrics
     val colors = SaqzTheme.colors
     Column(modifier.fillMaxWidth()) {
@@ -159,7 +170,8 @@ private fun SkillCardContent(state: SkillCardState, onIntent: (SkillCardIntent) 
                     }
                 }
                 val subtitle = when {
-                    state.guest -> state.hostName?.let { stringResource(Res.string.teams_card_guest_of, it) } ?: stringResource(Res.string.teams_card_guest)
+                    state.guest -> state.hostName?.let { stringResource(Res.string.teams_card_guest_of, it) }
+                        ?: stringResource(Res.string.teams_card_guest)
                     state.level != null -> stringResource(Res.string.teams_card_level_hint, stringResource(state.level.label()))
                     else -> null
                 }
@@ -181,7 +193,7 @@ private fun SkillCardContent(state: SkillCardState, onIntent: (SkillCardIntent) 
                     }
                 }
                 if (state.skills == null) {
-                    Text(stringResource(Res.string.teams_card_no_rating), style = SaqzTheme.typography.support, color = colors.textSecondary)
+                    SupportText(stringResource(Res.string.teams_card_no_rating))
                 }
             }
             if (state.showGender) {
@@ -201,13 +213,17 @@ private fun SkillCardContent(state: SkillCardState, onIntent: (SkillCardIntent) 
                 }
             }
             if (state.adjustment != 0.0) {
-                Text(stringResource(Res.string.teams_card_adjustment, signedTenths(state.adjustment)), style = SaqzTheme.typography.support, color = colors.textSecondary)
+                SupportText(stringResource(Res.string.teams_card_adjustment, signedTenths(state.adjustment)))
             }
             if (state.updatedBy != null && state.updatedAt != null) {
-                Text(stringResource(Res.string.teams_card_updated, state.updatedBy, state.updatedAt), style = SaqzTheme.typography.support, color = colors.textSecondary)
+                SupportText(stringResource(Res.string.teams_card_updated, state.updatedBy, state.updatedAt))
             }
             if (state.mode == SkillCardMode.Single && state.hadCard) {
-                SaqzTextLink(stringResource(Res.string.teams_card_clear), { onIntent(SkillCardIntent.Clear) }, modifier = Modifier.testTag(SkillCardTags.Clear))
+                SaqzTextLink(
+                    stringResource(Res.string.teams_card_clear),
+                    { onIntent(SkillCardIntent.Clear) },
+                    modifier = Modifier.testTag(SkillCardTags.Clear),
+                )
             }
         }
         Column(
@@ -215,10 +231,12 @@ private fun SkillCardContent(state: SkillCardState, onIntent: (SkillCardIntent) 
             verticalArrangement = Arrangement.spacedBy(metrics.subGrid),
         ) {
             if (state.saveFailed) {
-                Text(stringResource(Res.string.teams_card_save_failed), style = SaqzTheme.typography.support, color = colors.errorForeground)
+                SupportText(stringResource(Res.string.teams_card_save_failed), colors.errorForeground)
             }
             SaqzButton(
-                label = stringResource(if (state.mode == SkillCardMode.Sequence) Res.string.teams_card_save_next else Res.string.teams_card_save),
+                label = stringResource(
+                    if (state.mode == SkillCardMode.Sequence) Res.string.teams_card_save_next else Res.string.teams_card_save,
+                ),
                 onClick = { onIntent(SkillCardIntent.Save) },
                 fullWidth = true,
                 loading = state.saving,
@@ -227,18 +245,28 @@ private fun SkillCardContent(state: SkillCardState, onIntent: (SkillCardIntent) 
             when (state.mode) {
                 SkillCardMode.Sequence -> SaqzButton(
                     stringResource(Res.string.teams_card_skip), { onIntent(SkillCardIntent.Skip) },
-                    variant = SaqzButtonVariant.Secondary, fullWidth = true, enabled = !state.saving, modifier = Modifier.testTag(SkillCardTags.Skip),
+                    variant = SaqzButtonVariant.Secondary,
+                    fullWidth = true,
+                    enabled = !state.saving,
+                    modifier = Modifier.testTag(SkillCardTags.Skip),
                 )
                 SkillCardMode.Quick -> SaqzButton(
                     stringResource(if (state.guest) Res.string.teams_card_unknown_guest else Res.string.teams_card_unknown_member),
                     { onIntent(SkillCardIntent.Unknown) },
-                    variant = SaqzButtonVariant.Secondary, fullWidth = true, enabled = !state.saving, modifier = Modifier.testTag(SkillCardTags.Unknown),
+                    variant = SaqzButtonVariant.Secondary,
+                    fullWidth = true,
+                    enabled = !state.saving,
+                    modifier = Modifier.testTag(SkillCardTags.Unknown),
                 )
                 SkillCardMode.Single -> Unit
             }
         }
     }
 }
+
+@Composable
+internal fun SupportText(text: String, color: androidx.compose.ui.graphics.Color = SaqzTheme.colors.textSecondary) =
+    Text(text, style = SaqzTheme.typography.support, color = color)
 
 private fun AthleteLevel.label(): StringResource = when (this) {
     AthleteLevel.INICIANTE -> Res.string.member_editor_beginner

@@ -293,7 +293,7 @@ private fun AthleteCourtSections(
                 onSelect = {
                     onIntent(
                         AthleteRegistrationIntent.GenderSelected(
-                            if (it == 0) br.com.saqz.groups.domain.athlete.AthleteGender.FEMALE else br.com.saqz.groups.domain.athlete.AthleteGender.MALE,
+                            br.com.saqz.groups.domain.athlete.AthleteGender.entries[it],
                         ),
                     )
                 },

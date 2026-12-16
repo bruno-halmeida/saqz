@@ -61,7 +61,11 @@ internal fun GameTeamsSection(state: GameDetailState, onIntent: (GameDetailInten
     if (!teams.feedbackPending && !showDraw && !showDraft && !showTeams) return
     Column(modifier.fillMaxWidth().testTag(GameTeamsTags.Section), verticalArrangement = Arrangement.spacedBy(metrics.blockGap)) {
         if (teams.feedbackPending) {
-            SaqzHeroCard(kicker = null, title = stringResource(Res.string.teams_game_feedback_title), meta = stringResource(Res.string.teams_game_feedback_body)) {
+            SaqzHeroCard(
+                kicker = null,
+                title = stringResource(Res.string.teams_game_feedback_title),
+                meta = stringResource(Res.string.teams_game_feedback_body),
+            ) {
                 SaqzButton(
                     stringResource(Res.string.teams_game_feedback_action),
                     { onIntent(GameDetailIntent.OpenTeamFeedback) },
@@ -112,7 +116,7 @@ internal fun GameTeamsSection(state: GameDetailState, onIntent: (GameDetailInten
 }
 
 @Composable
-private fun TeamNames(team: GameTeamUi, you: String?, modifier: Modifier) {
+private fun TeamNames(team: GameTeamUi, you: String?, modifier: Modifier = Modifier) {
     val colors = SaqzTheme.colors
     val metrics = SaqzTheme.metrics
     SaqzCard(modifier = modifier.testTag(GameTeamsTags.team(team.number))) {

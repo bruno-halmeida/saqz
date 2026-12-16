@@ -115,6 +115,8 @@ fun GroupMembersScreen(
     invitees: GroupInviteesState = GroupInviteesState(),
     onInviteesIntent: (GroupInviteesIntent) -> Unit = {},
     autopay: Map<String, MemberAutopayUi>? = null,
+    /** SORT-001: "Avaliar" do aviso de quem está sem ficha. */
+    onRateMembers: () -> Unit = {},
 ) {
     val metrics = SaqzTheme.metrics
     Box(modifier = modifier.fillMaxSize().background(SaqzTheme.colors.background)) {
@@ -161,7 +163,7 @@ fun GroupMembersScreen(
                             )
                             SaqzButton(
                                 stringResource(Res.string.teams_members_banner_action),
-                                { onIntent(GroupMembersIntent.RateUnrated) },
+                                onRateMembers,
                                 variant = SaqzButtonVariant.Secondary,
                                 fullWidth = true,
                                 modifier = Modifier.testTag(GroupMembersTags.RateUnrated),

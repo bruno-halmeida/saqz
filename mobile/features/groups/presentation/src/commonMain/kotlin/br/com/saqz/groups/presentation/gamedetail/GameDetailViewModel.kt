@@ -426,9 +426,7 @@ class GameDetailViewModel(
                             groupPixKey = groupResult.value.group.profile?.pixKey?.takeIf(String::isNotBlank)
                             groupReceivablesActive = groupResult.value.group.receivablesActive
                             if (groupResult.value.group.role != GroupRole.ATHLETE) loadWhatsApp(generation)
-                            if (groupResult.value.group.profile?.modality == br.com.saqz.groups.domain.group.GroupModality.COURT_VOLLEYBALL) {
-                                loadTeams(generation)
-                            }
+                            loadTeams(generation, groupResult.value.group.profile?.modality)
                             loadAttendance(
                                 generation,
                                 gameResult.value.game,
@@ -453,7 +451,9 @@ class GameDetailViewModel(
     }
 
     /** Times do jogo em paralelo com a lista (SORT-004). Falha mantém o que estava na tela. */
-    private fun loadTeams(generation: Int) {
+    private fun loadTeams(generation: Int, modality: br.com.saqz.groups.domain.group.GroupModality?) {
+        // v1 é só vôlei de quadra (SORT-002).
+        if (modality != br.com.saqz.groups.domain.group.GroupModality.COURT_VOLLEYBALL) return
         val gateway = teamsGateway ?: return
         viewModelScope.launch {
             val result = gateway.teams(GroupId(groupId), gameId) as? SaqzResult.Success ?: return@launch

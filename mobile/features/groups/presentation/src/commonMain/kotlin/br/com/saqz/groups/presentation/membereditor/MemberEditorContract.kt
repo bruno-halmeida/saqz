@@ -110,10 +110,13 @@ sealed interface MemberEditorIntent {
     data object DismissRemove : MemberEditorIntent
     data object ConfirmRemove : MemberEditorIntent
     data object DismissSubscriptionRequired : MemberEditorIntent
-    data class GenderSelected(val value: br.com.saqz.groups.domain.athlete.AthleteGender) : MemberEditorIntent
+    data class GenderSelected(val value: br.com.saqz.groups.domain.athlete.AthleteGender) : MemberEditorTeamsIntent
     /** SORT-001: "Ficha do sorteio". */
-    data object OpenSkillCard : MemberEditorIntent
+    data object OpenSkillCard : MemberEditorTeamsIntent
 }
+
+/** SORT-001: gênero e ficha do sorteio no editor. */
+sealed interface MemberEditorTeamsIntent : MemberEditorIntent
 
 /** Chave "Isenção da mensalidade" e a confirmação dela (DEB-115). */
 sealed interface MemberEditorExemptionIntent : MemberEditorIntent

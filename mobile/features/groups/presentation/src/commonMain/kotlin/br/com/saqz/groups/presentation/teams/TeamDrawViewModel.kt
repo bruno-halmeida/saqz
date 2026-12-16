@@ -51,10 +51,17 @@ internal class TeamDrawViewModel(
     }
 
     override fun handleIntent(intent: TeamDrawIntent) {
-        val current = state.value
         when (intent) {
             TeamDrawIntent.Retry -> load(soft = false)
-            TeamDrawIntent.Refresh -> if (!current.isLoading) load(soft = true)
+            TeamDrawIntent.Refresh -> if (!state.value.isLoading) load(soft = true)
+            TeamDrawIntent.DismissNotice -> update { it.copy(notice = null) }
+            is TeamDrawSetupIntent -> handleSetup(intent)
+            is TeamDrawResultIntent -> handleResult(intent)
+        }
+    }
+
+    private fun handleSetup(intent: TeamDrawSetupIntent) {
+        when (intent) {
             is TeamDrawIntent.TogglePresent -> update {
                 val excluded = if (intent.key in it.excluded) it.excluded - intent.key else it.excluded + intent.key
                 val next = it.copy(excluded = excluded)
@@ -62,17 +69,15 @@ internal class TeamDrawViewModel(
             }
             is TeamDrawIntent.SetTeams -> update { it.copy(teamCount = intent.count.coerceIn(TeamDrawState.MIN_TEAMS, it.maxTeams)) }
             is TeamDrawIntent.Rate -> rate(intent.key)
-            TeamDrawIntent.Draw -> draw(current.present.map { it.key }, current.teamCount)
+            TeamDrawIntent.Draw -> draw(state.value.present.map { it.key }, state.value.teamCount)
+        }
+    }
+
+    private fun handleResult(intent: TeamDrawResultIntent) {
+        val current = state.value
+        when (intent) {
             TeamDrawIntent.Redraw -> current.draw?.let { draw -> draw(draw.players.map { it.key }, draw.teamCount) }
-            TeamDrawIntent.ChangeList -> update {
-                val inDraw = it.draw?.players?.map { player -> player.key }?.toSet()
-                it.copy(
-                    phase = TeamDrawPhase.Setup,
-                    excluded = if (inDraw == null) it.excluded else it.participants.map { p -> p.key }.filter { key -> key !in inDraw }.toSet(),
-                    teamCount = it.draw?.teamCount ?: it.teamCount,
-                    selected = null,
-                )
-            }
+            TeamDrawIntent.ChangeList -> update { it.backToSetup() }
             is TeamDrawIntent.Pick -> pick(intent.key)
             is TeamDrawIntent.OpenPlayer -> update { it.copy(playerSheet = intent.key, selected = null) }
             TeamDrawIntent.DismissPlayer -> update { it.copy(playerSheet = null) }
@@ -80,18 +85,30 @@ internal class TeamDrawViewModel(
             is TeamDrawIntent.Remove -> change { version -> gateway.remove(GroupId(groupId), gameId, version, intent.key) }
             TeamDrawIntent.OpenLate -> update { it.copy(lateSheetOpen = true) }
             TeamDrawIntent.DismissLate -> update { it.copy(lateSheetOpen = false) }
-            is TeamDrawIntent.AddLate -> {
-                val name = current.nameOf(intent.key)
-                change(onDone = { teams -> teams.lateTeam?.let { TeamDrawNotice.Late(name, it) } }) { version ->
-                    gateway.addLate(GroupId(groupId), gameId, version, intent.key)
-                }
-            }
+            is TeamDrawIntent.AddLate -> addLate(intent.key)
             TeamDrawIntent.Publish -> change(TeamDrawBusy.Publishing, onDone = { TeamDrawNotice.Published }) { version ->
                 gateway.publish(GroupId(groupId), gameId, version)
             }
             TeamDrawIntent.Share -> shareImage()
-            TeamDrawIntent.DismissNotice -> update { it.copy(notice = null) }
         }
+    }
+
+    private fun addLate(key: PlayerKey) {
+        val name = state.value.nameOf(key)
+        change(onDone = { teams -> teams.lateTeam?.let { TeamDrawNotice.Late(name, it) } }) { version ->
+            gateway.addLate(GroupId(groupId), gameId, version, key)
+        }
+    }
+
+    /** "Mudar quem joga": volta à conferência com quem está nos times marcado. */
+    private fun TeamDrawState.backToSetup(): TeamDrawState {
+        val inDraw = draw?.players?.map { it.key }?.toSet()
+        return copy(
+            phase = TeamDrawPhase.Setup,
+            excluded = if (inDraw == null) excluded else participants.map { it.key }.filter { it !in inDraw }.toSet(),
+            teamCount = draw?.teamCount ?: teamCount,
+            selected = null,
+        )
     }
 
     private fun load(soft: Boolean) {
@@ -109,7 +126,8 @@ internal class TeamDrawViewModel(
             when (teams) {
                 is SaqzResult.Failure -> if (!soft) update { it.copy(isLoading = false, loadFailed = true) }
                 is SaqzResult.Success -> update { previous ->
-                    apply(previous.copy(isLoading = false, loadFailed = false, header = header.ifEmpty { previous.header }), teams.value, firstLoad = !soft)
+                    val loaded = previous.copy(isLoading = false, loadFailed = false, header = header.ifEmpty { previous.header })
+                    apply(loaded, teams.value, firstLoad = !soft)
                 }
             }
         }
@@ -125,7 +143,8 @@ internal class TeamDrawViewModel(
             else -> previous.phase
         }
         val excluded = previous.excluded.filter { key -> participants.any { it.key == key } }.toSet()
-        val count = if (firstLoad || previous.draw == null && teams.draw != null) teams.draw?.teamCount ?: setup?.suggestedTeams ?: 2 else previous.teamCount
+        val fresh = firstLoad || previous.draw == null && teams.draw != null
+        val count = if (fresh) teams.draw?.teamCount ?: setup?.suggestedTeams ?: TeamDrawState.MIN_TEAMS else previous.teamCount
         val base = previous.copy(
             phase = phase,
             fiveOne = setup?.fiveOne ?: previous.fiveOne,
@@ -232,7 +251,8 @@ internal class TeamDrawViewModel(
                 heightUnits = HEADER_UNITS + draw.teams.sumOf { it.players.size + SECTION_UNITS },
             )
             share.shareImage(image) { result ->
-                update { it.copy(busy = null, notice = if (result is NativeAttendanceShareResult.Failure) TeamDrawNotice.ShareFailed else it.notice) }
+                val failed = result is NativeAttendanceShareResult.Failure
+                update { it.copy(busy = null, notice = if (failed) TeamDrawNotice.ShareFailed else it.notice) }
             }
         }
     }

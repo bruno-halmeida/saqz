@@ -100,7 +100,8 @@ fun TeamFeedbackRoot(
     onRateMember: (userId: String, mixed: Boolean) -> Unit,
     onRateGuest: (name: String, hostName: String?, mixed: Boolean) -> Unit,
 ) {
-    val viewModel: TeamFeedbackViewModel = koinViewModel(key = "team-feedback/$groupId/$gameId", parameters = { parametersOf(groupId, gameId) })
+    val viewModel: TeamFeedbackViewModel =
+        koinViewModel(key = "team-feedback/$groupId/$gameId", parameters = { parametersOf(groupId, gameId) })
     val state by viewModel.state.collectAsStateWithLifecycle()
     RefreshWhenVisible { viewModel.onIntent(TeamFeedbackIntent.Refresh) }
     ObserveAsEvents(viewModel.effects) { effect ->
@@ -113,7 +114,12 @@ fun TeamFeedbackRoot(
 }
 
 @Composable
-internal fun TeamFeedbackScreen(state: TeamFeedbackState, onIntent: (TeamFeedbackIntent) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+internal fun TeamFeedbackScreen(
+    state: TeamFeedbackState,
+    onIntent: (TeamFeedbackIntent) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val metrics = SaqzTheme.metrics
     Column(modifier.fillMaxSize().background(SaqzTheme.colors.background).testTag(TeamFeedbackTags.Screen)) {
         SaqzTopAppBar(title = stringResource(Res.string.teams_feedback_title), onBack = onBack)
@@ -121,7 +127,11 @@ internal fun TeamFeedbackScreen(state: TeamFeedbackState, onIntent: (TeamFeedbac
             state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { SaqzSpinner() }
             state.done != null -> FeedbackDone(state.done, onBack)
             state.closed -> Column(Modifier.fillMaxSize().padding(metrics.horizontalPadding)) {
-                SaqzEmptyState(title = stringResource(Res.string.teams_feedback_closed), action = stringResource(Res.string.teams_feedback_back), onAction = onBack)
+                SaqzEmptyState(
+                    title = stringResource(Res.string.teams_feedback_closed),
+                    action = stringResource(Res.string.teams_feedback_back),
+                    onAction = onBack,
+                )
             }
             state.loadFailed -> Column(Modifier.fillMaxSize().padding(metrics.horizontalPadding)) {
                 SaqzEmptyState(
@@ -136,12 +146,13 @@ internal fun TeamFeedbackScreen(state: TeamFeedbackState, onIntent: (TeamFeedbac
 }
 
 @Composable
-private fun FeedbackForm(state: TeamFeedbackState, onIntent: (TeamFeedbackIntent) -> Unit, modifier: Modifier) {
+private fun FeedbackForm(state: TeamFeedbackState, onIntent: (TeamFeedbackIntent) -> Unit, modifier: Modifier = Modifier) {
     val metrics = SaqzTheme.metrics
     val colors = SaqzTheme.colors
     Column(modifier.fillMaxWidth()) {
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = metrics.horizontalPadding, vertical = metrics.blockGap),
+            Modifier.weight(1f).verticalScroll(rememberScrollState())
+                .padding(horizontal = metrics.horizontalPadding, vertical = metrics.blockGap),
             verticalArrangement = Arrangement.spacedBy(metrics.sectionGap),
         ) {
             SaqzHeroCard(kicker = state.header.ifEmpty { null }, title = stringResource(Res.string.teams_feedback_question)) {
@@ -177,7 +188,7 @@ private fun FeedbackForm(state: TeamFeedbackState, onIntent: (TeamFeedbackIntent
             if (state.balanced != null && state.ratedPlayers.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(metrics.subGrid)) {
                     SaqzSectionHeader(stringResource(Res.string.teams_feedback_outliers))
-                    Text(stringResource(Res.string.teams_feedback_outliers_hint), style = SaqzTheme.typography.support, color = colors.textSecondary)
+                    SupportText(stringResource(Res.string.teams_feedback_outliers_hint))
                     SaqzCard(padded = false) {
                         state.ratedPlayers.forEachIndexed { index, player ->
                             OutlierRow(player, state.outliers[player.key], index > 0, onIntent)
@@ -188,7 +199,7 @@ private fun FeedbackForm(state: TeamFeedbackState, onIntent: (TeamFeedbackIntent
             if (state.balanced != null && state.unknownPlayers.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(metrics.subGrid)) {
                     SaqzSectionHeader(stringResource(Res.string.teams_feedback_unknown))
-                    Text(stringResource(Res.string.teams_feedback_unknown_hint), style = SaqzTheme.typography.support, color = colors.textSecondary)
+                    SupportText(stringResource(Res.string.teams_feedback_unknown_hint))
                     SaqzCard(padded = false) {
                         state.unknownPlayers.forEachIndexed { index, player ->
                             SaqzMemberRow(
@@ -210,7 +221,10 @@ private fun FeedbackForm(state: TeamFeedbackState, onIntent: (TeamFeedbackIntent
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().background(colors.surface).padding(metrics.horizontalPadding), verticalArrangement = Arrangement.spacedBy(metrics.subGrid)) {
+        Column(
+            Modifier.fillMaxWidth().background(colors.surface).padding(metrics.horizontalPadding),
+            verticalArrangement = Arrangement.spacedBy(metrics.subGrid),
+        ) {
             if (state.sendFailed) {
                 Text(stringResource(Res.string.teams_feedback_failed), style = SaqzTheme.typography.support, color = colors.errorForeground)
             }
@@ -287,7 +301,12 @@ private fun FeedbackDone(done: TeamFeedbackDone, onBack: () -> Unit) {
         SaqzHeroCard(kicker = null, title = stringResource(Res.string.teams_feedback_done_title)) {
             lines.forEach { Text(it, style = SaqzTheme.typography.body, color = SaqzTheme.colors.onPrimary) }
         }
-        SaqzButton(stringResource(Res.string.teams_feedback_back), onBack, fullWidth = true, modifier = Modifier.testTag(TeamFeedbackTags.Back))
+        SaqzButton(
+            stringResource(Res.string.teams_feedback_back),
+            onBack,
+            fullWidth = true,
+            modifier = Modifier.testTag(TeamFeedbackTags.Back),
+        )
     }
 }
 
@@ -302,7 +321,13 @@ private fun TeamFeedbackPreview() = SaqzTheme {
             stronger = 2,
             weaker = 1,
             teams = listOf(
-                FeedbackTeam(1, listOf(FeedbackPlayer(PlayerKey("1", 0), "Ana Lima", null, true), FeedbackPlayer(PlayerKey("2", 1), "Léo", "Bia", false))),
+                FeedbackTeam(
+                    1,
+                    listOf(
+                        FeedbackPlayer(PlayerKey("1", 0), "Ana Lima", null, true),
+                        FeedbackPlayer(PlayerKey("2", 1), "Léo", "Bia", false),
+                    ),
+                ),
                 FeedbackTeam(2, listOf(FeedbackPlayer(PlayerKey("3", 0), "Bruno Prado", null, true))),
             ),
         ),

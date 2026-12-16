@@ -42,7 +42,7 @@ class GroupMembersViewModel(
     private val blocks: BlockedPeopleRepository,
     private val trialAccess: GroupTrialAccessPort? = null,
     /** SORT-001: fichas do sorteio; sem a porta (teste antigo) a lista não marca quem está sem ficha. */
-    private val teamsGateway: br.com.saqz.groups.domain.teams.TeamsGateway? = null,
+    private val teamsGateway: br.com.saqz.groups.domain.teams.TeamCardsGateway? = null,
 ) : MviViewModel<GroupMembersState, GroupMembersIntent, GroupMembersEffect>(GroupMembersState()) {
 
     private var loadGeneration = 0
@@ -68,7 +68,6 @@ class GroupMembersViewModel(
     override fun handleIntent(intent: GroupMembersIntent) {
         when (intent) {
             GroupMembersIntent.Retry -> load()
-            GroupMembersIntent.RateUnrated -> if (state.value.unratedCount > 0) emit(GroupMembersEffect.RateUnrated(groupId))
             GroupMembersIntent.Refresh -> refresh()
             is GroupMembersIntent.UpdateQuery -> {
                 update { it.copy(query = intent.value) }
@@ -151,6 +150,8 @@ class GroupMembersViewModel(
             }
             val viewerRole = group.role
             feeDefault = group.financeDefaults.monthlyFeeDefault()
+            // SORT-001: quem está sem ficha do sorteio; a guarda de geração logo abaixo também cobre esta leitura.
+            val unrated = unratedMembers(group)
             val ownProfile = when (val result = athleteGateway.ownProfile()) {
                 is SaqzResult.Failure -> {
                     showFailure(generation, result.error.toUiError(), softRefresh)
@@ -186,17 +187,8 @@ class GroupMembersViewModel(
                     null
                 }
             }
-            if (loadedRoster != null) roster = loadedRoster
+            if (loadedRoster != null) roster = markUnrated(loadedRoster, unrated)
             if (loadedRequests != null) requests = loadedRequests
-            // SORT-001: quem está sem ficha do sorteio, só para quem avalia (dono e admins) no vôlei de quadra.
-            val court = group.profile?.modality == br.com.saqz.groups.domain.group.GroupModality.COURT_VOLLEYBALL
-            val unrated = if (canManageAthletes && court) {
-                (teamsGateway?.cards(GroupId(groupId)) as? SaqzResult.Success)?.value?.unrated?.map { it.userId }?.toSet()
-            } else {
-                null
-            }
-            if (generation != loadGeneration) return@launch
-            if (unrated != null) roster = roster.map { it.copy(noCard = it.id in unrated) }
             val requestsFailed = requestsResult is SaqzResult.Failure
             update {
                 it.copy(
@@ -207,13 +199,24 @@ class GroupMembersViewModel(
                     requestsFailed = keepWhenSoft(softRefresh, requestsFailed, it.requestsFailed),
                     totalCount = roster.size,
                     adminCount = roster.count(MemberUi::isAdmin),
-                    unratedCount = if (unrated != null) roster.count { member -> member.noCard } else it.unratedCount,
+                    unratedCount = roster.count(MemberUi::noCard),
                 ).withRequests(requests, canManageAthletes)
             }
             project()
         }
         job.invokeOnCompletion { if (generation == loadGeneration) loadInFlight = false }
     }
+
+    /** SORT-001: quem está sem ficha do sorteio, só para quem avalia (dono e admins) no vôlei de quadra. */
+    private suspend fun unratedMembers(group: br.com.saqz.groups.domain.group.Group): Set<String> {
+        val evaluates = group.role == GroupRole.OWNER || group.role == GroupRole.ADMIN
+        val court = group.profile?.modality == br.com.saqz.groups.domain.group.GroupModality.COURT_VOLLEYBALL
+        val gateway = teamsGateway?.takeIf { evaluates && court } ?: return emptySet()
+        val cards = gateway.cards(GroupId(groupId)) as? SaqzResult.Success ?: return emptySet()
+        return cards.value.unrated.map { it.userId }.toSet()
+    }
+
+    private fun markUnrated(members: List<MemberUi>, unrated: Set<String>) = members.map { it.copy(noCard = it.id in unrated) }
 
     private sealed interface RosterOutcome {
         data class Loaded(val members: List<MemberUi>) : RosterOutcome
