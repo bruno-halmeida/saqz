@@ -61,6 +61,11 @@ import br.com.saqz.groups.domain.group.GroupRole
 import br.com.saqz.groups.presentation.GroupUiError
 import br.com.saqz.groups.presentation.ui.SubscriptionRequiredDialog
 import br.com.saqz.groups.resources.Res
+import br.com.saqz.groups.resources.teams_gender
+import br.com.saqz.groups.resources.teams_gender_female
+import br.com.saqz.groups.resources.teams_gender_male
+import br.com.saqz.groups.resources.teams_member_editor_card
+import br.com.saqz.groups.resources.teams_member_editor_card_open
 import br.com.saqz.groups.resources.member_editor_absences
 import br.com.saqz.groups.resources.member_editor_admin
 import br.com.saqz.groups.resources.member_editor_admin_hint
@@ -137,6 +142,9 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 object MemberEditorTags {
+    const val GenderFemale = "member-editor-gender-female"
+    const val GenderMale = "member-editor-gender-male"
+    const val SkillCard = "member-editor-skill-card"
     const val Screen = "member-editor-screen"
     const val Nickname = "member-editor-nickname"
     const val Height = "member-editor-height"
@@ -361,6 +369,40 @@ private fun MemberEditorAttributes(
             onSelect = { onIntent(MemberEditorIntent.LevelSelected(it)) },
             tag = MemberEditorTags::level,
         )
+        if (state.isMixed) {
+            // SORT-001: só para repartir as mulheres no sorteio; nunca deduzido pelo nome.
+            Text(
+                text = stringResource(Res.string.teams_gender),
+                style = SaqzTheme.typography.support.copy(fontWeight = FontWeight.SemiBold),
+                color = SaqzTheme.colors.textPrimary,
+            )
+            SaqzSegmented(
+                options = listOf(stringResource(Res.string.teams_gender_female), stringResource(Res.string.teams_gender_male)),
+                selected = when (state.gender) {
+                    br.com.saqz.groups.domain.athlete.AthleteGender.FEMALE -> 0
+                    br.com.saqz.groups.domain.athlete.AthleteGender.MALE -> 1
+                    null -> -1
+                },
+                onSelect = {
+                    onIntent(
+                        MemberEditorIntent.GenderSelected(
+                            if (it == 0) br.com.saqz.groups.domain.athlete.AthleteGender.FEMALE else br.com.saqz.groups.domain.athlete.AthleteGender.MALE,
+                        ),
+                    )
+                },
+                optionTags = listOf(MemberEditorTags.GenderFemale, MemberEditorTags.GenderMale),
+            )
+        }
+        if (state.isCourt) {
+            PickerRow(
+                label = stringResource(Res.string.teams_member_editor_card),
+                value = "",
+                placeholder = stringResource(Res.string.teams_member_editor_card_open),
+                errorText = null,
+                tag = MemberEditorTags.SkillCard,
+                onClick = { if (state.operation == null) onIntent(MemberEditorIntent.OpenSkillCard) },
+            )
+        }
         Spacer(Modifier.size(metrics.subGrid))
     }
 }

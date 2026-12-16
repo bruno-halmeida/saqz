@@ -102,6 +102,8 @@ class GameDetailViewModel(
     private val whatsAppAvailability: WhatsAppAvailability? = null,
     /** PROM-010: a diária do avulso na espera (pagamento antecipado); sem a porta, a caixa mostra só o valor do jogo. */
     private val athleteFinance: br.com.saqz.groups.domain.finance.AthleteFinanceGateway? = null,
+    /** SORT-002 a SORT-005: os times do jogo; sem a porta (teste antigo) a seção não aparece. */
+    private val teamsGateway: br.com.saqz.groups.domain.teams.TeamsGateway? = null,
 ) : MviViewModel<GameDetailState, GameDetailIntent, GameDetailEffect>(GameDetailState()) {
     private var loadGeneration = 0
     private var promotionGeneration = 0
@@ -180,6 +182,8 @@ class GameDetailViewModel(
                 update { it.copy(gameMenuOpen = false) }
                 emit(GameDetailEffect.OpenEditor)
             }
+            GameDetailIntent.OpenTeamDraw -> if (state.value.teams?.canManage == true) emit(GameDetailEffect.OpenTeamDraw)
+            GameDetailIntent.OpenTeamFeedback -> if (state.value.teams?.feedbackPending == true) emit(GameDetailEffect.OpenTeamFeedback)
             GameDetailIntent.OpenHistory -> if (state.value.hasGameMenu) {
                 update { it.copy(gameMenuOpen = false) }
                 emit(GameDetailEffect.OpenHistory(state.value.hero?.historySubtitle.orEmpty()))
@@ -422,6 +426,9 @@ class GameDetailViewModel(
                             groupPixKey = groupResult.value.group.profile?.pixKey?.takeIf(String::isNotBlank)
                             groupReceivablesActive = groupResult.value.group.receivablesActive
                             if (groupResult.value.group.role != GroupRole.ATHLETE) loadWhatsApp(generation)
+                            if (groupResult.value.group.profile?.modality == br.com.saqz.groups.domain.group.GroupModality.COURT_VOLLEYBALL) {
+                                loadTeams(generation)
+                            }
                             loadAttendance(
                                 generation,
                                 gameResult.value.game,
@@ -441,6 +448,36 @@ class GameDetailViewModel(
             if (generation == loadGeneration) {
                 loadInFlight = false
                 update { it.copy(isRefreshing = false) }
+            }
+        }
+    }
+
+    /** Times do jogo em paralelo com a lista (SORT-004). Falha mantém o que estava na tela. */
+    private fun loadTeams(generation: Int) {
+        val gateway = teamsGateway ?: return
+        viewModelScope.launch {
+            val result = gateway.teams(GroupId(groupId), gameId) as? SaqzResult.Success ?: return@launch
+            if (generation != loadGeneration) return@launch
+            val value = result.value
+            val draw = value.draw
+            val status = when {
+                draw == null -> GameTeamsStatus.None
+                draw.published -> GameTeamsStatus.Published
+                else -> GameTeamsStatus.Draft
+            }
+            val teams = draw?.takeIf { it.published }?.teams.orEmpty().map { team ->
+                GameTeamUi(team.number, team.players.map { GameTeamPlayerUi(it.displayName, it.key.memberId, it.key.guestSeq) })
+            }
+            update {
+                it.copy(
+                    teams = GameTeamsUi(
+                        canManage = value.canManage,
+                        status = status,
+                        teams = teams,
+                        canDraw = value.canManage && value.setup?.open == true,
+                        feedbackPending = value.feedbackPending,
+                    ),
+                )
             }
         }
     }

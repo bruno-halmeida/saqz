@@ -65,6 +65,8 @@ data class MemberEditorState(
     val subscriptionRequired: Boolean = false,
     /** Distingue "o teste terminou" de "o plano não está ativo" no título da folha. */
     val trialEnded: Boolean = false,
+    /** SORT-001: gênero no grupo (só aparece no misto); nulo = não informado. */
+    val gender: br.com.saqz.groups.domain.athlete.AthleteGender? = null,
 ) {
     val effectiveMonthlyFeeCents: Long? get() = monthlyFeeOverrideCents ?: defaultMonthlyFeeCents
     val effectiveMonthlyDueDay: Int? get() = monthlyDueDayOverride ?: defaultMonthlyDueDay
@@ -80,6 +82,7 @@ data class MemberEditorState(
     /** Dono nunca sai; admin só o dono remove (SAI-003). `canManageRoles` é o dono quem vê. */
     val canRemove: Boolean get() = !isOwner && (role != GroupRole.ADMIN || canManageRoles)
     val isCourt: Boolean get() = modality == GroupModality.COURT_VOLLEYBALL
+    val isMixed: Boolean get() = composition == GroupComposition.MIXED
 }
 
 sealed interface MemberEditorIntent {
@@ -107,6 +110,9 @@ sealed interface MemberEditorIntent {
     data object DismissRemove : MemberEditorIntent
     data object ConfirmRemove : MemberEditorIntent
     data object DismissSubscriptionRequired : MemberEditorIntent
+    data class GenderSelected(val value: br.com.saqz.groups.domain.athlete.AthleteGender) : MemberEditorIntent
+    /** SORT-001: "Ficha do sorteio". */
+    data object OpenSkillCard : MemberEditorIntent
 }
 
 /** Chave "Isenção da mensalidade" e a confirmação dela (DEB-115). */
@@ -114,5 +120,6 @@ sealed interface MemberEditorExemptionIntent : MemberEditorIntent
 
 sealed interface MemberEditorEffect {
     data object Close : MemberEditorEffect
+    data class OpenSkillCard(val mixed: Boolean) : MemberEditorEffect
     data object Removed : MemberEditorEffect
 }

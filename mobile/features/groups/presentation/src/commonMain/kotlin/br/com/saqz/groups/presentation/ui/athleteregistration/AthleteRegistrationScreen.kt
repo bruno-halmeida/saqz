@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
+import br.com.saqz.designsystem.SaqzSegmented
 import br.com.saqz.designsystem.SaqzButton
 import br.com.saqz.designsystem.SaqzCard
 import br.com.saqz.designsystem.SaqzChoiceChip
@@ -45,6 +46,10 @@ import br.com.saqz.groups.presentation.athleteregistration.AthleteRegistrationIn
 import br.com.saqz.groups.presentation.athleteregistration.AthleteRegistrationState
 import br.com.saqz.groups.presentation.ui.components.GroupFormCard
 import br.com.saqz.groups.resources.Res
+import br.com.saqz.groups.resources.teams_gender
+import br.com.saqz.groups.resources.teams_gender_female
+import br.com.saqz.groups.resources.teams_gender_hint
+import br.com.saqz.groups.resources.teams_gender_male
 import br.com.saqz.groups.resources.athlete_registration_beach_lead
 import br.com.saqz.groups.resources.athlete_registration_city_unknown
 import br.com.saqz.groups.resources.athlete_registration_court_position
@@ -99,6 +104,8 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 object AthleteRegistrationTags {
+    const val GenderFemale = "athlete-registration-gender-female"
+    const val GenderMale = "athlete-registration-gender-male"
     const val Screen = "athlete-registration-screen"
     const val Nickname = "athlete-registration-nickname"
     const val Position = "athlete-registration-position"
@@ -273,6 +280,26 @@ private fun AthleteCourtSections(
             onSelect = { onIntent(AthleteRegistrationIntent.LevelSelected(it)) },
             modifier = Modifier.testTag(AthleteRegistrationTags.Level),
         )
+    }
+    if (state.asksGender) {
+        GroupFormCard(title = stringResource(Res.string.teams_gender), hint = stringResource(Res.string.teams_gender_hint)) {
+            SaqzSegmented(
+                options = listOf(stringResource(Res.string.teams_gender_female), stringResource(Res.string.teams_gender_male)),
+                selected = when (state.gender) {
+                    br.com.saqz.groups.domain.athlete.AthleteGender.FEMALE -> 0
+                    br.com.saqz.groups.domain.athlete.AthleteGender.MALE -> 1
+                    null -> -1
+                },
+                onSelect = {
+                    onIntent(
+                        AthleteRegistrationIntent.GenderSelected(
+                            if (it == 0) br.com.saqz.groups.domain.athlete.AthleteGender.FEMALE else br.com.saqz.groups.domain.athlete.AthleteGender.MALE,
+                        ),
+                    )
+                },
+                optionTags = listOf(AthleteRegistrationTags.GenderFemale, AthleteRegistrationTags.GenderMale),
+            )
+        }
     }
     GroupFormCard(
         title = stringResource(Res.string.athlete_registration_height),

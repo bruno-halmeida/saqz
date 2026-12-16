@@ -32,6 +32,8 @@ fun HomeRoot(
     onOpenMembers: (String) -> Unit = {},
     onOpenCashbox: (String) -> Unit = {},
     onOpenGameSettlement: (String, String) -> Unit = { _, _ -> },
+    /** SORT-005: o pós-jogo do dono. */
+    onOpenTeamFeedback: (groupId: String, gameId: String) -> Unit = { _, _ -> },
     onOpenGameEditor: (String) -> Unit = {},
     onOpenInvite: (String) -> Unit = {},
     onOpenNotifications: () -> Unit = {},
@@ -59,6 +61,7 @@ fun HomeRoot(
             is HomeEffect.OpenMembers -> onOpenMembers(effect.groupId)
             is HomeEffect.OpenCashbox -> onOpenCashbox(effect.groupId)
             is HomeEffect.OpenGameSettlement -> onOpenGameSettlement(effect.groupId, effect.gameId)
+            is HomeEffect.OpenTeamFeedback -> onOpenTeamFeedback(effect.groupId, effect.gameId)
             is HomeEffect.OpenGameEditor -> onOpenGameEditor(effect.groupId)
             is HomeEffect.OpenInvite -> onOpenInvite(effect.groupId)
             // VUL-202: mesma ligação do 2f e do caixa — copiar é área de transferência,

@@ -22,6 +22,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
 import br.com.saqz.designsystem.SaqzButton
 import br.com.saqz.designsystem.SaqzButtonVariant
+import br.com.saqz.designsystem.SaqzCard
+import br.com.saqz.designsystem.SaqzCardTone
 import br.com.saqz.designsystem.SaqzDivider
 import br.com.saqz.designsystem.SaqzIcon
 import br.com.saqz.designsystem.SaqzIcons
@@ -50,6 +52,8 @@ import br.com.saqz.groups.presentation.members.memberCount
 import br.com.saqz.groups.presentation.ui.GroupLoadFailure
 import br.com.saqz.groups.presentation.ui.SubscriptionRequiredDialog
 import br.com.saqz.groups.resources.Res
+import br.com.saqz.groups.resources.teams_members_banner
+import br.com.saqz.groups.resources.teams_members_banner_action
 import br.com.saqz.groups.resources.group_invite_approved_toast
 import br.com.saqz.groups.resources.group_invite_rejected_toast
 import br.com.saqz.groups.resources.group_members_action_denied
@@ -64,6 +68,8 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 internal object GroupMembersTags {
+    const val Unrated = "group-members-unrated"
+    const val RateUnrated = "group-members-rate-unrated"
     const val Search = "group-members-search"
     const val Invite = "group-members-invite"
     const val Sheet = "group-members-sheet"
@@ -144,6 +150,24 @@ fun GroupMembersScreen(
                         invitedCount = invitees.invitees.size.takeIf { invitees.visible && it > 0 },
                         onSelect = { onIntent(GroupMembersIntent.SelectFilter(it)) },
                     )
+                }
+                if (state.unratedCount > 0 && !state.isLoading) {
+                    item(key = "unrated") {
+                        SaqzCard(tone = SaqzCardTone.Soft, modifier = Modifier.testTag(GroupMembersTags.Unrated)) {
+                            Text(
+                                text = pluralStringResource(Res.plurals.teams_members_banner, state.unratedCount, state.unratedCount),
+                                style = SaqzTheme.typography.body,
+                                color = SaqzTheme.colors.textPrimary,
+                            )
+                            SaqzButton(
+                                stringResource(Res.string.teams_members_banner_action),
+                                { onIntent(GroupMembersIntent.RateUnrated) },
+                                variant = SaqzButtonVariant.Secondary,
+                                fullWidth = true,
+                                modifier = Modifier.testTag(GroupMembersTags.RateUnrated),
+                            )
+                        }
+                    }
                 }
                 if (state.actionFailed) {
                     item(key = "action-failed") {

@@ -121,6 +121,7 @@
     <string name="teams_members_no_card">Sem ficha</string>
     <string name="teams_member_editor_card">Ficha do sorteio</string>
     <string name="teams_member_editor_card_none">Sem ficha</string>
+    <string name="teams_member_editor_card_open">Ver e editar as notas</string>
     <string name="teams_member_editor_card_value">Força %1$s</string>
 
     <string name="teams_home_title">Os times ficaram equilibrados?</string>

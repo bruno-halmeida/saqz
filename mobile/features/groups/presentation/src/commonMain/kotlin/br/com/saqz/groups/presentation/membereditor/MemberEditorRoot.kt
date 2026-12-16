@@ -13,6 +13,8 @@ fun MemberEditorRoot(
     userId: String,
     onBack: () -> Unit,
     onRemove: () -> Unit,
+    /** SORT-001: a ficha do sorteio desta pessoa. */
+    onOpenSkillCard: (mixed: Boolean) -> Unit = {},
     viewModel: MemberEditorViewModel = koinViewModel(
         key = "member-editor/$groupId/$userId",
         parameters = { parametersOf(groupId, userId) },
@@ -23,6 +25,7 @@ fun MemberEditorRoot(
         when (effect) {
             MemberEditorEffect.Close -> onBack()
             MemberEditorEffect.Removed -> onRemove()
+            is MemberEditorEffect.OpenSkillCard -> onOpenSkillCard(effect.mixed)
         }
     }
     MemberEditorScreen(state = state, onIntent = viewModel::onIntent, onBack = onBack)

@@ -60,6 +60,8 @@ import br.com.saqz.groups.presentation.home.HomeState
 import br.com.saqz.groups.presentation.home.HomeToast
 import br.com.saqz.groups.presentation.home.HomeWaitlistKind
 import br.com.saqz.groups.resources.Res
+import br.com.saqz.groups.resources.teams_home_action
+import br.com.saqz.groups.resources.teams_home_title
 import br.com.saqz.groups.resources.home_error_message
 import br.com.saqz.groups.resources.home_error_title
 import br.com.saqz.groups.resources.home_admin_group_chip
@@ -84,6 +86,7 @@ import br.com.saqz.groups.resources.home_toast_map_failed
 import org.jetbrains.compose.resources.stringResource
 
 internal object HomeTags {
+    fun teamFeedback(gameId: String) = "home-team-feedback-$gameId"
     const val Content = "home-content"
     const val Error = "home-error"
     const val Loading = "home-loading"
@@ -269,6 +272,8 @@ private fun HomeBody(
 ) {
     val firstAccess = member?.firstAccess == true
     if (state.ownerTrialEnded) HomeTrialEndedNotice() else trialProgress()
+    // SORT-005: o pós-jogo do dono, por 7 dias depois do fim do jogo com times divulgados.
+    state.teamFeedback.forEach { HomeTeamFeedbackCard(it, onIntent) }
     member?.pendingRequests?.forEach {
         HomePendingRequestNotice(it, cancelEnabled = !state.cancelingEntry, onIntent = onIntent)
     }
@@ -682,4 +687,21 @@ private fun HomeOrganizerPreview() = SaqzTheme {
         ),
         onIntent = {},
     )
+}
+
+/** SORT-005: "Os times ficaram equilibrados?" no azul da marca, com o botão branco. */
+@Composable
+private fun HomeTeamFeedbackCard(prompt: br.com.saqz.groups.presentation.home.HomeTeamFeedbackUi, onIntent: (HomeIntent) -> Unit) {
+    br.com.saqz.designsystem.SaqzHeroCard(
+        kicker = prompt.meta,
+        title = stringResource(Res.string.teams_home_title),
+        modifier = Modifier.testTag(HomeTags.teamFeedback(prompt.gameId)),
+    ) {
+        br.com.saqz.designsystem.SaqzButton(
+            stringResource(Res.string.teams_home_action),
+            { onIntent(HomeIntent.OpenTeamFeedback(prompt.groupId, prompt.gameId)) },
+            variant = br.com.saqz.designsystem.SaqzButtonVariant.Inverse,
+            fullWidth = true,
+        )
+    }
 }

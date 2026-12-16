@@ -41,6 +41,7 @@ import br.com.saqz.groups.domain.home.HomeReadModel
 import br.com.saqz.groups.domain.home.HomeUpcomingGame
 import br.com.saqz.groups.presentation.game.waitlistBellLabel
 import br.com.saqz.groups.presentation.game.gameDateLabel
+import br.com.saqz.groups.presentation.game.gameMenuTitle
 import br.com.saqz.groups.presentation.game.gamePrioritySentence
 import br.com.saqz.groups.presentation.game.gamePriorityShort
 import br.com.saqz.groups.presentation.game.gameHeroDisplay
@@ -188,6 +189,7 @@ class HomeViewModel(
 
     override fun handleIntent(intent: HomeIntent) {
         when (intent) {
+            is HomeIntent.OpenTeamFeedback -> emit(HomeEffect.OpenTeamFeedback(intent.groupId, intent.gameId))
             HomeIntent.Retry -> {
                 autoRetry.reset()
                 load()
@@ -372,8 +374,16 @@ class HomeViewModel(
                         // cada bloco, não só no retorno da rede.
                         val ownCharges = homeResult.value.ownCharges?.toUi()
                         if (generation < loadGeneration) return@launch
+                        val teamFeedback = homeResult.value.teamFeedback.map { prompt ->
+                            val day = runCatching { kotlinx.datetime.LocalDate.parse(prompt.localDate) }.getOrNull()
+                                ?.let { date -> date.gameMenuTitle() }
+                                ?.replaceFirstChar { c -> c.lowercase() }
+                            HomeTeamFeedbackUi(prompt.groupId, prompt.gameId, listOfNotNull(prompt.groupName, day).joinToString(" · "))
+                        }
+                        if (generation < loadGeneration) return@launch
                         update {
                             it.copy(
+                                teamFeedback = teamFeedback,
                                 isLoading = false,
                                 loadFailed = false,
                                 error = null,

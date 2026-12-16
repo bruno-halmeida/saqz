@@ -39,6 +39,15 @@ class NotificationPushPayloadTest {
         assertFalse(push.copy(channel = "FIRST_MEMBER", gameId = null).offersAttendanceActions())
     }
 
+    @Test fun `SORT-005 team feedback notice opens the question without attendance actions`() {
+        val feedback = push.copy(channel = "FIRST_MEMBER", eventKind = "TEAM_FEEDBACK", positions = true)
+        assertFalse(feedback.offersAttendanceActions())
+        assertFalse("gameId" in feedback.data())
+        assertFalse("positions" in feedback.data())
+        assertEquals("00000000-0000-0000-0000-000000000002", feedback.data()["settleGameId"])
+        assertEquals("TEAM_FEEDBACK", feedback.data()["eventKind"])
+    }
+
     @Test fun `cancelled game notice leaves without attendance actions and without the game`() {
         val cancelled = push.copy(channel = "NOTICE")
         assertFalse(cancelled.offersAttendanceActions())

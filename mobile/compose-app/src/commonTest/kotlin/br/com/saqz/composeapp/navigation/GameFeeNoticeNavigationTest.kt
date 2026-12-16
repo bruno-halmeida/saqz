@@ -16,4 +16,11 @@ class GameFeeNoticeNavigationTest {
         assertNull(gameFeeNoticeDestination("SOMETHING_ELSE", "ceret"))
         assertNull(gameFeeNoticeDestination("GAME_FEE_UNDEFINED", null))
     }
+
+    @Test
+    fun teamFeedbackNoticeOpensTheQuestionOfThatGame() {
+        assertEquals(GroupsRoute.TeamFeedback("ceret", "jogo"), teamFeedbackDestination("TEAM_FEEDBACK", "ceret", "jogo"))
+        assertEquals(null, teamFeedbackDestination("GAME_FEE_UNDEFINED", "ceret", "jogo"))
+        assertEquals(null, teamFeedbackDestination("TEAM_FEEDBACK", "ceret", null))
+    }
 }

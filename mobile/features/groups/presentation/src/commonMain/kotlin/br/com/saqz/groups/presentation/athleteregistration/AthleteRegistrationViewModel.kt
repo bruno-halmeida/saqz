@@ -40,6 +40,7 @@ class AthleteRegistrationViewModel(
             }
             is AthleteRegistrationIntent.PositionSelected -> selectPosition(intent.value)
             is AthleteRegistrationIntent.SecondaryPositionSelected -> selectSecondaryPosition(intent.value)
+            is AthleteRegistrationIntent.GenderSelected -> update { it.copy(gender = intent.value, error = null) }
             is AthleteRegistrationIntent.LevelSelected -> {
                 savedState[KEY_LEVEL] = intent.value.name
                 update { it.copy(level = intent.value, error = null) }
@@ -95,6 +96,7 @@ class AthleteRegistrationViewModel(
                     level = membership.level,
                     preferredSide = membership.preferredSide,
                     heightCm = membership.heightCm,
+                    gender = membership.gender,
                     isEditing = membership.level != null || membership.position != null ||
                         membership.preferredSide != null,
                 ).restoreDraft(savedState)
@@ -176,6 +178,7 @@ class AthleteRegistrationViewModel(
                 level = current.level,
                 preferredSide = current.preferredSide.takeUnless { current.isCourt },
                 heightCm = heightCm.takeIf { current.isCourt },
+                gender = current.gender.takeIf { current.asksGender },
             )
             val failure = if (pendingRequest) {
                 (athleteGateway.saveEntryRequestProfile(command) as? SaqzResult.Failure)?.error

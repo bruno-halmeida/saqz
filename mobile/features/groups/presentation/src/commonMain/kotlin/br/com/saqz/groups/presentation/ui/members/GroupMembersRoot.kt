@@ -44,6 +44,8 @@ fun GroupMembersRoot(
     onOpenProfile: (String) -> Unit,
     onOpenMemberEditor: (String) -> Unit,
     onOpenInvite: (String) -> Unit,
+    /** SORT-001: "Avaliar" quem está sem ficha, uma a uma. */
+    onRateUnrated: (groupId: String) -> Unit = {},
     modifier: Modifier = Modifier,
     onOpenMonthlyInvite: (String) -> Unit = {},
     /** Quem está no automático (FIN-012); `null` sem recebimento pelo app ou antes da rota existir. */
@@ -75,6 +77,7 @@ fun GroupMembersRoot(
             is GroupMembersEffect.OpenMemberProfile -> onOpenProfile(effect.memberId)
             is GroupMembersEffect.OpenMemberEditor -> onOpenMemberEditor(effect.memberId)
             is GroupMembersEffect.OpenInvite -> onOpenInvite(effect.groupId)
+            is GroupMembersEffect.RateUnrated -> onRateUnrated(effect.groupId)
             is GroupMembersEffect.ReportMember -> moderation.onIntent(
                 ModerationIntent.StartReport(
                     ReportTargetUi(effect.groupId, ReportTargetType.USER, effect.memberId, effect.name),

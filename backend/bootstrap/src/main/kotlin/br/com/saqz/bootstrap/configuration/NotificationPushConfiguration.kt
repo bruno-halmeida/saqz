@@ -96,7 +96,14 @@ fun NotificationPush.offersAttendanceActions() = carriesGame() && channel != "FI
  * Aviso (NOTICE) com jogo é o cancelamento: sem presença para responder. Os apps 1.0.4 a 1.0.7 decidem os botões
  * (Android) e a categoria (iOS) pelo `gameId` dos dados, então ele não vai; o toque abre a central, onde o aviso tem "Abrir".
  */
-fun NotificationPush.carriesGame() = gameId != null && channel != "NOTICE"
+fun NotificationPush.carriesGame() = gameId != null && channel != "NOTICE" && !teamFeedback()
+
+/**
+ * Pós-jogo do sorteio de times (SORT-005): o jogo vai em `settleGameId`, de onde o app novo abre a pergunta; em `gameId`
+ * poria os botões de presença num jogo que já acabou. O app antigo ignora `settleGameId` fora do canal PAYMENT e abre a
+ * central, onde o aviso também está.
+ */
+fun NotificationPush.teamFeedback() = eventKind == "TEAM_FEEDBACK"
 
 /** Categoria APNs registrada no app iOS com as ações "Confirmar" / "Não vou". */
 const val ATTENDANCE_CATEGORY = "SAQZ_ATTENDANCE"
@@ -125,7 +132,7 @@ fun NotificationPush.data(): Map<String, String> = buildMap {
     // Aditivo: o Android agrupa os avisos de pagamento pelo mesmo `thread`; app antigo ignora.
     thread?.let { put("thread", it) }
     // Aditivo: o toque abre o pagamento daquele jogo ou mensalidade (o mesmo destino do link /acerto).
-    settleGameId?.let { put("settleGameId", it.toString()) }
+    (settleGameId ?: gameId?.takeIf { teamFeedback() })?.let { put("settleGameId", it.toString()) }
     settleBillingMonth?.let { put("settleBillingMonth", it.toString().take(7)) }
     paymentKind?.let { put("paymentKind", it) }
     // Aditivo (DEB-146): `GAME_FEE_UNDEFINED` leva o app novo ao "Valor por jogo"; o antigo abre o grupo.

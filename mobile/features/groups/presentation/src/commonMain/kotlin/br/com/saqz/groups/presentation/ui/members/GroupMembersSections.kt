@@ -47,6 +47,7 @@ import br.com.saqz.groups.resources.members_autopay_pix
 import br.com.saqz.groups.resources.members_autopay_refused
 import br.com.saqz.groups.presentation.members.sheetActions
 import br.com.saqz.groups.resources.Res
+import br.com.saqz.groups.resources.teams_members_no_card
 import br.com.saqz.groups.resources.group_invitees_filter
 import br.com.saqz.groups.resources.group_member_cancel
 import br.com.saqz.groups.resources.group_member_edit
@@ -254,11 +255,13 @@ internal fun GroupMemberListSection(
 @Composable
 private fun GroupMemberRow(member: MemberUi, onOpen: (String) -> Unit, autopay: MemberAutopayUi? = null, autopayKnown: Boolean = false) {
     // Mensalista fora do automático (e sem isenção) "paga no Pix" (Gestor-Membros).
-    val meta = if (autopayKnown && autopay == null && member.monthly && !member.exempt) {
+    val baseMeta = if (autopayKnown && autopay == null && member.monthly && !member.exempt) {
         "${member.meta} · ${stringResource(Res.string.members_autopay_pix)}"
     } else {
         member.meta
     }
+    // SORT-001: quem está sem ficha do sorteio, para quem avalia.
+    val meta = if (member.noCard) "$baseMeta · ${stringResource(Res.string.teams_members_no_card)}" else baseMeta
     val dismissKeyboard = rememberSaqzDismissKeyboard()
     SaqzMemberRow(
         // TODO(VUL-96): o export escreve o "· você" em peso 400 e `textSecondary`, e o

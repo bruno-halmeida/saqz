@@ -99,7 +99,7 @@ fun groupsPresentationModule(): Module = module {
     // Uma lista de bloqueados para o app inteiro: o bloqueio feito no perfil some com o aviso na thread.
     singleOf(::BlockedPeopleRepository)
     viewModelOf(::ModerationViewModel)
-    viewModel { params -> GroupMembersViewModel(params.get(), get(), get(), get(), get(), get(), getOrNull()) }
+    viewModel { params -> GroupMembersViewModel(params.get(), get(), get(), get(), get(), get(), getOrNull(), getOrNull()) }
     viewModel { params -> br.com.saqz.groups.presentation.members.GroupInviteesViewModel(params.get(), get()) }
     viewModel { params ->
         br.com.saqz.groups.presentation.monthlyinvite.MonthlyInviteViewModel(params.get(), get(), get(), get(), get(), get())
@@ -154,4 +154,5 @@ private fun org.koin.core.scope.Scope.gameDetailViewModel(params: org.koin.core.
     whatsApp = getOrNull(),
     whatsAppAvailability = getOrNull(),
     athleteFinance = getOrNull(),
+    teamsGateway = getOrNull(),
 )

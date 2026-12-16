@@ -43,7 +43,13 @@ data class HomeState(
     /** Pedido de entrada que a pessoa está prestes a cancelar; != null abre a confirmação. */
     val cancelEntryCandidate: HomePendingRequestUi? = null,
     val cancelingEntry: Boolean = false,
+    /** SORT-005: "Os times ficaram equilibrados?" de cada jogo que espera o dono (7 dias depois do fim). */
+    val teamFeedback: List<HomeTeamFeedbackUi> = emptyList(),
 )
+
+/** Cartão do pós-jogo do dono; [meta] = "Vôlei do CERET · jogo de terça, 15/12". */
+@Immutable
+data class HomeTeamFeedbackUi(val groupId: String, val gameId: String, val meta: String)
 
 /**
  * O aviso permanente (banner) e a seção da Home saem do mesmo bloco: [bannerText] é o
@@ -279,6 +285,9 @@ data class HomeAdminReadModelUi(
 sealed interface HomeIntent {
     data object Retry : HomeIntent
 
+    /** SORT-005: "Responder" do cartão do pós-jogo. */
+    data class OpenTeamFeedback(val groupId: String, val gameId: String) : HomeIntent
+
     /**
      * Recarga por baixo, sem esqueleto nem tela de erro: é a volta ao app (VUL-202). O que
      * mudou lá fora — o admin baixando a cobrança — só chega por aqui.
@@ -330,6 +339,7 @@ sealed interface HomeCancelEntryIntent : HomeIntent
 
 sealed interface HomeEffect {
     data object OpenGroups : HomeEffect
+    data class OpenTeamFeedback(val groupId: String, val gameId: String) : HomeEffect
     data object OpenNotifications : HomeEffect
     data class OpenGroup(val groupId: String) : HomeEffect
     data class OpenGame(val groupId: String, val gameId: String) : HomeEffect

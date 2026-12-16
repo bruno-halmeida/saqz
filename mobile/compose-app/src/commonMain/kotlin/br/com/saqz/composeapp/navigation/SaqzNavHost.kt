@@ -507,7 +507,10 @@ internal fun SaqzNavHost(
             // "Vou" do push de jogo com posições: a tela de posição, que abre o jogo depois de confirmar (DEB-107).
             // Avisos do recebimento (canal PAYMENT): ver `paymentPushDestination`.
             val gameFeeNotice = gameFeeNoticeDestination(opened.eventKind, groupId)
-            if (gameFeeNotice != null) {
+            val teamFeedback = teamFeedbackDestination(opened.eventKind, groupId, opened.settleGameId ?: gameId)
+            if (teamFeedback != null) {
+                backStack.add(teamFeedback)
+            } else if (gameFeeNotice != null) {
                 backStack.add(gameFeeNotice)
             } else if (opened.channel == PAYMENT_CHANNEL && groupId != null) {
                 backStack.add(paymentPushDestination(opened, groupId, state.session.administers(groupId)))
@@ -692,6 +695,7 @@ internal fun SaqzNavHost(
                                 },
                                 onOpenMembers = { backStack.add(GroupsRoute.Members(it)) },
                                 onOpenCashbox = { backStack.add(FinanceRoute.GroupCashbox(it)) },
+                                onOpenTeamFeedback = { groupId, gameId -> backStack.add(GroupsRoute.TeamFeedback(groupId, gameId)) },
                                 onOpenGameSettlement = { groupId, gameId ->
                                     backStack.add(FinanceRoute.GameSettlement(groupId, gameId))
                                 },
@@ -1267,6 +1271,7 @@ internal fun SaqzNavHost(
                         userId = route.userId,
                         onBack = pop,
                         onRemove = pop,
+                        onOpenSkillCard = { mixed -> backStack.add(GroupsRoute.SkillCard(route.groupId, userId = route.userId, mixed = mixed)) },
                     )
                 }
                 entry<FinanceRoute.OwnMonthlyPayments> {
@@ -1316,7 +1321,10 @@ internal fun SaqzNavHost(
                 entry<GroupsRoute.Notifications> { route ->
                     br.com.saqz.groups.presentation.communication.NotificationCenterRoot(route.settings, onBack = pop) { effect ->
                         val gameFeeNotice = gameFeeNoticeDestination(effect.eventKind, effect.groupId)
-                        if (gameFeeNotice != null) {
+                        val teamFeedback = teamFeedbackDestination(effect.eventKind, effect.groupId, effect.gameId)
+                        if (teamFeedback != null) {
+                            backStack.add(teamFeedback)
+                        } else if (gameFeeNotice != null) {
                             backStack.add(gameFeeNotice)
                         } else if (effect.channel == br.com.saqz.groups.domain.communication.CommunicationChannel.ENTRY_REQUEST) {
                             // Pedido para entrar: abre Convidar, onde ficam os pedidos para aprovar.
@@ -1349,6 +1357,7 @@ internal fun SaqzNavHost(
                             backStack.add(GroupsRoute.Invite(groupId))
                         },
                         onOpenMonthlyInvite = { groupId -> backStack.add(GroupsRoute.MonthlyInvite(groupId)) },
+                        onRateUnrated = { groupId -> backStack.add(GroupsRoute.SkillCard(groupId, mode = "Sequence")) },
                         autopay = if (receipts.configurationEntryAvailable) {
                             rememberMemberAutopay(route.groupId)?.mapValues { (_, status) ->
                                 if (status == MemberAutopayStatus.ACTIVE) MemberAutopayUi.Active else MemberAutopayUi.Refused
@@ -1498,6 +1507,8 @@ internal fun SaqzNavHost(
                         },
                         // PROM-010: o mesmo Pagar do grupo (Minhas cobranças).
                         onPay = { groupId, groupName -> backStack.add(AthleteChargesRoute(groupId, groupName)) },
+                        onOpenTeamDraw = { backStack.add(GroupsRoute.TeamDraw(route.groupId, route.gameId)) },
+                        onOpenTeamFeedback = { backStack.add(GroupsRoute.TeamFeedback(route.groupId, route.gameId)) },
                     )
                 }
             },

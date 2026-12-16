@@ -199,6 +199,8 @@ private fun GameDetailContent(state: GameDetailState, onIntent: (GameDetailInten
                 modifier = Modifier.padding(SaqzTheme.metrics.horizontalPadding),
             )
         }
+        // SORT-004/005: times divulgados, o sortear do gestor e a pergunta do pós-jogo do dono.
+        GameTeamsSection(state, onIntent, Modifier.padding(SaqzTheme.metrics.horizontalPadding))
         // Rascunho não tem placar nem lista: ninguém respondeu a um jogo que ninguém vê.
         if (tabs.isNotEmpty()) {
             Column(Modifier.fillMaxWidth().testTag(GameDetailTags.List)) {

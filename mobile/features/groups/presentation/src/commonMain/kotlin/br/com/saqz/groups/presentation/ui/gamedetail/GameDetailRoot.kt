@@ -30,6 +30,10 @@ fun GameDetailRoot(
     onOpenHistory: (String) -> Unit = {},
     /** PROM-010: o Pagar do avulso na espera (recebimento pelo app ativo), com o grupo. */
     onPay: (groupId: String, groupName: String) -> Unit = { _, _ -> },
+    /** SORT-002: sortear ou mexer nos times. */
+    onOpenTeamDraw: () -> Unit = {},
+    /** SORT-005: pós-jogo do dono. */
+    onOpenTeamFeedback: () -> Unit = {},
     mapPort: GroupMapPort = koinInject(),
     viewModel: GameDetailViewModel = koinViewModel(
         key = "game-detail/$groupId/$gameId",
@@ -50,6 +54,8 @@ fun GameDetailRoot(
             // Copiar o Pix é área de transferência, não destino (como no grupo).
             is GameDetailEffect.CopyPix -> clipboard.setText(AnnotatedString(effect.key))
             is GameDetailEffect.OpenPayment -> onPay(effect.groupId, effect.groupName)
+            GameDetailEffect.OpenTeamDraw -> onOpenTeamDraw()
+            GameDetailEffect.OpenTeamFeedback -> onOpenTeamFeedback()
             // O mesmo caminho do "Ver no mapa" do grupo: falhar deixa o aviso colado na linha da quadra.
             is GameDetailEffect.OpenMap -> mapPort.open(venueMapUrl(effect.address)) { opened ->
                 if (!opened) viewModel.onIntent(GameDetailIntent.MapOpenFailed)

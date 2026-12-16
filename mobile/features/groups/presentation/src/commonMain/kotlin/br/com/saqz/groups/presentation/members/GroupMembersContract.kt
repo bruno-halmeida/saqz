@@ -46,6 +46,8 @@ data class MemberUi(
     /** Mensalista e isento: o filtro de tipo e o "N de M no automático" do recebimento pelo app. */
     val monthly: Boolean = false,
     val exempt: Boolean = false,
+    /** SORT-001: sem ficha do sorteio (só dono e admins veem). */
+    val noCard: Boolean = false,
 ) {
     val visiblePhoto: MemberPhoto? get() = photo.takeUnless { isBlocked }
 }
@@ -109,6 +111,8 @@ data class GroupMembersState(
     val actionFailed: Boolean = false,
     /** O servidor negou a ação (403): hoje só acontece ao remover um admin sem ser o dono. */
     val actionDenied: Boolean = false,
+    /** SORT-001: quantos membros estão sem ficha do sorteio (só dono e admins, vôlei de quadra). */
+    val unratedCount: Int = 0,
 )
 
 /**
@@ -158,6 +162,9 @@ private fun MemberUi.moderationActions(): List<GroupMemberAction> = if (isSelf) 
 sealed interface GroupMembersIntent {
     data object Retry : GroupMembersIntent
 
+    /** SORT-001: "Avaliar" do aviso de quem está sem ficha. */
+    data object RateUnrated : GroupMembersIntent
+
     /** Volta à tela: recarga por baixo, sem esqueleto nem tela de erro. */
     data object Refresh : GroupMembersIntent
 
@@ -202,6 +209,9 @@ sealed interface GroupMembersIntent {
 }
 
 sealed interface GroupMembersEffect {
+    /** SORT-001: avaliar, uma a uma, quem está sem ficha. */
+    data class RateUnrated(val groupId: String) : GroupMembersEffect
+
     data class OpenMemberProfile(val memberId: String) : GroupMembersEffect
 
     /** Fluxo 3 (3g). */

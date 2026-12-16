@@ -41,6 +41,8 @@ class GroupMembersViewModel(
     private val entryRequestGateway: GroupEntryRequestGateway,
     private val blocks: BlockedPeopleRepository,
     private val trialAccess: GroupTrialAccessPort? = null,
+    /** SORT-001: fichas do sorteio; sem a porta (teste antigo) a lista não marca quem está sem ficha. */
+    private val teamsGateway: br.com.saqz.groups.domain.teams.TeamsGateway? = null,
 ) : MviViewModel<GroupMembersState, GroupMembersIntent, GroupMembersEffect>(GroupMembersState()) {
 
     private var loadGeneration = 0
@@ -66,6 +68,7 @@ class GroupMembersViewModel(
     override fun handleIntent(intent: GroupMembersIntent) {
         when (intent) {
             GroupMembersIntent.Retry -> load()
+            GroupMembersIntent.RateUnrated -> if (state.value.unratedCount > 0) emit(GroupMembersEffect.RateUnrated(groupId))
             GroupMembersIntent.Refresh -> refresh()
             is GroupMembersIntent.UpdateQuery -> {
                 update { it.copy(query = intent.value) }
@@ -185,6 +188,15 @@ class GroupMembersViewModel(
             }
             if (loadedRoster != null) roster = loadedRoster
             if (loadedRequests != null) requests = loadedRequests
+            // SORT-001: quem está sem ficha do sorteio, só para quem avalia (dono e admins) no vôlei de quadra.
+            val court = group.profile?.modality == br.com.saqz.groups.domain.group.GroupModality.COURT_VOLLEYBALL
+            val unrated = if (canManageAthletes && court) {
+                (teamsGateway?.cards(GroupId(groupId)) as? SaqzResult.Success)?.value?.unrated?.map { it.userId }?.toSet()
+            } else {
+                null
+            }
+            if (generation != loadGeneration) return@launch
+            if (unrated != null) roster = roster.map { it.copy(noCard = it.id in unrated) }
             val requestsFailed = requestsResult is SaqzResult.Failure
             update {
                 it.copy(
@@ -195,6 +207,7 @@ class GroupMembersViewModel(
                     requestsFailed = keepWhenSoft(softRefresh, requestsFailed, it.requestsFailed),
                     totalCount = roster.size,
                     adminCount = roster.count(MemberUi::isAdmin),
+                    unratedCount = if (unrated != null) roster.count { member -> member.noCard } else it.unratedCount,
                 ).withRequests(requests, canManageAthletes)
             }
             project()

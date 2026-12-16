@@ -32,8 +32,13 @@ data class AthleteRegistrationState(
     val isEditing: Boolean = false,
     /** Pedido de entrada ainda sem aprovação: o cadastro fica guardado no pedido, não num vínculo. */
     val isPendingRequest: Boolean = false,
+    /** SORT-001: gênero no grupo misto, opcional; o organizador também pode completar. */
+    val gender: br.com.saqz.groups.domain.athlete.AthleteGender? = null,
 ) {
     val isCourt: Boolean get() = modality == GroupModality.COURT_VOLLEYBALL
+
+    /** O gênero só aparece no grupo misto de quadra, para quem já é do grupo (o pedido de entrada não o guarda). */
+    val asksGender: Boolean get() = isCourt && composition == GroupComposition.MIXED && !isPendingRequest
 }
 
 sealed interface AthleteRegistrationIntent {
@@ -43,6 +48,7 @@ sealed interface AthleteRegistrationIntent {
     data class SecondaryPositionSelected(val value: AthletePosition) : AthleteRegistrationIntent
     data class LevelSelected(val value: AthleteLevel) : AthleteRegistrationIntent
     data class PreferredSideSelected(val value: AthletePreferredSide) : AthleteRegistrationIntent
+    data class GenderSelected(val value: br.com.saqz.groups.domain.athlete.AthleteGender) : AthleteRegistrationIntent
     /** Altura em cm vinda do seletor; `null` limpa. */
     data class HeightSelected(val value: Int?) : AthleteRegistrationIntent
     data object Save : AthleteRegistrationIntent

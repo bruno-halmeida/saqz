@@ -60,6 +60,8 @@ class MemberEditorViewModel(
                 savedState[KEY_SECONDARY_POSITION] = intent.value?.name
                 update { it.copy(secondaryPosition = intent.value, error = null) }
             }
+            is MemberEditorIntent.GenderSelected -> update { it.copy(gender = intent.value, error = null) }
+            MemberEditorIntent.OpenSkillCard -> if (state.value.isCourt) emit(MemberEditorEffect.OpenSkillCard(state.value.isMixed))
             is MemberEditorIntent.LevelSelected -> {
                 savedState[KEY_LEVEL] = intent.value?.name
                 update { it.copy(level = intent.value, error = null) }
@@ -192,6 +194,7 @@ class MemberEditorViewModel(
                 level = entry.level,
                 preferredSide = entry.preferredSide,
                 heightCm = entry.heightCm,
+                gender = entry.gender,
                 membershipType = entry.membershipType,
                 persistedMembershipType = entry.membershipType,
                 hasPendingMonthly = hasPendingMonthly,
@@ -350,6 +353,7 @@ class MemberEditorViewModel(
                     level = athlete.level,
                     preferredSide = athlete.preferredSide,
                     heightCm = athlete.heightCm,
+                    gender = athlete.gender ?: it.gender,
                     membershipType = athlete.membershipType,
                     persistedMembershipType = athlete.membershipType,
                     active = athlete.active,
@@ -466,6 +470,8 @@ private fun MemberEditorState.toUpdateCommand(groupId: String, userId: String) =
     monthlyDueDay = monthlyDueDayOverride,
     // Avulso não tem isenção; o backend zera de qualquer forma.
     monthlyFeeExempt = monthlyFeeExempt && membershipType == AthleteMembershipType.MENSALISTA,
+    // Só no misto; nulo não vai no corpo e o backend mantém o gravado (SORT-001).
+    gender = gender.takeIf { composition == br.com.saqz.groups.domain.group.GroupComposition.MIXED },
 )
 
 private fun AthleteRosterEntry.toBillingUpdateCommand(

@@ -86,6 +86,8 @@ data class GameDetailState(
     val settlementPending: Boolean? = null,
     /** PRES-016: "Marcar falta" e "Desfazer" do gestor no jogo encerrado. */
     val noShow: GameNoShowUi = GameNoShowUi(),
+    /** SORT-002 a SORT-005: os times do jogo; `null` fora do vôlei de quadra ou antes de carregar. */
+    val teams: GameTeamsUi? = null,
 ) {
     /** Quem foi marcado como falta: só o gestor recebe a marca, então para o atleta a lista é vazia. */
     val noShowRoster: List<GameDetailConfirmedUi> get() = confirmedRoster.filter { it.noShow }
@@ -150,6 +152,28 @@ data class GameDetailState(
 }
 
 enum class GameDetailTab { Going, Waiting, NoShow, Declined }
+
+/** O que a tela do jogo mostra do sorteio de times (SORT-004): nada, o rascunho do gestor ou os times divulgados. */
+enum class GameTeamsStatus { None, Draft, Published }
+
+@Immutable
+data class GameTeamPlayerUi(val name: String, val memberId: String, val guestSeq: Int)
+
+@Immutable
+data class GameTeamUi(val number: Int, val players: List<GameTeamPlayerUi>)
+
+@Immutable
+data class GameTeamsUi(
+    /** Dono e admins: sortear e mexer. */
+    val canManage: Boolean,
+    val status: GameTeamsStatus,
+    /** Os times divulgados, só com os nomes. */
+    val teams: List<GameTeamUi>,
+    /** Jogo publicado e gestor: o "Sortear times" aparece. */
+    val canDraw: Boolean,
+    /** Só o dono: o jogo terminou com times divulgados e espera "Os times ficaram equilibrados?". */
+    val feedbackPending: Boolean,
+)
 
 /** PRES-016 · "Faltou" no jogo encerrado (só gestor). */
 @Immutable
@@ -559,6 +583,12 @@ sealed interface GameDetailIntent {
 
     /** PRES-016: "Marcar falta" ([marked]) ou "Desfazer" na pessoa [rowId] do jogo encerrado. */
     data class SetNoShow(val rowId: String, val marked: Boolean) : GameDetailIntent
+
+    /** SORT-002: "Sortear times", "Ver times" ou "Mexer nos times" do gestor. */
+    data object OpenTeamDraw : GameDetailIntent
+
+    /** SORT-005: "Responder" do dono no jogo encerrado. */
+    data object OpenTeamFeedback : GameDetailIntent
 }
 sealed interface GameDetailEffect {
     data object OpenEditor : GameDetailEffect
@@ -579,4 +609,8 @@ sealed interface GameDetailEffect {
 
     /** PROM-010: o Pagar que já existe (recebimento pelo app ativo). */
     data class OpenPayment(val groupId: String, val groupName: String) : GameDetailEffect
+
+    data object OpenTeamDraw : GameDetailEffect
+
+    data object OpenTeamFeedback : GameDetailEffect
 }
