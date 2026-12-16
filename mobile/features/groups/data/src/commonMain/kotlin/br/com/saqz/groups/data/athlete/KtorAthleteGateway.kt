@@ -4,6 +4,7 @@ import br.com.saqz.domain.DataError
 import br.com.saqz.domain.GroupId
 import br.com.saqz.domain.SaqzResult
 import br.com.saqz.domain.ValidationDetails
+import br.com.saqz.groups.domain.athlete.AthleteGender
 import br.com.saqz.groups.domain.athlete.Athlete
 import br.com.saqz.groups.domain.athlete.AthleteError
 import br.com.saqz.groups.domain.athlete.AthleteFinancialStatus
@@ -51,6 +52,7 @@ private data class AthleteDto(
     val monthlyFeeCents: Long? = null,
     val monthlyDueDay: Int? = null,
     val monthlyFeeExempt: Boolean = false,
+    val gender: String? = null,
 )
 
 @Serializable
@@ -73,6 +75,7 @@ private data class RosterEntryDto(
     val monthlyFeeExempt: Boolean = false,
     val joinedAt: String = "",
     val photoTag: String? = null,
+    val gender: String? = null,
 )
 
 @Serializable
@@ -94,6 +97,7 @@ private data class OwnMembershipDto(
     val monthlyFeeCents: Long? = null,
     val monthlyDueDay: Int? = null,
     val joinedAt: String = "",
+    val gender: String? = null,
 )
 
 @Serializable
@@ -112,6 +116,8 @@ private data class UpdateOwnProfileRequestDto(
     val level: String?,
     val preferredSide: String?,
     val heightCm: Int?,
+    /** Ausente (nulo) mantém o gênero gravado (SORT-001). */
+    val gender: String? = null,
 )
 
 @Serializable
@@ -127,6 +133,8 @@ private data class UpdateAthleteRequestDto(
     val monthlyFeeCents: Long?,
     val monthlyDueDay: Int?,
     val monthlyFeeExempt: Boolean,
+    /** Ausente (nulo) mantém o gênero gravado (SORT-001). */
+    val gender: String? = null,
 )
 
 @Serializable
@@ -206,6 +214,7 @@ class KtorAthleteGateway(
                     level = command.level?.name,
                     preferredSide = command.preferredSide?.name,
                     heightCm = command.heightCm,
+                    gender = command.gender?.name,
                 ),
             ),
         ),
@@ -259,6 +268,7 @@ class KtorAthleteGateway(
                     monthlyFeeCents = command.monthlyFeeCents,
                     monthlyDueDay = command.monthlyDueDay,
                     monthlyFeeExempt = command.monthlyFeeExempt,
+                    gender = command.gender?.name,
                 ),
             ),
         ),
@@ -363,6 +373,7 @@ private fun RosterEntryDto.toDomain(): AthleteRosterEntry? {
         joinedAt = joinedAt,
         role = parsedRole,
         photoTag = photoTag?.takeIf(String::isNotBlank),
+        gender = gender?.let { enumOrNull<AthleteGender>(it) },
     )
 }
 
@@ -395,6 +406,7 @@ private fun AthleteDto.toDomain(): Athlete? {
         monthlyFeeCents = monthlyFeeCents,
         monthlyDueDay = monthlyDueDay,
         monthlyFeeExempt = monthlyFeeExempt,
+        gender = gender?.let { enumOrNull<AthleteGender>(it) },
     )
 }
 
@@ -427,6 +439,7 @@ private fun OwnMembershipDto.toDomain(): OwnAthleteMembership? {
         monthlyFeeCents = monthlyFeeCents,
         monthlyDueDay = monthlyDueDay,
         joinedAt = joinedAt,
+        gender = gender?.let { enumOrNull<AthleteGender>(it) },
     )
 }
 

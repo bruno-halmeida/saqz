@@ -17,6 +17,9 @@ enum class AthletePreferredSide { DIREITA, ESQUERDA, TANTO_FAZ }
 
 enum class AthleteMembershipType { MENSALISTA, AVULSO }
 
+/** Gênero no grupo (SORT-001): só reparte as mulheres no sorteio do grupo misto; o app nunca deduz pelo nome. */
+enum class AthleteGender { FEMALE, MALE }
+
 enum class AthleteFinancialStatus { EM_DIA, PENDENTE, DESCONHECIDO }
 
 data class AthleteRosterEntry(
@@ -41,6 +44,8 @@ data class AthleteRosterEntry(
     val role: GroupRole = GroupRole.ATHLETE,
     /** Resumo da foto de perfil (MEM-006); nulo sem foto ou quando quem olha bloqueou a pessoa. */
     val photoTag: String? = null,
+    /** Só dono e admins recebem (SORT-001). */
+    val gender: AthleteGender? = null,
 )
 
 data class AthleteRosterFilter(
@@ -66,6 +71,7 @@ data class Athlete(
     val monthlyFeeCents: Long? = null,
     val monthlyDueDay: Int? = null,
     val monthlyFeeExempt: Boolean = false,
+    val gender: AthleteGender? = null,
 )
 
 data class UpdateAthleteCommand(
@@ -83,6 +89,8 @@ data class UpdateAthleteCommand(
     val monthlyDueDay: Int? = null,
     /** Sempre enviado com o valor atual: o backend trata ausente como "mantém". */
     val monthlyFeeExempt: Boolean = false,
+    /** Nulo não vai no corpo: o backend mantém o gênero gravado. */
+    val gender: AthleteGender? = null,
 )
 
 data class UpdateOwnAthleteProfileCommand(
@@ -93,6 +101,8 @@ data class UpdateOwnAthleteProfileCommand(
     val level: AthleteLevel?,
     val preferredSide: AthletePreferredSide?,
     val heightCm: Int?,
+    /** Nulo não vai no corpo: o backend mantém o gênero gravado. */
+    val gender: AthleteGender? = null,
 )
 
 /** Cadastro de atleta guardado no pedido de entrada, antes de o organizador aprovar. */
@@ -138,6 +148,7 @@ data class OwnAthleteMembership(
     val monthlyFeeCents: Long? = null,
     val monthlyDueDay: Int? = null,
     val joinedAt: String = "",
+    val gender: AthleteGender? = null,
 )
 
 data class OwnAthleteProfile(

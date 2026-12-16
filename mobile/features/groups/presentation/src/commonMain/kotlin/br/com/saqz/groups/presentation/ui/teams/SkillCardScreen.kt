@@ -1,0 +1,268 @@
+package br.com.saqz.groups.presentation.ui.teams
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import br.com.saqz.designsystem.ObserveAsEvents
+import br.com.saqz.designsystem.SaqzButton
+import br.com.saqz.designsystem.SaqzButtonVariant
+import br.com.saqz.designsystem.SaqzCard
+import br.com.saqz.designsystem.SaqzChipTone
+import br.com.saqz.designsystem.SaqzEmptyState
+import br.com.saqz.designsystem.SaqzRatingDots
+import br.com.saqz.designsystem.SaqzSegmented
+import br.com.saqz.designsystem.SaqzSpinner
+import br.com.saqz.designsystem.SaqzStatusChip
+import br.com.saqz.designsystem.SaqzTextLink
+import br.com.saqz.designsystem.SaqzTopAppBar
+import br.com.saqz.designsystem.theme.SaqzTheme
+import br.com.saqz.groups.domain.athlete.AthleteGender
+import br.com.saqz.groups.domain.athlete.AthleteLevel
+import br.com.saqz.groups.domain.teams.TeamSkill
+import br.com.saqz.groups.domain.teams.TeamSkills
+import br.com.saqz.groups.presentation.teams.SkillCardEffect
+import br.com.saqz.groups.presentation.teams.SkillCardIntent
+import br.com.saqz.groups.presentation.teams.SkillCardMode
+import br.com.saqz.groups.presentation.teams.SkillCardState
+import br.com.saqz.groups.presentation.teams.SkillCardTarget
+import br.com.saqz.groups.presentation.teams.SkillCardViewModel
+import br.com.saqz.groups.resources.Res
+import br.com.saqz.groups.resources.member_editor_advanced
+import br.com.saqz.groups.resources.member_editor_beginner
+import br.com.saqz.groups.resources.member_editor_intermediate
+import br.com.saqz.groups.resources.teams_card_adjustment
+import br.com.saqz.groups.resources.teams_card_all_done
+import br.com.saqz.groups.resources.teams_card_clear
+import br.com.saqz.groups.resources.teams_card_guest
+import br.com.saqz.groups.resources.teams_card_guest_of
+import br.com.saqz.groups.resources.teams_card_hint
+import br.com.saqz.groups.resources.teams_card_level_hint
+import br.com.saqz.groups.resources.teams_card_load_failed
+import br.com.saqz.groups.resources.teams_card_no_rating
+import br.com.saqz.groups.resources.teams_card_progress
+import br.com.saqz.groups.resources.teams_card_retry
+import br.com.saqz.groups.resources.teams_card_save
+import br.com.saqz.groups.resources.teams_card_save_failed
+import br.com.saqz.groups.resources.teams_card_save_next
+import br.com.saqz.groups.resources.teams_card_skip
+import br.com.saqz.groups.resources.teams_card_title
+import br.com.saqz.groups.resources.teams_card_unknown_guest
+import br.com.saqz.groups.resources.teams_card_unknown_member
+import br.com.saqz.groups.resources.teams_card_updated
+import br.com.saqz.groups.resources.teams_feedback_back
+import br.com.saqz.groups.resources.teams_gender
+import br.com.saqz.groups.resources.teams_gender_female
+import br.com.saqz.groups.resources.teams_gender_hint
+import br.com.saqz.groups.resources.teams_gender_male
+import br.com.saqz.groups.resources.teams_skill_attack
+import br.com.saqz.groups.resources.teams_skill_block
+import br.com.saqz.groups.resources.teams_skill_defense
+import br.com.saqz.groups.resources.teams_skill_pass
+import br.com.saqz.groups.resources.teams_skill_serve
+import br.com.saqz.groups.resources.teams_skill_setting
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
+
+object SkillCardTags {
+    const val Screen = "skill-card"
+    const val Save = "skill-card-save"
+    const val Skip = "skill-card-skip"
+    const val Unknown = "skill-card-unknown"
+    const val Clear = "skill-card-clear"
+    const val Progress = "skill-card-progress"
+    const val Female = "skill-card-female"
+    const val Male = "skill-card-male"
+
+    fun skill(skill: TeamSkill) = "skill-card-${skill.name.lowercase()}"
+}
+
+internal val TeamSkill.label: StringResource
+    get() = when (this) {
+        TeamSkill.Attack -> Res.string.teams_skill_attack
+        TeamSkill.Defense -> Res.string.teams_skill_defense
+        TeamSkill.Block -> Res.string.teams_skill_block
+        TeamSkill.Setting -> Res.string.teams_skill_setting
+        TeamSkill.Pass -> Res.string.teams_skill_pass
+        TeamSkill.Serve -> Res.string.teams_skill_serve
+    }
+
+/** Ficha do sorteio (SORT-001). [target] diz quem avaliar e de onde a ficha foi aberta. */
+@Composable
+fun SkillCardRoot(target: SkillCardTarget, onDone: () -> Unit, onBack: () -> Unit) {
+    val key = "skill-card/${target.groupId}/${target.userId}/${target.guestName}/${target.mode}"
+    val viewModel: SkillCardViewModel = koinViewModel(key = key, parameters = { parametersOf(target) })
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    ObserveAsEvents(viewModel.effects) { effect ->
+        when (effect) {
+            SkillCardEffect.Done -> onDone()
+        }
+    }
+    SkillCardScreen(state, viewModel::onIntent, onBack)
+}
+
+@Composable
+internal fun SkillCardScreen(state: SkillCardState, onIntent: (SkillCardIntent) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val metrics = SaqzTheme.metrics
+    Column(modifier.fillMaxSize().background(SaqzTheme.colors.background).testTag(SkillCardTags.Screen)) {
+        SaqzTopAppBar(title = stringResource(Res.string.teams_card_title), onBack = onBack)
+        when {
+            state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { SaqzSpinner() }
+            state.allDone -> Column(Modifier.fillMaxSize().padding(metrics.horizontalPadding), verticalArrangement = Arrangement.spacedBy(metrics.blockGap)) {
+                SaqzEmptyState(title = stringResource(Res.string.teams_card_all_done))
+                SaqzButton(stringResource(Res.string.teams_feedback_back), onBack, fullWidth = true)
+            }
+            state.loadFailed -> Column(Modifier.fillMaxSize().padding(metrics.horizontalPadding), verticalArrangement = Arrangement.spacedBy(metrics.blockGap)) {
+                SaqzEmptyState(title = stringResource(Res.string.teams_card_load_failed))
+                SaqzButton(stringResource(Res.string.teams_card_retry), { onIntent(SkillCardIntent.Retry) }, fullWidth = true)
+            }
+            else -> SkillCardContent(state, onIntent, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun SkillCardContent(state: SkillCardState, onIntent: (SkillCardIntent) -> Unit, modifier: Modifier) {
+    val metrics = SaqzTheme.metrics
+    val colors = SaqzTheme.colors
+    Column(modifier.fillMaxWidth()) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState())
+                .padding(horizontal = metrics.horizontalPadding, vertical = metrics.blockGap),
+            verticalArrangement = Arrangement.spacedBy(metrics.sectionGap),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(metrics.subGrid)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(metrics.blockGap)) {
+                    Text(state.name, style = SaqzTheme.typography.title, color = colors.textPrimary, modifier = Modifier.weight(1f))
+                    if (state.mode == SkillCardMode.Sequence && state.total > 0) {
+                        SaqzStatusChip(
+                            stringResource(Res.string.teams_card_progress, state.position, state.total),
+                            tone = SaqzChipTone.Brand,
+                            modifier = Modifier.testTag(SkillCardTags.Progress),
+                        )
+                    }
+                }
+                val subtitle = when {
+                    state.guest -> state.hostName?.let { stringResource(Res.string.teams_card_guest_of, it) } ?: stringResource(Res.string.teams_card_guest)
+                    state.level != null -> stringResource(Res.string.teams_card_level_hint, stringResource(state.level.label()))
+                    else -> null
+                }
+                subtitle?.let { Text(it, style = SaqzTheme.typography.support, color = colors.textSecondary) }
+            }
+            Text(stringResource(Res.string.teams_card_hint), style = SaqzTheme.typography.body, color = colors.textSecondary)
+            SaqzCard {
+                TeamSkill.entries.forEach { skill ->
+                    val label = stringResource(skill.label)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, style = SaqzTheme.typography.body, color = colors.textPrimary, modifier = Modifier.weight(1f))
+                        SaqzRatingDots(
+                            value = state.skills?.of(skill),
+                            onSelect = { onIntent(SkillCardIntent.Rate(skill, it)) },
+                            label = label,
+                            enabled = !state.saving,
+                            tagPrefix = SkillCardTags.skill(skill),
+                        )
+                    }
+                }
+                if (state.skills == null) {
+                    Text(stringResource(Res.string.teams_card_no_rating), style = SaqzTheme.typography.support, color = colors.textSecondary)
+                }
+            }
+            if (state.showGender) {
+                Column(verticalArrangement = Arrangement.spacedBy(metrics.subGrid)) {
+                    Text(stringResource(Res.string.teams_gender), style = SaqzTheme.typography.subtitle, color = colors.textPrimary)
+                    SaqzSegmented(
+                        options = listOf(stringResource(Res.string.teams_gender_female), stringResource(Res.string.teams_gender_male)),
+                        selected = when (state.gender) {
+                            AthleteGender.FEMALE -> 0
+                            AthleteGender.MALE -> 1
+                            null -> -1
+                        },
+                        onSelect = { onIntent(SkillCardIntent.SelectGender(if (it == 0) AthleteGender.FEMALE else AthleteGender.MALE)) },
+                        optionTags = listOf(SkillCardTags.Female, SkillCardTags.Male),
+                    )
+                    Text(stringResource(Res.string.teams_gender_hint), style = SaqzTheme.typography.support, color = colors.textSecondary)
+                }
+            }
+            if (state.adjustment != 0.0) {
+                Text(stringResource(Res.string.teams_card_adjustment, signedTenths(state.adjustment)), style = SaqzTheme.typography.support, color = colors.textSecondary)
+            }
+            if (state.updatedBy != null && state.updatedAt != null) {
+                Text(stringResource(Res.string.teams_card_updated, state.updatedBy, state.updatedAt), style = SaqzTheme.typography.support, color = colors.textSecondary)
+            }
+            if (state.mode == SkillCardMode.Single && state.hadCard) {
+                SaqzTextLink(stringResource(Res.string.teams_card_clear), { onIntent(SkillCardIntent.Clear) }, modifier = Modifier.testTag(SkillCardTags.Clear))
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth().background(colors.surface).padding(metrics.horizontalPadding),
+            verticalArrangement = Arrangement.spacedBy(metrics.subGrid),
+        ) {
+            if (state.saveFailed) {
+                Text(stringResource(Res.string.teams_card_save_failed), style = SaqzTheme.typography.support, color = colors.errorForeground)
+            }
+            SaqzButton(
+                label = stringResource(if (state.mode == SkillCardMode.Sequence) Res.string.teams_card_save_next else Res.string.teams_card_save),
+                onClick = { onIntent(SkillCardIntent.Save) },
+                fullWidth = true,
+                loading = state.saving,
+                modifier = Modifier.testTag(SkillCardTags.Save),
+            )
+            when (state.mode) {
+                SkillCardMode.Sequence -> SaqzButton(
+                    stringResource(Res.string.teams_card_skip), { onIntent(SkillCardIntent.Skip) },
+                    variant = SaqzButtonVariant.Secondary, fullWidth = true, enabled = !state.saving, modifier = Modifier.testTag(SkillCardTags.Skip),
+                )
+                SkillCardMode.Quick -> SaqzButton(
+                    stringResource(if (state.guest) Res.string.teams_card_unknown_guest else Res.string.teams_card_unknown_member),
+                    { onIntent(SkillCardIntent.Unknown) },
+                    variant = SaqzButtonVariant.Secondary, fullWidth = true, enabled = !state.saving, modifier = Modifier.testTag(SkillCardTags.Unknown),
+                )
+                SkillCardMode.Single -> Unit
+            }
+        }
+    }
+}
+
+private fun AthleteLevel.label(): StringResource = when (this) {
+    AthleteLevel.INICIANTE -> Res.string.member_editor_beginner
+    AthleteLevel.INTERMEDIARIO -> Res.string.member_editor_intermediate
+    AthleteLevel.AVANCADO -> Res.string.member_editor_advanced
+}
+
+/** "+0,2" / "−0,3" */
+internal fun signedTenths(value: Double): String {
+    val tenths = kotlin.math.round(kotlin.math.abs(value) * 10).toInt()
+    val sign = if (value > 0) "+" else if (value < 0) "−" else ""
+    return "$sign${tenths / 10},${tenths % 10}"
+}
+
+
+@Preview
+@Composable
+private fun SkillCardPreview() = SaqzTheme {
+    SkillCardScreen(
+        SkillCardState(
+            isLoading = false, mode = SkillCardMode.Sequence, name = "Ana Lima", level = AthleteLevel.INTERMEDIARIO, showGender = true,
+            gender = AthleteGender.FEMALE, skills = TeamSkills(2, 4, 2, 5, 4, 3), position = 3, total = 8,
+        ),
+        {},
+        {},
+    )
+}

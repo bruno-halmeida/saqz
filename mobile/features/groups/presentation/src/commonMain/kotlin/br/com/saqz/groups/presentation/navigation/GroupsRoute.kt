@@ -111,6 +111,29 @@ sealed interface GroupsRoute : NavKey {
     /** Avisos e lembretes no grupo do WhatsApp: configurações avançadas do gestor. */
     @Serializable
     data class WhatsApp(val groupId: String) : GroupsRoute
+
+    /** SORT-002: sortear os times do jogo (dono e admins). */
+    @Serializable
+    data class TeamDraw(val groupId: String, val gameId: String) : GroupsRoute
+
+    /**
+     * SORT-001: ficha do sorteio. [userId] = membro; [guestName] = convidado (com [hostName] e [guestGender]).
+     * [mode] é o nome de `SkillCardMode` (Single, Sequence ou Quick); [mixed] mostra o gênero.
+     */
+    @Serializable
+    data class SkillCard(
+        val groupId: String,
+        val userId: String? = null,
+        val guestName: String? = null,
+        val hostName: String? = null,
+        val guestGender: String? = null,
+        val mixed: Boolean = false,
+        val mode: String = "Single",
+    ) : GroupsRoute
+
+    /** SORT-005: "Os times ficaram equilibrados?" do dono. */
+    @Serializable
+    data class TeamFeedback(val groupId: String, val gameId: String) : GroupsRoute
 }
 
 @Serializable

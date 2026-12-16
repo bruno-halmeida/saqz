@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sorteio de times (SORT-001 a SORT-005). -->
+<resources>
+    <string name="teams_skill_attack">Ataque</string>
+    <string name="teams_skill_defense">Defesa</string>
+    <string name="teams_skill_block">Bloqueio</string>
+    <string name="teams_skill_setting">Levantamento</string>
+    <string name="teams_skill_pass">Passe</string>
+    <string name="teams_skill_serve">Saque</string>
+
+    <string name="teams_gender">Gênero</string>
+    <string name="teams_gender_female">Feminino</string>
+    <string name="teams_gender_male">Masculino</string>
+    <string name="teams_gender_hint">Só para repartir as mulheres entre os times.</string>
+
+    <string name="teams_card_title">Ficha do sorteio</string>
+    <string name="teams_card_hint">3 é a média do grupo. Mexa só no que foge dela.</string>
+    <string name="teams_card_level_hint">Nível marcado pela pessoa: %1$s</string>
+    <string name="teams_card_guest_of">Convidado(a) de %1$s</string>
+    <string name="teams_card_guest">Convidado(a)</string>
+    <string name="teams_card_no_rating">Sem ficha: entra pela média do grupo.</string>
+    <string name="teams_card_adjustment">Ajuste do app depois dos jogos: %1$s. Salvar a ficha zera o ajuste.</string>
+    <string name="teams_card_updated">Atualizada por %1$s em %2$s</string>
+    <string name="teams_card_save">Salvar ficha</string>
+    <string name="teams_card_save_next">Salvar e ir para a próxima</string>
+    <string name="teams_card_skip">Pular</string>
+    <string name="teams_card_progress">%1$d de %2$d</string>
+    <string name="teams_card_unknown_member">Não sei</string>
+    <string name="teams_card_unknown_guest">Não conheço</string>
+    <string name="teams_card_clear">Deixar sem ficha</string>
+    <string name="teams_card_save_failed">Não foi possível salvar a ficha. Tente de novo.</string>
+    <string name="teams_card_load_failed">Não foi possível carregar a ficha.</string>
+    <string name="teams_card_all_done">Todos os atletas já têm ficha.</string>
+    <string name="teams_card_retry">Tentar de novo</string>
+
+    <string name="teams_draw_title">Sortear times</string>
+    <string name="teams_draw_here">Quem está aqui</string>
+    <string name="teams_draw_here_hint">Desmarque quem não veio.</string>
+    <string name="teams_draw_teams">Times</string>
+    <string name="teams_draw_sizes">%1$d jogadores: %2$s</string>
+    <string name="teams_draw_unrated_title">Sem ficha</string>
+    <string name="teams_draw_unrated_hint">Sem nota, a pessoa entra pela média do grupo.</string>
+    <string name="teams_draw_rate">Avaliar</string>
+    <string name="teams_draw_average_tag">pela média</string>
+    <string name="teams_draw_guest_of">convidado(a) de %1$s</string>
+    <string name="teams_draw_button">Sortear times</string>
+    <string name="teams_draw_again">Sortear de novo</string>
+    <string name="teams_draw_publish">Divulgar times</string>
+    <string name="teams_draw_share">Enviar no WhatsApp</string>
+    <string name="teams_draw_change_list">Mudar quem joga</string>
+    <string name="teams_draw_draft_notice">Rascunho: só você e os admins veem.</string>
+    <string name="teams_draw_swap_hint">Toque em dois jogadores de times diferentes para trocar.</string>
+    <string name="teams_draw_published_notice">Divulgado: o grupo vê os times na tela do jogo.</string>
+    <string name="teams_draw_old_published">O grupo ainda vê os times divulgados antes. Divulgue para trocar.</string>
+    <string name="teams_draw_team">Time %1$d</string>
+    <string name="teams_draw_strength">Força %1$s</string>
+    <string name="teams_draw_setter">melhor levantamento</string>
+    <string name="teams_draw_late_tag">chegou depois</string>
+    <string name="teams_draw_late">Incluir quem chegou</string>
+    <string name="teams_draw_late_title">Quem chegou?</string>
+    <string name="teams_draw_late_empty">Todo mundo confirmado já está nos times.</string>
+    <string name="teams_draw_late_done">%1$s entrou no Time %2$d.</string>
+    <string name="teams_draw_move">Mover para o Time %1$d</string>
+    <string name="teams_draw_remove">Tirar dos times</string>
+    <string name="teams_draw_cancel">Cancelar</string>
+    <string name="teams_draw_conflict">Outra pessoa mexeu nos times. Recarregamos para você.</string>
+    <string name="teams_draw_closed">O jogo fechou: os times não mudam mais.</string>
+    <string name="teams_draw_failed">Não foi possível concluir. Tente de novo.</string>
+    <string name="teams_draw_min">Marque pelo menos 4 pessoas para sortear.</string>
+    <string name="teams_draw_swap_done">%1$s e %2$s trocaram de time.</string>
+    <string name="teams_draw_published_done">Times divulgados para o grupo.</string>
+    <string name="teams_draw_load_failed">Não foi possível carregar os times.</string>
+    <string name="teams_draw_selected">%1$s selecionado. Toque em alguém de outro time para trocar.</string>
+    <string name="teams_draw_share_title">Times · %1$s</string>
+    <string name="teams_draw_share_capacity">%1$d jogadores em %2$d times</string>
+    <string name="teams_draw_share_count">%1$d jogadores</string>
+    <string name="teams_draw_share_failed">Não foi possível abrir o compartilhamento.</string>
+    <string name="teams_draw_and">e</string>
+
+    <string name="teams_game_title">Times</string>
+    <string name="teams_game_draw_hint">Sorteie times equilibrados com as fichas do grupo.</string>
+    <string name="teams_game_draw_action">Sortear times</string>
+    <string name="teams_game_draft">Times sorteados, ainda não divulgados. Só você e os admins veem.</string>
+    <string name="teams_game_view_action">Ver times</string>
+    <string name="teams_game_edit_action">Mexer nos times</string>
+    <string name="teams_game_you">%1$s · você</string>
+    <string name="teams_game_feedback_title">Os times ficaram equilibrados?</string>
+    <string name="teams_game_feedback_body">Sua resposta ajusta os próximos sorteios.</string>
+    <string name="teams_game_feedback_action">Responder</string>
+
+    <string name="teams_feedback_title">Pós-jogo</string>
+    <string name="teams_feedback_question">Os times ficaram equilibrados?</string>
+    <string name="teams_feedback_yes">Sim</string>
+    <string name="teams_feedback_no">Não</string>
+    <string name="teams_feedback_stronger">Qual time foi o mais forte?</string>
+    <string name="teams_feedback_weaker">E o mais fraco?</string>
+    <string name="teams_feedback_outliers">Alguém jogou acima ou abaixo do esperado?</string>
+    <string name="teams_feedback_outliers_hint">Opcional. As notas de quem você apontar mudam 1 ponto.</string>
+    <string name="teams_feedback_above">Acima</string>
+    <string name="teams_feedback_below">Abaixo</string>
+    <string name="teams_feedback_unknown">Quem você não conhecia</string>
+    <string name="teams_feedback_unknown_hint">Jogaram pela média do grupo. Avalie para os próximos sorteios.</string>
+    <string name="teams_feedback_send">Enviar resposta</string>
+    <string name="teams_feedback_done_title">Valeu!</string>
+    <string name="teams_feedback_done_outliers">As notas de quem você apontou foram atualizadas.</string>
+    <string name="teams_feedback_done_balanced">Anotado. Os próximos sorteios seguem do mesmo jeito.</string>
+    <string name="teams_feedback_back">Voltar</string>
+    <string name="teams_feedback_closed">Esta pergunta já foi respondida ou passou do prazo.</string>
+    <string name="teams_feedback_failed">Não foi possível enviar. Tente de novo.</string>
+    <string name="teams_feedback_load_failed">Não foi possível carregar a pergunta.</string>
+    <plurals name="teams_feedback_done_adjusted">
+        <item quantity="one">O app ajustou a força de 1 atleta para os próximos sorteios.</item>
+        <item quantity="other">O app ajustou a força de %1$d atletas para os próximos sorteios.</item>
+    </plurals>
+
+    <plurals name="teams_members_banner">
+        <item quantity="one">1 atleta sem ficha para o sorteio</item>
+        <item quantity="other">%1$d atletas sem ficha para o sorteio</item>
+    </plurals>
+    <string name="teams_members_banner_action">Avaliar</string>
+    <string name="teams_members_no_card">Sem ficha</string>
+    <string name="teams_member_editor_card">Ficha do sorteio</string>
+    <string name="teams_member_editor_card_none">Sem ficha</string>
+    <string name="teams_member_editor_card_value">Força %1$s</string>
+
+    <string name="teams_home_title">Os times ficaram equilibrados?</string>
+    <string name="teams_home_meta">%1$s · jogo de %2$s</string>
+    <string name="teams_home_action">Responder</string>
+</resources>

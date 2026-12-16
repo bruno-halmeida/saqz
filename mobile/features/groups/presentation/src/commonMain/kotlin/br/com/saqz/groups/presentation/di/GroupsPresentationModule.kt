@@ -117,6 +117,10 @@ fun groupsPresentationModule(): Module = module {
     viewModel { params -> br.com.saqz.groups.presentation.communication.NotificationCenterViewModel(params.get(), get(), get()) }
     viewModel { params -> GroupScheduleViewModel(params.get(), get(), get()) }
     viewModel { params -> br.com.saqz.groups.presentation.pastgames.PastGamesViewModel(params.get(), get(), get()) }
+    // Sorteio de times (SORT-001 a SORT-005).
+    viewModel { params -> br.com.saqz.groups.presentation.teams.SkillCardViewModel(params.get(), get()) }
+    viewModel { params -> br.com.saqz.groups.presentation.teams.TeamDrawViewModel(params[0], params[1], get(), get(), get(), get()) }
+    viewModel { params -> br.com.saqz.groups.presentation.teams.TeamFeedbackViewModel(params[0], params[1], get(), get(), get()) }
     viewModel { params ->
         br.com.saqz.groups.presentation.attendancehistory.AttendanceHistoryViewModel(params[0], params[1], get())
     }

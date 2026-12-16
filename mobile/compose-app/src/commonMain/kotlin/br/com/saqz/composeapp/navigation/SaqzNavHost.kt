@@ -1384,6 +1384,50 @@ internal fun SaqzNavHost(
                         onOpenGame = { gameId -> backStack.add(GroupsRoute.GameDetail(route.groupId, gameId)) },
                     )
                 }
+                entry<GroupsRoute.TeamDraw> { route ->
+                    br.com.saqz.groups.presentation.ui.teams.TeamDrawRoot(
+                        groupId = route.groupId,
+                        gameId = route.gameId,
+                        onBack = pop,
+                        onRateMember = { userId, mixed ->
+                            backStack.add(GroupsRoute.SkillCard(route.groupId, userId = userId, mixed = mixed, mode = "Quick"))
+                        },
+                        onRateGuest = { name, host, gender, mixed ->
+                            backStack.add(
+                                GroupsRoute.SkillCard(route.groupId, guestName = name, hostName = host, guestGender = gender?.name, mixed = mixed, mode = "Quick"),
+                            )
+                        },
+                    )
+                }
+                entry<GroupsRoute.SkillCard> { route ->
+                    br.com.saqz.groups.presentation.ui.teams.SkillCardRoot(
+                        target = br.com.saqz.groups.presentation.teams.SkillCardTarget(
+                            groupId = route.groupId,
+                            userId = route.userId,
+                            guestName = route.guestName,
+                            hostName = route.hostName,
+                            guestGender = br.com.saqz.groups.domain.athlete.AthleteGender.entries.firstOrNull { it.name == route.guestGender },
+                            mixed = route.mixed,
+                            mode = br.com.saqz.groups.presentation.teams.SkillCardMode.entries.firstOrNull { it.name == route.mode }
+                                ?: br.com.saqz.groups.presentation.teams.SkillCardMode.Single,
+                        ),
+                        onDone = pop,
+                        onBack = pop,
+                    )
+                }
+                entry<GroupsRoute.TeamFeedback> { route ->
+                    br.com.saqz.groups.presentation.ui.teams.TeamFeedbackRoot(
+                        groupId = route.groupId,
+                        gameId = route.gameId,
+                        onBack = pop,
+                        onRateMember = { userId, mixed ->
+                            backStack.add(GroupsRoute.SkillCard(route.groupId, userId = userId, mixed = mixed, mode = "Quick"))
+                        },
+                        onRateGuest = { name, host, mixed ->
+                            backStack.add(GroupsRoute.SkillCard(route.groupId, guestName = name, hostName = host, mixed = mixed, mode = "Quick"))
+                        },
+                    )
+                }
                 entry<GroupsRoute.AttendanceHistory> { route ->
                     br.com.saqz.groups.presentation.ui.attendancehistory.AttendanceHistoryRoot(
                         groupId = route.groupId,

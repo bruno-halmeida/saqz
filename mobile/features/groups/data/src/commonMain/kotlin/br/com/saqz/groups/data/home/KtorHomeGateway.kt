@@ -196,10 +196,22 @@ internal data class HomeOwnChargesTransport(
 )
 
 @Serializable
+internal data class HomeTeamFeedbackTransport(
+    val groupId: String,
+    val groupName: String,
+    val gameId: String,
+    val startsAt: String,
+    val zoneId: String,
+    val localDate: String,
+)
+
+@Serializable
 internal data class HomeResponseTransport(
     val member: HomeMemberTransport,
     val admin: HomeAdminTransport?,
     val ownCharges: HomeOwnChargesTransport? = null,
+    /** SORT-005: campo novo; o servidor antigo não manda. */
+    val teamFeedback: List<HomeTeamFeedbackTransport> = emptyList(),
 )
 
 class KtorHomeGateway(
@@ -253,7 +265,14 @@ private fun HomeResponseTransport.toDomain(): HomeReadModel? {
         admin == null -> null
         else -> admin.toDomain()
     }
-    return HomeReadModel(member = memberDomain, admin = adminDomain, ownCharges = ownCharges?.toDomain())
+    return HomeReadModel(
+        member = memberDomain,
+        admin = adminDomain,
+        ownCharges = ownCharges?.toDomain(),
+        teamFeedback = teamFeedback.map {
+            br.com.saqz.groups.domain.home.HomeTeamFeedback(it.groupId, it.groupName, it.gameId, it.startsAt, it.zoneId, it.localDate)
+        },
+    )
 }
 
 /**

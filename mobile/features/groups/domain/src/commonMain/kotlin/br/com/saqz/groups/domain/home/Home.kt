@@ -176,6 +176,18 @@ data class HomeReadModel(
     val admin: HomeAdminReadModel?,
     /** `null` quando não há pendência nenhuma — é o que apaga aviso e seção. */
     val ownCharges: HomeOwnCharges? = null,
+    /** SORT-005: jogos com times divulgados esperando a resposta do dono, por 7 dias depois do fim. */
+    val teamFeedback: List<HomeTeamFeedback> = emptyList(),
+)
+
+/** "Os times ficaram equilibrados?" de um jogo, no cartão da Início do dono. */
+data class HomeTeamFeedback(
+    val groupId: String,
+    val groupName: String,
+    val gameId: String,
+    val startsAt: String,
+    val zoneId: String,
+    val localDate: String,
 )
 
 sealed interface HomeError : SaqzError {

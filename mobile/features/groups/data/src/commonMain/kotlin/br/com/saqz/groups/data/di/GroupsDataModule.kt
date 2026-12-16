@@ -62,6 +62,7 @@ fun groupsDataModule(): Module = module {
     single<GroupGateway> { get<KtorGroupGateway>() }
     single<GroupProfileGateway> { get<KtorGroupGateway>() }
     single<AthleteGateway> { KtorAthleteGateway(get()) }
+    single<br.com.saqz.groups.domain.teams.TeamsGateway> { br.com.saqz.groups.data.teams.KtorTeamsGateway(get()) }
     single<br.com.saqz.groups.domain.membership.MonthlyInviteGateway> {
         br.com.saqz.groups.data.invite.KtorMonthlyInviteGateway(get())
     }
