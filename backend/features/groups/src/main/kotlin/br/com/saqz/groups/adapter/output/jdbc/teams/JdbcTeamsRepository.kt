@@ -154,7 +154,7 @@ class JdbcTeamsRepository(dataSource: DataSource) : TeamsRepository {
             ON CONFLICT (group_id, user_id) WHERE user_id IS NOT NULL DO UPDATE SET ${upsertSet(change)}
             RETURNING id
             """.trimIndent(),
-        ).params(change).param("id", UUID.randomUUID()).param("group", groupId).param("user", userId)
+        ).cardParams(change).param("id", UUID.randomUUID()).param("group", groupId).param("user", userId)
             .query(UUID::class.java).single()
         event(id, change)
         return cards(groupId).first { it.id == id }
@@ -183,7 +183,7 @@ class JdbcTeamsRepository(dataSource: DataSource) : TeamsRepository {
                     guest_name = excluded.guest_name, guest_gender = excluded.guest_gender, ${upsertSet(change)}
                 RETURNING id
                 """.trimIndent(),
-            ).params(change).param("id", UUID.randomUUID()).param("group", groupId).param("key", guestKey)
+            ).cardParams(change).param("id", UUID.randomUUID()).param("group", groupId).param("key", guestKey)
                 .param("name", guestName.take(80)).param("gender", gender?.name, Types.VARCHAR).query(UUID::class.java).single()
                 .also { event(it, change) }
         }
@@ -293,13 +293,13 @@ class JdbcTeamsRepository(dataSource: DataSource) : TeamsRepository {
         JOIN access_groups ag ON ag.id = g.group_id AND ag.deleted_at IS NULL AND ag.owner_user_id = :owner
         WHERE g.status IN ('COMPLETED', 'PUBLISHED')
           AND g.starts_at + make_interval(mins => g.duration_minutes) <= :now
-          AND g.starts_at + make_interval(mins => g.duration_minutes) > :now - make_interval(secs => :window)
+          AND g.starts_at + make_interval(mins => g.duration_minutes) > :since
           AND EXISTS (SELECT 1 FROM team_draws d WHERE d.game_id = g.id AND d.published_at IS NOT NULL)
           AND NOT EXISTS (SELECT 1 FROM team_draw_feedback f WHERE f.game_id = g.id)
         ORDER BY g.starts_at DESC, g.id
         LIMIT 5
         """.trimIndent(),
-    ).param("owner", ownerId).param("now", Timestamp.from(now)).param("window", window.seconds.toDouble()).query { rs, _ ->
+    ).param("owner", ownerId).param("now", Timestamp.from(now)).param("since", Timestamp.from(now.minus(window))).query { rs, _ ->
         TeamFeedbackPrompt(
             groupId = rs.uuid("group_id"),
             groupName = rs.getString("group_name"),
@@ -334,7 +334,7 @@ class JdbcTeamsRepository(dataSource: DataSource) : TeamsRepository {
                 .param("position", p.position?.name, Types.VARCHAR).param("rated", p.rated)
                 .param("attack", decimal(p.skills[0])).param("defense", decimal(p.skills[1])).param("block", decimal(p.skills[2]))
                 .param("setting", decimal(p.skills[3])).param("pass", decimal(p.skills[4])).param("serve", decimal(p.skills[5]))
-                .param("late", p.addedLate).param("removed", p.removedAt?.let(Timestamp::from), Types.TIMESTAMP_WITH_TIMEZONE)
+                .param("late", p.addedLate).param("removed", p.removedAt?.let(Timestamp::from), Types.TIMESTAMP)
                 .update()
         }
     }
@@ -360,16 +360,17 @@ class JdbcTeamsRepository(dataSource: DataSource) : TeamsRepository {
         "adjustment = excluded.adjustment, adjusted_at = excluded.adjusted_at, updated_at = excluded.updated_at"
     }
 
-    private fun JdbcClient.StatementSpec.params(change: CardChange): JdbcClient.StatementSpec {
-        val values = change.ratings?.values()
+    private fun JdbcClient.StatementSpec.cardParams(change: CardChange): JdbcClient.StatementSpec {
+        // Só ajuste: a linha nova (que o Postgres confere antes do ON CONFLICT) vai sem notas; a ficha existente as mantém.
+        val values = change.ratings?.values()?.takeIf { change.rated }
         val at = Timestamp.from(change.at)
         return param("attack", values?.get(0), Types.SMALLINT).param("defense", values?.get(1), Types.SMALLINT)
             .param("block", values?.get(2), Types.SMALLINT).param("setting", values?.get(3), Types.SMALLINT)
             .param("pass", values?.get(4), Types.SMALLINT).param("serve", values?.get(5), Types.SMALLINT)
             .param("adjustment", BigDecimal.valueOf(change.adjustment).setScale(1, java.math.RoundingMode.HALF_UP))
-            .param("ratedAt", if (change.rated && values != null) at else null, Types.TIMESTAMP_WITH_TIMEZONE)
+            .param("ratedAt", if (change.rated && values != null) at else null, Types.TIMESTAMP)
             .param("ratedBy", if (change.rated && values != null) change.actorId else null, Types.OTHER)
-            .param("adjustedAt", if (change.rated) null else at, Types.TIMESTAMP_WITH_TIMEZONE)
+            .param("adjustedAt", if (change.rated) null else at, Types.TIMESTAMP)
             .param("at", at)
     }
 
