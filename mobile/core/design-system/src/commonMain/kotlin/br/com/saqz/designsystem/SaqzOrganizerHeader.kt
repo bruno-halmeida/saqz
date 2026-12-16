@@ -25,7 +25,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -71,8 +70,9 @@ fun SaqzOrganizerHeader(
             .drawWithCache {
                 val height = size.height + 62.dp.toPx()
                 val radius = 40.dp.toPx()
-                val gradient = Brush.linearGradient(
+                val gradient = saqzLinearGradient(
                     colors = listOf(Color(0xFF0638DF), Color(0xFF0C3BD7), Color(0xFF1234B1)),
+                    webColor = colors.primary,
                     end = Offset(size.width, height),
                 )
                 val diameter = (size.width * 0.40f).coerceAtMost(260.dp.toPx())

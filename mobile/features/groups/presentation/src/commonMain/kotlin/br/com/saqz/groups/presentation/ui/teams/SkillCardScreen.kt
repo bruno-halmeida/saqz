@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -62,6 +61,7 @@ import br.com.saqz.designsystem.SaqzStatusChip
 import br.com.saqz.designsystem.SaqzTextLink
 import br.com.saqz.designsystem.resources.Res as DesignRes
 import br.com.saqz.designsystem.resources.saqz_volleyball
+import br.com.saqz.designsystem.saqzLinearGradient
 import br.com.saqz.designsystem.theme.SaqzTheme
 import br.com.saqz.groups.domain.athlete.AthleteGender
 import br.com.saqz.groups.domain.athlete.AthleteLevel
@@ -371,7 +371,10 @@ private fun StickerInitials(initials: String) {
     val colors = SaqzTheme.colors
     Box(
         Modifier.fillMaxSize().background(
-            Brush.linearGradient(listOf(colors.primary.copy(alpha = 0.25f), colors.surfaceSoft, colors.primary.copy(alpha = 0.25f))),
+            saqzLinearGradient(
+                colors = listOf(colors.primary.copy(alpha = 0.25f), colors.surfaceSoft, colors.primary.copy(alpha = 0.25f)),
+                webColor = colors.surfaceSoft,
+            ),
         ),
         contentAlignment = Alignment.Center,
     ) {

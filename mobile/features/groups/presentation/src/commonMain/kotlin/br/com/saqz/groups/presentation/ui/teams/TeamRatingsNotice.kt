@@ -13,7 +13,6 @@ import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import br.com.saqz.designsystem.SaqzButton
@@ -21,6 +20,7 @@ import br.com.saqz.designsystem.SaqzButtonSize
 import br.com.saqz.designsystem.SaqzCard
 import br.com.saqz.designsystem.SaqzIcon
 import br.com.saqz.designsystem.SaqzIcons
+import br.com.saqz.designsystem.saqzLinearGradient
 import br.com.saqz.designsystem.theme.SaqzTheme
 import br.com.saqz.groups.resources.Res
 import br.com.saqz.groups.resources.team_ratings_action
@@ -56,7 +56,7 @@ private fun RatingsContent(action: String, groupName: String?, compact: Boolean,
     val layout = if (compact) {
         Modifier.padding(vertical = metrics.blockGap)
     } else {
-        Modifier.background(Brush.linearGradient(listOf(colors.surface, colors.primary.copy(alpha = 0.06f))))
+        Modifier.background(saqzLinearGradient(listOf(colors.surface, colors.primary.copy(alpha = 0.06f)), webColor = colors.surface))
             .padding(metrics.horizontalPadding)
     }
     Column(layout.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) metrics.grid else metrics.blockGap)) {
