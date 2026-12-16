@@ -44,7 +44,7 @@ test("o topo usa a marca, explica o teste e não depende de fontes externas", ()
   const hero = home.slice(home.indexOf('<section class="hero"'), home.indexOf("</section>"));
   const css = read("assets/landing.css");
   assert.match(home, /<a class="logo" href="\/" aria-label="Saqz, página inicial">/);
-  assert.match(css, /\.logo::before, \.logo::after\s*\{[^}]*url\("saqz-logo-negativo\.svg"\)/);
+  assert.match(css, /\.logo::before, \.logo::after\s*\{[^}]*url\("saqz-logo-negativo\.svg(?:\?v=\d+)?"\)/);
   assert.ok(fs.existsSync(path.join(root, "assets/saqz-logo-negativo.svg")));
   assert.match(hero, /WhatsApp/);
   const oferta = hero.match(/<p class="trial-offer">(.+?)<\/p>/)[1].replace(/<[^>]+>/g, "");

@@ -104,7 +104,7 @@ nav { min-height: 94px; justify-content: space-between; gap: 20px; border-bottom
 img.logo { height: auto; aspect-ratio: 1200 / 360; }
 .logo::before, .logo::after {
   content: "";
-  background: url("saqz-logo-negativo.svg") no-repeat left center / auto 100%;
+  background: url("saqz-logo-negativo.svg?v=2") no-repeat left center / auto 100%;
 }
 .logo::after { background-position: right center; }
 .nav-links { gap: clamp(20px, 3vw, 46px); }
@@ -531,7 +531,7 @@ summary::after { content: "+"; color: var(--blue); font-size: 28px; line-height:
   position: absolute;
   z-index: -1;
   inset: 0;
-  background: url("saqz-logo-negativo.svg") left center / min(220vw, 2400px) auto no-repeat;
+  background: url("saqz-logo-negativo.svg?v=2") left center / min(220vw, 2400px) auto no-repeat;
   transform: translateX(-12%);
   mask-image: linear-gradient(90deg, black 12%, transparent 41%);
   opacity: .1;
