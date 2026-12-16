@@ -22,6 +22,7 @@ import br.com.saqz.groups.application.home.HomeReadModel
 import br.com.saqz.groups.application.home.HomeRosterMember
 import br.com.saqz.groups.application.home.HomeUpcomingGame
 import br.com.saqz.groups.application.teams.TeamFeedbackPrompts
+import br.com.saqz.groups.domain.GroupRole
 import br.com.saqz.sharedkernel.RequestIdentity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
@@ -38,6 +39,7 @@ data class HomeGroupResponse(
     val gamesPlayed: Int,
     /** Versão da foto do grupo para `/api/groups/{id}/photo?v=`; nula sem foto. */
     val photoVersion: Long? = null,
+    val unratedTeamMemberCount: Int? = null,
 )
 
 data class HomeRosterMemberResponse(
@@ -278,6 +280,7 @@ private fun HomeMemberGroup.toResponse() = HomeGroupResponse(
     memberCount = memberCount,
     gamesPlayed = gamesPlayed,
     photoVersion = photoVersion,
+    unratedTeamMemberCount = unratedTeamMemberCount.takeIf { role == GroupRole.OWNER || role == GroupRole.ADMIN },
 )
 
 private fun HomeNextGame.toResponse() = HomeNextGameResponse(

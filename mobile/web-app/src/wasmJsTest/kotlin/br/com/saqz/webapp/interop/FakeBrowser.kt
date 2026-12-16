@@ -11,7 +11,7 @@ import kotlin.js.ExperimentalWasmJsInterop
 @JsFun(
     """(shareMode, canShareFiles, hasClipboard) => {
   const g = globalThis;
-  const log = { shared: [], copied: [], downloads: [], drawn: [], canvas: null, picker: [] };
+  const log = { shared: [], sharedText: [], copied: [], downloads: [], drawn: [], canvas: null, picker: [] };
   g.__saqzFake = { log, pick: null };
   const define = (name, value) => Object.defineProperty(g, name, { value, configurable: true, writable: true });
   const settle = () => {
@@ -22,7 +22,10 @@ import kotlin.js.ExperimentalWasmJsInterop
   const fakeNavigator = {};
   if (shareMode !== 'none') {
     fakeNavigator.share = (data) => {
-      if (data.files) log.shared.push('files:' + data.files.map((f) => f.name + '|' + f.type + '|' + f.size).join(','));
+      if (data.files) {
+        log.shared.push('files:' + data.files.map((f) => f.name + '|' + f.type + '|' + f.size).join(','));
+        log.sharedText.push(data.text || '');
+      }
       else log.shared.push('text:' + data.text);
       return settle();
     };

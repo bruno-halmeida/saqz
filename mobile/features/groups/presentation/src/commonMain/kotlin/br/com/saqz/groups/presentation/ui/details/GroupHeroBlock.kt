@@ -44,6 +44,8 @@ import br.com.saqz.groups.presentation.ui.home.HomeWaitlistConfirmedSection
 import br.com.saqz.groups.presentation.ui.home.HomeWaitlistPositionLine
 import br.com.saqz.groups.presentation.ui.home.HomeWaitlistQueueSection
 import br.com.saqz.groups.presentation.ui.home.HomeWaitlistUpsellCard
+import br.com.saqz.groups.presentation.ui.components.MatchAttendanceSummary
+import br.com.saqz.groups.presentation.ui.teams.TeamDrawAction
 import br.com.saqz.groups.resources.Res
 import br.com.saqz.groups.resources.group_details_hero_empty_admin
 import br.com.saqz.groups.resources.group_details_hero_first_body
@@ -123,6 +125,14 @@ private fun GroupGameHero(
         },
         status = { GroupMatchStatus(state = state, game = game, onToggleEditing = { editing = !editing }) },
         rosterModifier = Modifier.testTag(GroupDetailsTags.ViewGame),
+        rosterSummary = {
+            if (state.isAdmin) state.attendance?.let {
+                MatchAttendanceSummary(
+                    waiting = it.waiting, declined = it.notGoing, pending = it.pending,
+                    modifier = Modifier.testTag(GroupDetailsTags.Score),
+                )
+            }
+        },
         venueModifier = if (hasAddress) Modifier.testTag(GroupDetailsTags.HeroMap) else Modifier,
     ) {
         GroupMatchFooter(
@@ -132,6 +142,13 @@ private fun GroupGameHero(
             onStopEditing = { editing = false },
             onIntent = onIntent,
         )
+        if (state.isAdmin && state.unratedTeamMemberCount != null && game.gameId.isNotBlank()) {
+            TeamDrawAction(
+                unratedTeamMemberCount = state.unratedTeamMemberCount,
+                onClick = { onIntent(GroupDetailsIntent.OpenTeamDraw) },
+                tag = GroupDetailsTags.TeamDraw,
+            )
+        }
     }
 }
 

@@ -686,6 +686,8 @@ internal fun SaqzNavHost(
                                 trialProgress = { TrialCountdownHost(sessionReady, openSubscriptionPlans) },
                                 refreshVersion = homeRefreshVersion,
                                 onOpenGroup = { backStack.add(GroupsRoute.Details(it)) },
+                                onRateMembers = { backStack.add(GroupsRoute.SkillCard(it, mode = "Sequence")) },
+                                onOpenTeamDraw = { groupId, gameId -> backStack.add(GroupsRoute.TeamDraw(groupId, gameId)) },
                                 onOpenGroups = onOpenGroups,
                                 onOpenGame = { groupId, gameId ->
                                     backStack.add(GroupsRoute.GameDetail(groupId, gameId))
@@ -780,6 +782,8 @@ internal fun SaqzNavHost(
                             // a lista só enquanto o shell é quem a desenha.
                             GroupListRoot(
                                 onOpenGroup = { backStack.add(GroupsRoute.Details(it)) },
+                                onRateMembers = { backStack.add(GroupsRoute.SkillCard(it, mode = "Sequence")) },
+                                onOpenTeamDraw = { groupId, gameId -> backStack.add(GroupsRoute.TeamDraw(groupId, gameId)) },
                                 onCreateGame = { backStack.add(GroupsRoute.GameEditor(it)) },
                                 // Com plano ativo com vaga de grupo o "+" de 2n atalha direto
                                 // para o 2a (`GroupListEffect.OpenCreateGroup`); sem plano
@@ -1737,13 +1741,12 @@ private fun GroupSetupDestination(
     )
 }
 
-/**
- * O 2e/2f manda **um** efeito para fora, e cada um dos oito é tratado aqui — nada de
- * `else -> {}`: a tela antiga de detalhe usava isso e escondeu bug (VUL-72).
- */
+/** Mantém o tratamento exaustivo para que todo efeito novo de detalhe ganhe um destino explícito. */
 internal fun MutableList<NavKey>.onDetailsEffect(effect: GroupDetailsEffect, pop: () -> Unit) {
     when (effect) {
         is GroupDetailsEffect.OpenEdit -> add(GroupsRoute.Edit(effect.groupId, effect.focusGameFee))
+        is GroupDetailsEffect.OpenTeamDraw -> add(GroupsRoute.TeamDraw(effect.groupId, effect.gameId))
+        is GroupDetailsEffect.RateMembers -> add(GroupsRoute.SkillCard(effect.groupId, mode = "Sequence"))
         is GroupDetailsEffect.OpenMembers -> add(GroupsRoute.Members(effect.groupId))
         is GroupDetailsEffect.OpenSchedule -> add(GroupsRoute.Schedule(effect.groupId))
         // Sair do grupo devolve à lista; o efeito é a confirmação, não a pergunta.
@@ -1762,16 +1765,9 @@ internal fun MutableList<NavKey>.onDetailsEffect(effect: GroupDetailsEffect, pop
         is GroupDetailsEffect.OpenSettlement -> add(FinanceRoute.GameSettlement(effect.groupId, effect.gameId))
         is GroupDetailsEffect.OpenInviteLink -> add(GroupsRoute.Invite(effect.groupId))
         is GroupDetailsEffect.OpenWhatsApp -> add(GroupsRoute.WhatsApp(effect.groupId))
-        // O Root abre o endereço com o handler nativo e trata falha localmente.
-        is GroupDetailsEffect.OpenMap -> Unit
         is GroupDetailsEffect.OpenThread -> add(GroupsRoute.Thread(effect.groupId, effect.notices))
-        // VUL-203: copiar o Pix é área de transferência e o `GroupDetailsRoot` já consome
-        // o efeito antes daqui. O ramo existe porque o `when` é sobre o tipo inteiro —
-        // não é `else`, e nenhum efeito de navegação cai nele.
-        is GroupDetailsEffect.CopyPix -> Unit
-        is GroupDetailsEffect.ShareSaqz -> Unit // Native sharing is consumed by GroupDetailsRoot.
-        // O sheet de denúncia é sobreposição do próprio detalhe: o `GroupDetailsRoot` consome. Minhas cobranças com
-        // o pagamento pelo app (FIN-011) é tratado no destino do detalhe, antes daqui.
+        // O próprio detalhe já trata mapa, Pix, compartilhamento, denúncia e pagamento.
+        is GroupDetailsEffect.OpenMap, is GroupDetailsEffect.CopyPix, is GroupDetailsEffect.ShareSaqz,
         is GroupDetailsEffect.ReportGroup, is GroupDetailsEffect.OpenPayment -> Unit
     }
 }

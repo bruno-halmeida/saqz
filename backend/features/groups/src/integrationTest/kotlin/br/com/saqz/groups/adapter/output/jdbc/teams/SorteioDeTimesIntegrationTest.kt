@@ -1,6 +1,22 @@
 package br.com.saqz.groups.adapter.output.jdbc.teams
 
+import br.com.saqz.groups.adapter.input.http.TeamLineupImageController
+import br.com.saqz.groups.adapter.input.http.TeamsController
+import br.com.saqz.groups.adapter.input.http.MemberCardRequest
+import br.com.saqz.groups.adapter.output.jdbc.photo.JdbcMemberPhotoDirectory
+import br.com.saqz.groups.adapter.output.whatsapp.TeamLineupImage
+import br.com.saqz.groups.application.teams.TeamImageResult
+import br.com.saqz.groups.application.teams.TeamLineupImages
+import br.com.saqz.sharedkernel.RequestIdentity
+import br.com.saqz.groups.adapter.output.jdbc.communication.JdbcGroupCommunicationRepository
+import br.com.saqz.groups.adapter.output.jdbc.communication.JdbcNotificationWhatsAppGroup
 import br.com.saqz.groups.adapter.output.jdbc.transaction.JdbcTransactionRunner
+import br.com.saqz.groups.adapter.output.link.PublicAttendanceLinkFactory
+import br.com.saqz.groups.application.communication.MessageChannel
+import br.com.saqz.groups.application.communication.NotificationWhatsAppGroupSender
+import br.com.saqz.groups.application.communication.WhatsAppDelivery
+import br.com.saqz.groups.application.communication.WhatsAppGroupButton
+import br.com.saqz.groups.application.communication.WhatsAppTeamLineup
 import br.com.saqz.groups.application.teams.CardRatingsUpdate
 import br.com.saqz.groups.application.teams.OutlierDirection
 import br.com.saqz.groups.application.teams.PlayerRef
@@ -13,6 +29,8 @@ import br.com.saqz.groups.application.teams.TeamFeedbackAnswer
 import br.com.saqz.groups.application.teams.TeamFeedbackNotices
 import br.com.saqz.groups.application.teams.TeamFeedbackResult
 import br.com.saqz.groups.application.teams.TeamsView
+import br.com.saqz.groups.application.whatsapp.WhatsAppGroupDirectory
+import br.com.saqz.groups.application.whatsapp.WhatsAppGroupInfo
 import br.com.saqz.groups.domain.teams.PlayerGender
 import br.com.saqz.groups.domain.teams.SkillRatings
 import br.com.saqz.groups.domain.teams.TeamLearningSettings
@@ -23,6 +41,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.springframework.jdbc.datasource.DriverManagerDataSource
+import java.net.URI
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -122,6 +141,30 @@ class SorteioDeTimesIntegrationTest {
     }
 
     @Test
+    fun `foto na ficha e na imagem respeita bloqueios e nao identifica o convidado pelo anfitriao`() {
+        val identity = RequestIdentity(subject = "owner")
+        val controller = TeamsController({ owner }, cards, draws, feedback, JdbcMemberPhotoDirectory(dataSource))
+        execute(
+            "INSERT INTO access_user_photos (user_id, photo_bytes, byte_size, width, height, sha256_digest, created_at, updated_at) " +
+                "VALUES ('$admin', decode('ff00','hex'), 2, 1, 1, decode(repeat('ab',32),'hex'), now(), now())",
+        )
+        fun tag() = controller.listCards(identity, group.toString()).members.single { it.userId == admin }.photoTag
+        assertEquals("ab".repeat(32), tag())
+        val request = MemberCardRequest(gender = "MALE")
+        val saved = controller.saveMember(identity, group.toString(), admin.toString(), request)
+        assertEquals(tag(), saved.photoTag)
+
+        val draft = success(draws.draw(owner, group, game, UUID.randomUUID(), 2, null)).draw!!
+        success(draws.publish(owner, group, game, draft.version))
+        val reader = JdbcPublishedLineups(dataSource)
+        fun photos() = reader.latest(group, game, owner)!!.lineup.teams.values.flatten().filter { it.photo != null }
+        assertEquals("Admin", photos().single().name)
+        execute("INSERT INTO user_blocks (blocker_id, blocked_id, created_at) VALUES ('$owner', '$admin', now())")
+        assertNull(tag())
+        assertTrue(photos().isEmpty())
+    }
+
+    @Test
     fun `sorteio fica com dono e admins ate divulgar e o grupo ve so os nomes`() {
         rateEveryone()
         val first = success(draws.draw(owner, group, game, UUID.randomUUID(), 2, null))
@@ -152,6 +195,159 @@ class SorteioDeTimesIntegrationTest {
             again.draw!!.teams.map { t -> t.players.map { it.ref }.toSet() }.toSet(),
         )
         assertEquals(TeamDrawResult.Forbidden, draws.draw(athlete, group, game, UUID.randomUUID(), 2, null))
+    }
+
+    @Test
+    fun `divulgar manda uma mensagem so ao WhatsApp com a escalacao publica mesmo durante o jogo`() {
+        bindWhatsApp()
+        rateEveryone()
+        val draw = success(draws.draw(owner, group, game, UUID.randomUUID(), 2, null)).draw!!
+        val removed = success(draws.remove(owner, group, game, draw.version, PlayerRef(athlete, 0))).draw!!
+        assertEquals(TeamDrawResult.Conflict, draws.publish(admin, group, game, draw.version))
+        assertEquals(TeamDrawResult.Forbidden, draws.publish(athlete, group, game, removed.version))
+        assertEquals(0, count("SELECT count(*) FROM notification_whatsapp_group_queue"))
+
+        val published = success(draws.publish(admin, group, game, removed.version)).draw!!
+        success(draws.publish(admin, group, game, published.version))
+        success(draws.draw(owner, group, game, UUID.randomUUID(), 3, null))
+        assertEquals(1, count("SELECT count(*) FROM notification_whatsapp_group_queue"))
+        assertEquals(0, count("SELECT count(*) FROM group_notifications"))
+        assertTrue(JdbcGroupCommunicationRepository(dataSource).messages(athlete, group, MessageChannel.NOTICE, null).isEmpty())
+
+        execute("UPDATE games SET starts_at = now() - interval '5 minutes', confirmation_deadline = now() - interval '1 hour' WHERE id = '$game'")
+        val seen = success(draws.view(athlete, group, game)).draw!!
+        execute(
+            "INSERT INTO access_user_photos (user_id, photo_bytes, byte_size, width, height, sha256_digest, created_at, updated_at) " +
+                "VALUES ('$admin', decode('ff00','hex'), 2, 1, 1, decode(repeat('00',32),'hex'), now(), now())",
+        )
+        val lineup = drainWhatsApp().single()
+        assertEquals("Vôlei do CERET", lineup.groupName)
+        assertEquals("Ter, 15 dez · 19h30", lineup.schedule)
+        assertEquals("Arena", lineup.venue)
+        assertEquals(seen.teams.associate { team -> team.number to team.players.map { it.displayName } }, lineup.teams.mapValues { it.value.map { player -> player.name } })
+        val roster = lineup.teams.values.flatten()
+        assertTrue(roster.single { it.name == "Léo" }.photo == null)
+        assertEquals(1, roster.count { it.photo != null })
+        assertTrue(drainWhatsApp().isEmpty())
+    }
+
+    @Test
+    fun `imagem manual requer gestao e publicacao e confere o sorteio e a versao mesmo sem WhatsApp`() {
+        val images = TeamLineupImages(repository, JdbcPublishedLineups(dataSource), TeamLineupImage)
+        val draft = success(draws.draw(admin, group, game, UUID.randomUUID(), 2, null)).draw!!
+        assertEquals(TeamImageResult.Hidden, images.read(owner, group, game, draft.id, draft.version))
+        val draw = success(draws.publish(admin, group, game, draft.version)).draw!!
+        assertEquals(TeamImageResult.Forbidden, images.read(athlete, group, game, draw.id, draw.version))
+        assertEquals(TeamImageResult.Hidden, images.read(user("Fora"), group, game, draw.id, draw.version))
+        assertEquals(TeamImageResult.Hidden, images.read(admin, group, UUID.randomUUID(), draw.id, draw.version))
+        assertEquals(TeamImageResult.Conflict, images.read(owner, group, game, draft.id, draft.version))
+        assertEquals(TeamImageResult.Conflict, images.read(owner, group, game, UUID.randomUUID(), draw.version))
+        val image = assertIs<TeamImageResult.Image>(images.read(owner, group, game, draw.id, draw.version))
+        val response = TeamLineupImageController({ admin }, images).image(
+            RequestIdentity(subject = "admin"), group, game, draw.id, draw.version,
+        )
+        assertEquals("image/jpeg", response.headers.contentType.toString())
+        assertTrue(response.headers.cacheControl.orEmpty().contains("no-store"))
+        assertTrue(image.bytes.contentEquals(response.body))
+        assertEquals(0, count("SELECT count(*) FROM notification_whatsapp_group_queue"))
+    }
+
+    @Test
+    fun `compartilhar entrega o mesmo JPEG do WhatsApp e nao dispara um novo envio`() {
+        bindWhatsApp()
+        val draft = success(draws.draw(owner, group, game, UUID.randomUUID(), 3, null)).draw!!
+        val draw = success(draws.publish(owner, group, game, draft.version)).draw!!
+        val expected = TeamLineupImage.jpeg(drainWhatsApp().single())
+        val images = TeamLineupImages(repository, JdbcPublishedLineups(dataSource), TeamLineupImage)
+        val manual = assertIs<TeamImageResult.Image>(images.read(owner, group, game, draw.id, draw.version))
+        assertTrue(expected.contentEquals(manual.bytes))
+        assertTrue(drainWhatsApp().isEmpty())
+    }
+
+    @Test
+    fun `sem vinculo ativo divulga so no app`() {
+        fun publish() {
+            val draw = success(draws.draw(owner, group, game, UUID.randomUUID(), 2, null)).draw!!
+            assertTrue(success(draws.publish(owner, group, game, draw.version)).draw!!.published)
+        }
+        publish()
+        bindWhatsApp()
+        execute("UPDATE group_whatsapp_bindings SET enabled = false")
+        publish()
+        execute("UPDATE group_whatsapp_bindings SET enabled = true, broken_at = now()")
+        publish()
+        assertEquals(0, count("SELECT count(*) FROM notification_whatsapp_group_queue"))
+        assertEquals(0, count("SELECT count(*) FROM group_messages WHERE event_kind = 'TEAMS_PUBLISHED'"))
+    }
+
+    @Test
+    fun `fila ignora divulgacao superada e jogo encerrado`() {
+        bindWhatsApp()
+        fun publish(teams: Int) {
+            now = now.plusSeconds(1)
+            val draw = success(draws.draw(owner, group, game, UUID.randomUUID(), teams, null)).draw!!
+            success(draws.publish(owner, group, game, draw.version))
+        }
+        publish(2)
+        publish(3)
+        assertEquals(3, drainWhatsApp().single().teams.size)
+        publish(2)
+        finish(game)
+        assertTrue(drainWhatsApp().isEmpty())
+        assertEquals(2, count("SELECT count(*) FROM notification_whatsapp_group_queue WHERE status = 'CANCELLED'"))
+    }
+
+    @Test
+    fun `remocao depois de publicar atualiza a entrega pendente sem enfileirar outra mensagem`() {
+        bindWhatsApp()
+        val draw = success(draws.draw(owner, group, game, UUID.randomUUID(), 2, null)).draw!!
+        val published = success(draws.publish(owner, group, game, draw.version)).draw!!
+        val guest = published.teams.flatMap { it.players }.single { it.ref.guest }
+        success(draws.remove(owner, group, game, published.version, guest.ref))
+        assertFalse("Léo" in drainWhatsApp().single().teams.values.flatten().map { it.name })
+        assertEquals(1, count("SELECT count(*) FROM notification_whatsapp_group_queue"))
+    }
+
+    @Test
+    fun `vinculo desligado antes do envio cancela a escalacao`() {
+        bindWhatsApp()
+        val draw = success(draws.draw(owner, group, game, UUID.randomUUID(), 2, null)).draw!!
+        success(draws.publish(owner, group, game, draw.version))
+        execute("UPDATE group_whatsapp_bindings SET enabled = false")
+        assertTrue(drainWhatsApp().isEmpty())
+        assertEquals(1, count("SELECT count(*) FROM notification_whatsapp_group_queue WHERE status = 'CANCELLED'"))
+    }
+
+    private fun bindWhatsApp() = execute(
+        "INSERT INTO group_whatsapp_bindings (group_id, whatsapp_jid, invite_code, group_name, instance_jid, created_by) " +
+            "VALUES ('$group', '120363000000000000@g.us', 'invite-code', 'Vôlei do CERET', '5511999990000', '$owner')",
+    )
+
+    private fun drainWhatsApp(): List<WhatsAppTeamLineup> {
+        val messages = mutableListOf<WhatsAppTeamLineup>()
+        val queue = JdbcNotificationWhatsAppGroup(
+            dataSource, JdbcTransactionRunner(dataSource), PublicAttendanceLinkFactory(URI("https://links.saqz.app")),
+        )
+        val directory = object : WhatsAppGroupDirectory {
+            override fun groupInfo(jid: String) = WhatsAppGroupInfo(jid, "Vôlei do CERET", emptyList())
+            override fun isMember(jid: String) = true
+            override fun instanceStatus() = error("unexpected")
+            override fun inviteInfo(inviteCode: String) = error("unexpected")
+            override fun join(inviteCode: String) = error("unexpected")
+        }
+        queue.drain(
+            object : NotificationWhatsAppGroupSender {
+                override fun send(jid: String, messageId: UUID, text: String, buttons: List<WhatsAppGroupButton>) =
+                    error("A escalação deve sair como uma única imagem")
+                override fun sendTeams(jid: String, messageId: UUID, lineup: WhatsAppTeamLineup): WhatsAppDelivery {
+                    assertEquals("120363000000000000@g.us", jid)
+                    messages += lineup
+                    return WhatsAppDelivery.Accepted
+                }
+            },
+            directory,
+        )
+        return messages
     }
 
     @Test

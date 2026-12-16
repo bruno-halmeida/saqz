@@ -56,6 +56,7 @@ data class GroupCardUi(
     val nextGame: GroupCardGameUi? = null,
     /** Pessoas ativas no grupo; `null` quando o roster não carregou e a linha fica só com o papel. */
     val memberCount: Int? = null,
+    val unratedTeamMemberCount: Int? = null,
 ) {
     val isAdmin: Boolean get() = role != GroupRole.ATHLETE
 }
@@ -88,6 +89,8 @@ enum class GroupCardAttendance { Pending, Going, Waitlisted, Out }
 
 sealed interface GroupListIntent {
     data class OpenGroup(val id: String) : GroupListIntent
+    data class OpenTeamDraw(val groupId: String, val gameId: String) : GroupListTeamDrawIntent
+    data class RateMembers(val groupId: String) : GroupListTeamDrawIntent
 
     data object CreateGroup : GroupListIntent
 
@@ -123,13 +126,17 @@ sealed interface GroupListIntent {
 }
 
 /** Os intents da folha "Tenho um convite", agrupados para a ViewModel tratá-los num bloco só. */
-sealed interface GroupListInviteSheetIntent : GroupListIntent
+sealed interface GroupListTeamDrawIntent : GroupListIntent
+sealed interface GroupListSheetIntent : GroupListIntent
+sealed interface GroupListInviteSheetIntent : GroupListSheetIntent
 
 /** Os intents da folha do "Confirmar", pelo mesmo motivo. */
-sealed interface GroupListConfirmIntent : GroupListIntent
+sealed interface GroupListConfirmIntent : GroupListSheetIntent
 
 sealed interface GroupListEffect {
     data class OpenGroup(val id: String) : GroupListEffect
+    data class OpenTeamDraw(val groupId: String, val gameId: String) : GroupListEffect
+    data class RateMembers(val groupId: String) : GroupListEffect
 
     /**
      * Sem plano entitulador (ou limite atingido): o "+" de 2n abre o Fluxo 8 · Planos e o

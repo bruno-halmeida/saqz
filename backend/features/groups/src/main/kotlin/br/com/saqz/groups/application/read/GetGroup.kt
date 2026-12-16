@@ -4,6 +4,7 @@ import br.com.saqz.groups.domain.GroupAccessDecision
 import br.com.saqz.groups.domain.GroupAccessPolicy
 import br.com.saqz.groups.domain.GroupAction
 import br.com.saqz.groups.domain.GroupRole
+import br.com.saqz.groups.domain.group.GroupModality
 import java.util.UUID
 
 class GetGroup(
@@ -11,7 +12,7 @@ class GetGroup(
     private val accessPolicy: GroupAccessPolicy,
 ) {
     fun execute(actor: UUID, groupId: UUID): GetGroupResult {
-        val snapshot = repository.find(GroupReadKey(actor, groupId))
+        val snapshot = repository.findForDisplay(GroupReadKey(actor, groupId))
             ?: return GetGroupResult.GroupNotFound
         return when (accessPolicy.authorize(snapshot.role, GroupAction.READ_GROUP)) {
             GroupAccessDecision.GroupNotFound -> GetGroupResult.GroupNotFound
@@ -30,6 +31,10 @@ class GetGroup(
                     },
                     gameConfig = snapshot.gameConfig,
                     entryRequiresApproval = snapshot.entryRequiresApproval,
+                    unratedTeamMemberCount = snapshot.unratedTeamMemberCount.takeIf {
+                        snapshot.profile?.modality == GroupModality.COURT_VOLLEYBALL &&
+                            (snapshot.role == GroupRole.OWNER || snapshot.role == GroupRole.ADMIN)
+                    },
                 ),
             )
         }

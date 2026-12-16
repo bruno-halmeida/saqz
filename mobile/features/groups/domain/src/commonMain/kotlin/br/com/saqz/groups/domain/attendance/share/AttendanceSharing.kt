@@ -55,6 +55,14 @@ interface NativeAttendanceSharePort {
     fun shareLink(url: String, done: (NativeAttendanceShareResult) -> Unit)
     fun shareImage(image: AttendanceShareImage, done: (NativeAttendanceShareResult) -> Unit)
 
+    /** Compartilha JPEG fornecido pelo servidor, mantendo os bytes originais e o texto da legenda. */
+    fun shareJpeg(
+        bytes: ByteArray,
+        fileName: String,
+        caption: String,
+        done: (NativeAttendanceShareResult) -> Unit,
+    )
+
     /**
      * Compartilha um arquivo de texto (hoje, o CSV dos relatórios) pela folha do sistema.
      * O nome do port é histórico: é o único canal de arquivos nativo do app.

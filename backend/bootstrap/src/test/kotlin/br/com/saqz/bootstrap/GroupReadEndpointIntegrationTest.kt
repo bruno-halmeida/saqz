@@ -162,6 +162,18 @@ class GroupReadEndpointIntegrationTest {
     }
 
     @Test
+    fun `pendencia de ficha no detalhe so para dono ou admin do volei de quadra`() {
+        repository.snapshot = snapshot(GroupRole.ADMIN, profile = profile()).copy(unratedTeamMemberCount = 4)
+        assertEquals(4, json(getGroup(groupId))["unratedTeamMemberCount"].intValue())
+        repository.snapshot = snapshot(GroupRole.OWNER, profile = profile()).copy(unratedTeamMemberCount = 0)
+        assertEquals(0, json(getGroup(groupId))["unratedTeamMemberCount"].intValue())
+        repository.snapshot = snapshot(GroupRole.ATHLETE, profile = profile()).copy(unratedTeamMemberCount = 3)
+        assertTrue(json(getGroup(groupId))["unratedTeamMemberCount"].isNull)
+        repository.snapshot = snapshot(GroupRole.ADMIN, profile = profile(GroupModality.BEACH_VOLLEYBALL)).copy(unratedTeamMemberCount = 2)
+        assertTrue(json(getGroup(groupId))["unratedTeamMemberCount"].isNull)
+    }
+
+    @Test
     fun `legacy incomplete profile status is serialized`() {
         repository.snapshot = snapshot(
             GroupRole.OWNER,

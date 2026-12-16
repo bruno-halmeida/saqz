@@ -229,6 +229,28 @@ final class IOSAttendanceShareAdapter: @preconcurrency NativeAttendanceSharePort
         }
     }
 
+    func shareJpeg(bytes: KotlinByteArray, fileName: String, caption: String, done: @escaping (any NativeAttendanceShareResult) -> Void) {
+        var folder: URL?
+        do {
+            guard bytes.size > 0 else { throw IOSAccessStateStoreError.unavailable }
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let safeName = fileName.replacingOccurrences(of: "[^A-Za-z0-9._-]", with: "_", options: .regularExpression)
+            let shareFolder = directory.appendingPathComponent("TeamImages/\(UUID().uuidString)", isDirectory: true)
+            folder = shareFolder
+            try FileManager.default.createDirectory(at: shareFolder, withIntermediateDirectories: true)
+            let url = shareFolder.appendingPathComponent(safeName)
+            let data = Data((0..<Int(bytes.size)).map { UInt8(bitPattern: bytes.get(index: Int32($0))) })
+            try data.write(to: url, options: [.atomic, .completeFileProtection])
+            try present(items: [url, caption], onCompletion: {
+                try? FileManager.default.removeItem(at: shareFolder)
+            })
+            done(NativeAttendanceShareResultSuccess.shared)
+        } catch {
+            if let folder { try? FileManager.default.removeItem(at: folder) }
+            done(NativeAttendanceShareResultFailure.shared)
+        }
+    }
+
     func shareFile(fileName: String, mimeType: String, content: String, done: @escaping (any NativeAttendanceShareResult) -> Void) {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -245,9 +267,10 @@ final class IOSAttendanceShareAdapter: @preconcurrency NativeAttendanceSharePort
         }
     }
 
-    private func present(items: [Any]) throws {
+    private func present(items: [Any], onCompletion: @escaping () -> Void = {}) throws {
         guard let presenter = presenter() else { throw IOSAccessStateStoreError.unavailable }
         let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, _, _, _ in onCompletion() }
         presenter.present(controller, animated: true)
     }
 

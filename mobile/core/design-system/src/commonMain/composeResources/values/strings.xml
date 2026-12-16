@@ -4,7 +4,7 @@
     <string name="match_place_pending">A definir</string>
     <string name="match_roster">Ver lista</string>
     <string name="match_count">%1$d de %2$d</string>
-    <string name="match_full">Jogo fechado!</string>
+    <string name="match_full">Jogo fechado! %1$d/%2$d</string>
     <string name="match_single">%1$s confirmado</string>
     <string name="match_confirmed">%1$s confirmados</string>
     <string name="state_loading">Carregando</string>

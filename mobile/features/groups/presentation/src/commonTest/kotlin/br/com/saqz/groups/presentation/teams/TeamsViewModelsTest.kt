@@ -1,11 +1,14 @@
 package br.com.saqz.groups.presentation.teams
 
+import br.com.saqz.domain.DataError
 import br.com.saqz.domain.SaqzResult
 import br.com.saqz.groups.domain.athlete.AthleteGender
 import br.com.saqz.groups.domain.attendance.share.AttendanceShareImage
 import br.com.saqz.groups.domain.attendance.share.NativeAttendanceSharePort
 import br.com.saqz.groups.domain.attendance.share.NativeAttendanceShareResult
+import br.com.saqz.groups.domain.game.GameError
 import br.com.saqz.groups.domain.group.GroupComposition
+import br.com.saqz.groups.domain.group.GroupProfileError
 import br.com.saqz.groups.domain.teams.FeedbackPlayer
 import br.com.saqz.groups.domain.teams.FeedbackTeam
 import br.com.saqz.groups.domain.teams.OutlierDirection
@@ -19,6 +22,10 @@ import br.com.saqz.groups.domain.teams.TeamSkills
 import br.com.saqz.groups.domain.teams.TeamsError
 import br.com.saqz.groups.presentation.FakeGameGateway
 import br.com.saqz.groups.presentation.FakeGroupGateway
+import br.com.saqz.groups.presentation.sampleGame
+import br.com.saqz.groups.presentation.sampleGroup
+import br.com.saqz.groups.presentation.sampleVersionedGame
+import br.com.saqz.groups.presentation.sampleVersionedGroup
 import br.com.saqz.groups.presentation.teams.FakeTeamsGateway.Companion.ANA
 import br.com.saqz.groups.presentation.teams.FakeTeamsGateway.Companion.BRUNO
 import br.com.saqz.groups.presentation.teams.FakeTeamsGateway.Companion.CARLA
@@ -48,10 +55,20 @@ class TeamsViewModelsTest {
     @AfterTest fun tearDown() = Dispatchers.resetMain()
 
     private object Share : NativeAttendanceSharePort {
-        var shared: AttendanceShareImage? = null
+        var sharedJpeg: ByteArray? = null
+        var sharedFileName: String? = null
+        var sharedCaption: String? = null
+        fun clear() {
+            sharedJpeg = null
+            sharedFileName = null
+            sharedCaption = null
+        }
         override fun shareLink(url: String, done: (NativeAttendanceShareResult) -> Unit) = done(NativeAttendanceShareResult.Success)
-        override fun shareImage(image: AttendanceShareImage, done: (NativeAttendanceShareResult) -> Unit) {
-            shared = image
+        override fun shareImage(image: AttendanceShareImage, done: (NativeAttendanceShareResult) -> Unit) = done(NativeAttendanceShareResult.Success)
+        override fun shareJpeg(bytes: ByteArray, fileName: String, caption: String, done: (NativeAttendanceShareResult) -> Unit) {
+            sharedJpeg = bytes
+            sharedFileName = fileName
+            sharedCaption = caption
             done(NativeAttendanceShareResult.Success)
         }
         override fun shareFile(fileName: String, mimeType: String, content: String, done: (NativeAttendanceShareResult) -> Unit) =
@@ -60,6 +77,72 @@ class TeamsViewModelsTest {
 
     private fun drawVm(gateway: FakeTeamsGateway) =
         TeamDrawViewModel("group-1", "game-1", gateway, FakeGameGateway(), FakeGroupGateway(), Share)
+
+    @Test
+    fun `sorteio e pos-jogo usam a quadra e a hora local e compartilham o jpeg publicado do servidor`() = runTest {
+        Share.clear()
+        val base = sampleGame()
+        val game = base.copy(
+            venue = base.venue.copy(court = "Quadra 2"),
+            localDate = "2026-12-17",
+            localTime = "20:00:00",
+            startsAt = "2026-12-17T23:00:00Z",
+        )
+        val games = FakeGameGateway(readResult = SaqzResult.Success(sampleVersionedGame(game)))
+        val groups = FakeGroupGateway(readResult = SaqzResult.Success(sampleVersionedGroup(sampleGroup(name = "Vôlei do parque"))))
+        val gateway = FakeTeamsGateway(
+            teamsResult = SaqzResult.Success(FakeTeamsGateway.drawn()),
+            formResult = SaqzResult.Success(form()),
+        )
+        val draw = TeamDrawViewModel("group-1", "game-1", gateway, games, groups, Share)
+        val feedback = TeamFeedbackViewModel("group-1", "game-1", gateway, games, groups)
+
+        assertEquals("Vôlei do parque", draw.state.value.groupName)
+        assertEquals("Qui, 17 dez · 20h · Quadra 2", draw.state.value.gameSummary)
+        assertEquals(draw.state.value.gameSummary, feedback.state.value.gameSummary)
+        assertEquals("Jogo de quinta, 17/12", feedback.state.value.header)
+        assertEquals(2, games.readCalls)
+        assertEquals(2, groups.readCalls)
+
+        draw.onIntent(TeamDrawIntent.Publish)
+        draw.onIntent(TeamDrawIntent.Share)
+        assertEquals(listOf<Byte>(1, 2, 3), Share.sharedJpeg?.toList())
+        assertEquals("saqz-times-d1.jpg", Share.sharedFileName)
+        assertEquals("Times divididos!", Share.sharedCaption)
+        assertEquals(Triple("d1", "game-1", 2L), gateway.lastPublishedImageRequest)
+    }
+
+    @Test
+    fun `sorteio nao publicado nao baixa nem compartilha imagem`() = runTest {
+        Share.clear()
+        val gateway = FakeTeamsGateway(teamsResult = SaqzResult.Success(FakeTeamsGateway.drawn()))
+        val draw = drawVm(gateway)
+        draw.onIntent(TeamDrawIntent.Share)
+
+        assertNull(Share.sharedJpeg)
+        assertNull(gateway.lastPublishedImageRequest)
+        assertNull(draw.state.value.busy)
+    }
+
+    @Test
+    fun `sem quadra mostra o local e mantem os dados na falha de atualizacao`() = runTest {
+        val games = FakeGameGateway()
+        val groups = FakeGroupGateway()
+        val gateway = FakeTeamsGateway(formResult = SaqzResult.Success(form()))
+        val draw = TeamDrawViewModel("group-1", "game-1", gateway, games, groups, Share)
+        val feedback = TeamFeedbackViewModel("group-1", "game-1", gateway, games, groups)
+        games.readResult = SaqzResult.Failure(GameError.HiddenResource)
+        groups.readResult = SaqzResult.Failure(GroupProfileError.DataFailure(DataError.Connectivity))
+        draw.onIntent(TeamDrawIntent.Refresh)
+        feedback.onIntent(TeamFeedbackIntent.Refresh)
+        assertEquals("Vôlei do CERET", draw.state.value.groupName)
+        assertEquals("Ter, 4 ago · 19h30 · CERET", draw.state.value.gameSummary)
+        assertEquals(draw.state.value.gameSummary, feedback.state.value.gameSummary)
+
+        val missing = TeamDrawViewModel("group-1", "game-1", gateway, games, groups, Share)
+        assertEquals("", missing.state.value.gameSummary)
+        assertEquals("", missing.state.value.groupName)
+    }
 
     @Test
     fun `sem sorteio abre a conferencia com todos marcados e quem esta sem ficha`() = runTest {
@@ -125,14 +208,18 @@ class TeamsViewModelsTest {
 
     @Test
     fun `divulgar e enviar a imagem com os nomes de cada time`() = runTest {
+        Share.clear()
         val gateway = FakeTeamsGateway(teamsResult = SaqzResult.Success(FakeTeamsGateway.drawn()))
         val vm = drawVm(gateway)
         vm.onIntent(TeamDrawIntent.Publish)
         assertTrue(vm.state.value.draw!!.published)
+        assertEquals(2L, vm.state.value.draw!!.version)
         assertEquals(TeamDrawNotice.Published, vm.state.value.notice)
         vm.onIntent(TeamDrawIntent.Share)
-        val image = Share.shared!!
-        assertEquals(listOf(listOf("Ana", "Bruno"), listOf("Carla", "Diego")), image.sections.map { it.entries })
+        assertEquals(listOf<Byte>(1, 2, 3), Share.sharedJpeg?.toList())
+        assertEquals(Triple("d1", "game-1", 2L), gateway.lastPublishedImageRequest)
+        assertEquals("saqz-times-d1.jpg", Share.sharedFileName)
+        assertEquals("Times divididos!", Share.sharedCaption)
     }
 
     @Test
@@ -159,16 +246,17 @@ class TeamsViewModelsTest {
         job.cancel()
     }
 
-    private fun member(id: String, skills: TeamSkills? = null, gender: AthleteGender? = null) =
-        TeamCardMember(id, id.replaceFirstChar { it.titlecase() }, gender, null, null, skills, 0.0, null, null)
+    private fun member(id: String, skills: TeamSkills? = null, gender: AthleteGender? = null, photoTag: String? = null) =
+        TeamCardMember(id, id.replaceFirstChar { it.titlecase() }, gender, null, null, skills, 0.0, null, null, photoTag)
 
     @Test
     fun `ficha em sequencia passa por quem esta sem ficha e comeca na media`() = runTest {
         val gateway = FakeTeamsGateway(
-            cardsResult = SaqzResult.Success(TeamCards(GroupComposition.MIXED, listOf(member("ana", TeamSkills.Average), member("bia"), member("caio")))),
+            cardsResult = SaqzResult.Success(TeamCards(GroupComposition.MIXED, listOf(member("ana", TeamSkills.Average), member("bia", photoTag = "foto-bia"), member("caio")))),
         )
         val vm = SkillCardViewModel(SkillCardTarget("group-1", mode = SkillCardMode.Sequence), gateway)
         assertEquals("Bia", vm.state.value.name)
+        assertEquals("/api/groups/group-1/members/bia/photo?v=foto-bia", vm.state.value.photo?.url)
         assertEquals(1, vm.state.value.position)
         assertEquals(2, vm.state.value.total)
         assertNull(vm.state.value.skills)

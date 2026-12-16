@@ -239,12 +239,28 @@ class JdbcTeamsRepository(dataSource: DataSource) : TeamsRepository {
         return true
     }
 
-    override fun publish(drawId: UUID, expectedVersion: Long, actorId: UUID, at: Instant): Boolean = jdbc.sql(
-        """
-        UPDATE team_draws SET published_at = :at, published_by = :actor, version = version + 1
-        WHERE id = :id AND version = :version AND published_at IS NULL
-        """.trimIndent(),
-    ).param("at", Timestamp.from(at)).param("actor", actorId).param("id", drawId).param("version", expectedVersion).update() == 1
+    override fun publish(drawId: UUID, expectedVersion: Long, actorId: UUID, at: Instant): Boolean {
+        val published = jdbc.sql(
+            """
+            UPDATE team_draws SET published_at = :at, published_by = :actor, version = version + 1
+            WHERE id = :id AND version = :version AND published_at IS NULL
+            """.trimIndent(),
+        ).param("at", Timestamp.from(at)).param("actor", actorId).param("id", drawId).param("version", expectedVersion).update()
+        if (published == 0) return false
+
+        // O gatilho de NOTICE enfileira na mesma transação. O envio consulta a escalação pública na hora de entregar.
+        jdbc.sql(
+            """
+            INSERT INTO group_messages (id, group_id, author_id, author_name, channel, request_id, body, game_id, event_kind)
+            SELECT :message, d.group_id, u.id, u.display_name, 'NOTICE', d.id, 'Times divulgados', d.game_id, 'TEAMS_PUBLISHED'
+            FROM team_draws d
+            JOIN access_users u ON u.id = d.published_by
+            JOIN group_whatsapp_bindings b ON b.group_id = d.group_id AND b.enabled AND b.broken_at IS NULL
+            WHERE d.id = :draw
+            """.trimIndent(),
+        ).param("message", UUID.randomUUID()).param("draw", drawId).update()
+        return true
+    }
 
     override fun feedback(gameId: UUID): StoredFeedback? {
         val outliers = jdbc.sql("SELECT member_user_id, guest_seq, direction FROM team_draw_feedback_outliers WHERE game_id = :game")

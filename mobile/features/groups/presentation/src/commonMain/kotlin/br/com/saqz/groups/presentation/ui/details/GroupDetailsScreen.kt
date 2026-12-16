@@ -20,6 +20,7 @@ import br.com.saqz.designsystem.SaqzPullToRefresh
 import br.com.saqz.designsystem.theme.SaqzTheme
 import br.com.saqz.groups.presentation.details.GroupDetailsIntent
 import br.com.saqz.groups.presentation.details.GroupDetailsState
+import br.com.saqz.groups.presentation.ui.teams.TeamRatingsNotice
 import br.com.saqz.groups.presentation.ui.GroupLoadFailure
 import br.com.saqz.groups.presentation.ui.finance.PixKeyNotice
 
@@ -87,6 +88,12 @@ internal fun GroupDetailsScreen(
                         }
                         GroupOwnDebtBlock(state = state, onIntent = onIntent)
                         GroupWaitingBlock(state = state, onIntent = onIntent)
+                        if (state.isAdmin) {
+                            TeamRatingsNotice(
+                                count = state.unratedTeamMemberCount ?: 0,
+                                onRate = { onIntent(GroupDetailsIntent.RateMembers) },
+                            )
+                        }
                         // No celular, "Gerenciar grupo" vem logo abaixo do jogo e do que espera o gestor.
                         if (!wide && state.isAdmin) {
                             GroupPeopleBlock(state = state, onIntent = onIntent, heroOffersInvite = heroOffersInvite)

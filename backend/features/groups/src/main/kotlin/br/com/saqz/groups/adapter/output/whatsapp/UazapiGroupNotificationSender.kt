@@ -3,6 +3,7 @@ package br.com.saqz.groups.adapter.output.whatsapp
 import br.com.saqz.groups.application.communication.NotificationWhatsAppGroupSender
 import br.com.saqz.groups.application.communication.WhatsAppDelivery
 import br.com.saqz.groups.application.communication.WhatsAppGroupButton
+import br.com.saqz.groups.application.communication.WhatsAppTeamLineup
 import com.uazapi.sdk.UazapiClient
 import com.uazapi.sdk.exception.RateLimitException
 import com.uazapi.sdk.exception.UazapiApiException
@@ -12,6 +13,7 @@ import com.uazapi.sdk.message.MediaType
 import com.uazapi.sdk.message.MenuMessage
 import com.uazapi.sdk.message.MenuType
 import com.uazapi.sdk.message.TextMessage
+import java.util.Base64
 import java.util.UUID
 
 /**
@@ -41,6 +43,23 @@ class UazapiGroupNotificationSender(
             }
             else -> sendText(jid, messageId, text)
         }
+
+    // A arte vai direto ao provedor, sem expor os nomes em uma URL pública.
+    override fun sendTeams(jid: String, messageId: UUID, lineup: WhatsAppTeamLineup): WhatsAppDelivery {
+        val jpeg = try {
+            TeamLineupImage.jpeg(lineup)
+        } catch (_: Exception) {
+            // Uma falha na geração não pode bloquear a fila nem enviar uma legenda sem a lista.
+            return WhatsAppDelivery.Retry()
+        }
+        return deliver {
+            client.messages().sendMedia(
+                MediaMessage.builder(jid, MediaType.IMAGE, Base64.getEncoder().encodeToString(jpeg))
+                    .mimetype("image/jpeg").text("Times divididos!")
+                    .trackSource("saqz").trackId("group-$messageId").asyncSend(false).build(),
+            )
+        }
+    }
 
     private fun sendMenu(
         jid: String,

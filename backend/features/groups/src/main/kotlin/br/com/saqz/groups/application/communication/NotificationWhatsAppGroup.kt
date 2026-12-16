@@ -25,4 +25,17 @@ fun interface NotificationWhatsAppGroupSender {
     /** Com [imageUrl], a imagem do topo é essa (hora do acerto) em vez da do lembrete. */
     fun send(jid: String, messageId: UUID, text: String, buttons: List<WhatsAppGroupButton>, imageUrl: String?): WhatsAppDelivery =
         send(jid, messageId, text, buttons)
+
+    /** Escalação: a imagem é o conteúdo. A legenda sozinha não serve de alternativa. */
+    fun sendTeams(jid: String, messageId: UUID, lineup: WhatsAppTeamLineup): WhatsAppDelivery = WhatsAppDelivery.Failed
+}
+
+/** Dados públicos da escalação. Nunca incluir notas nem nomes no log. */
+class WhatsAppTeamLineup(
+    val groupName: String,
+    val schedule: String,
+    val venue: String,
+    val teams: Map<Int, List<Player>>,
+) {
+    class Player(val name: String, val photo: ByteArray? = null)
 }

@@ -79,6 +79,20 @@ class KtorHomeGatewayTest {
     }
 
     @Test
+    fun `member groups map unrated team members and accept old home responses`() = runTest {
+        suspend fun readCount(body: String): Int? {
+            val result = gateway { respond(body, headers = jsonHeaders()) }.read()
+            return assertIs<SaqzResult.Success<HomeReadModel>>(result).value.member.groups.single().unratedTeamMemberCount
+        }
+
+        assertNull(readCount(HOME_JSON))
+        for (count in listOf(0, 4)) {
+            val json = HOME_JSON.replace("\"memberCount\": 26", "\"memberCount\": 26, \"unratedTeamMemberCount\": $count")
+            assertEquals(count, readCount(json))
+        }
+    }
+
+    @Test
     fun `member groups map the group photo version and its absence`() = runTest {
         val plain = assertIs<SaqzResult.Success<HomeReadModel>>(gateway { respond(HOME_JSON, headers = jsonHeaders()) }.read()).value
         assertNull(plain.member.groups.single().photoVersion)

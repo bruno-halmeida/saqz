@@ -26,6 +26,31 @@ class JdbcHomeRepositoryIntegrationTest {
     }
 
     @Test
+    fun `inicio separa membros sem ficha por grupo e esconde o total de atletas e outras modalidades`() {
+        val actor = user("count-actor", "Admin")
+        val owner = user("count-owner", "Dono")
+        val court = group("Quadra", actor)
+        val admin = group("Outra quadra", owner)
+        val athlete = group("Como atleta", owner)
+        val beach = group("Praia", actor)
+        execute("UPDATE access_groups SET modality = 'BEACH_VOLLEYBALL' WHERE id = '$beach'")
+        membership(court, actor, role = "ADMIN")
+        membership(court, owner, active = false)
+        membership(admin, actor, role = "ADMIN")
+        membership(admin, owner, role = "ADMIN")
+        membership(athlete, actor)
+        execute(
+            "INSERT INTO team_skill_cards (id, group_id, user_id, attack, defense, block, setting, pass, serve, rated_at, created_at, updated_at) " +
+                "VALUES ('${UUID.randomUUID()}', '$court', '$actor', 3, 3, 3, 3, 3, 3, now(), now(), now())",
+        )
+        val home = repository().find(actor, Instant.parse("2026-08-01T12:00:00Z"), LocalDate.of(2026, 8, 1))
+        assertEquals(
+            mapOf(court to 0, admin to 2, athlete to null, beach to null),
+            home.member.groups.associate { it.id to it.unratedTeamMemberCount },
+        )
+    }
+
+    @Test
     fun aggregatesMemberAndAdminBlocksAcrossAuthorizedGroups() {
         val actor = user("home-actor", "Home Actor")
         val confirmed = user("home-confirmed", "Confirmed Person")

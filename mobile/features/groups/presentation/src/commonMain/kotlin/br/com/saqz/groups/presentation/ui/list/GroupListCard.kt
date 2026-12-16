@@ -46,6 +46,8 @@ import br.com.saqz.groups.presentation.list.GroupCardAttendance
 import br.com.saqz.groups.presentation.list.GroupCardGameUi
 import br.com.saqz.groups.presentation.list.GroupCardUi
 import br.com.saqz.groups.presentation.photo.GroupRemotePhotoRoot
+import br.com.saqz.groups.presentation.ui.teams.TeamRatingsNotice
+import br.com.saqz.groups.presentation.ui.teams.TeamDrawAction
 import br.com.saqz.groups.resources.Res
 import br.com.saqz.groups.resources.game_response_confirmed_summary
 import br.com.saqz.groups.resources.group_details_people_count
@@ -96,6 +98,8 @@ internal fun GroupListCard(
     onOpen: () -> Unit,
     onConfirm: () -> Unit,
     onCreateGame: () -> Unit,
+    onRate: () -> Unit,
+    onOpenTeamDraw: (gameId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val metrics = SaqzTheme.metrics
@@ -106,8 +110,21 @@ internal fun GroupListCard(
             val game = group.nextGame
             if (game != null) {
                 GroupCardGame(group = group, game = game, onOpen = onOpen, onConfirm = onConfirm)
+                if (group.isAdmin && group.unratedTeamMemberCount != null && game.gameId.isNotBlank()) {
+                    TeamDrawAction(
+                        unratedTeamMemberCount = group.unratedTeamMemberCount,
+                        onClick = { onOpenTeamDraw(game.gameId) },
+                        tag = GroupListTags.teamDraw(group.id),
+                        modifier = Modifier.padding(bottom = metrics.blockGap),
+                    )
+                }
             } else {
                 GroupCardNoGame(group = group, onCreateGame = onCreateGame)
+            }
+            val unrated = group.unratedTeamMemberCount ?: 0
+            if (group.isAdmin && unrated > 0) {
+                SaqzDivider()
+                TeamRatingsNotice(unrated, onRate, compact = true)
             }
         }
     }

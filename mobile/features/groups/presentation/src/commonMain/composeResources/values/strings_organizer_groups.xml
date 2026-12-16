@@ -26,8 +26,4 @@
     <string name="group_org_whatsapp">WhatsApp</string>
     <string name="group_org_whatsapp_connected">Conectado</string>
     <string name="group_org_invite_people">Convidar pessoas</string>
-    <string name="group_org_score_going">%1$d vão</string>
-    <string name="group_org_score_out">%1$d não vão</string>
-    <string name="group_org_score_waiting">%1$d na espera</string>
-    <string name="group_org_score_pending">%1$d sem resposta</string>
 </resources>

@@ -27,6 +27,7 @@ import com.composables.icons.lucide.ChevronLeft
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.ChevronUp
 import com.composables.icons.lucide.CircleAlert
+import com.composables.icons.lucide.CircleHelp
 import com.composables.icons.lucide.CircleX
 import com.composables.icons.lucide.Clock
 import com.composables.icons.lucide.CreditCard
@@ -107,6 +108,7 @@ object SaqzIcons {
     val Phone = Lucide.Phone
     val Camera = Lucide.Camera
     val CircleAlert = Lucide.CircleAlert
+    val CircleHelp = Lucide.CircleHelp
     val Clock = Lucide.Clock
     val CreditCard = Lucide.CreditCard
 

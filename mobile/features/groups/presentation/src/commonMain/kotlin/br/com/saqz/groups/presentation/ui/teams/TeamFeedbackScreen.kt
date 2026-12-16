@@ -1,5 +1,7 @@
 package br.com.saqz.groups.presentation.ui.teams
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,30 +9,49 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.saqz.designsystem.ObserveAsEvents
 import br.com.saqz.designsystem.RefreshWhenVisible
 import br.com.saqz.designsystem.SaqzButton
+import br.com.saqz.designsystem.SaqzButtonVariant
+import br.com.saqz.designsystem.SaqzIcon
+import br.com.saqz.designsystem.SaqzIcons
 import br.com.saqz.designsystem.SaqzCard
 import br.com.saqz.designsystem.SaqzChoiceChip
 import br.com.saqz.designsystem.SaqzEmptyState
-import br.com.saqz.designsystem.SaqzHeroCard
 import br.com.saqz.designsystem.SaqzMemberRow
 import br.com.saqz.designsystem.SaqzSectionHeader
 import br.com.saqz.designsystem.SaqzSegmented
 import br.com.saqz.designsystem.SaqzSpinner
 import br.com.saqz.designsystem.SaqzTextLink
-import br.com.saqz.designsystem.SaqzTopAppBar
+import br.com.saqz.designsystem.resources.Res as DesignRes
+import br.com.saqz.designsystem.resources.saqz_volleyball
 import br.com.saqz.designsystem.theme.SaqzTheme
 import br.com.saqz.groups.domain.teams.FeedbackPlayer
 import br.com.saqz.groups.domain.teams.FeedbackTeam
@@ -59,6 +80,10 @@ import br.com.saqz.groups.resources.teams_feedback_load_failed
 import br.com.saqz.groups.resources.teams_feedback_no
 import br.com.saqz.groups.resources.teams_feedback_outliers
 import br.com.saqz.groups.resources.teams_feedback_outliers_hint
+import br.com.saqz.groups.resources.teams_feedback_help
+import br.com.saqz.groups.resources.teams_feedback_saved_help
+import br.com.saqz.groups.resources.teams_feedback_rosters
+import br.com.saqz.groups.resources.teams_feedback_privacy
 import br.com.saqz.groups.resources.teams_feedback_question
 import br.com.saqz.groups.resources.teams_feedback_send
 import br.com.saqz.groups.resources.teams_feedback_stronger
@@ -67,6 +92,7 @@ import br.com.saqz.groups.resources.teams_feedback_unknown
 import br.com.saqz.groups.resources.teams_feedback_unknown_hint
 import br.com.saqz.groups.resources.teams_feedback_weaker
 import br.com.saqz.groups.resources.teams_feedback_yes
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -78,6 +104,7 @@ object TeamFeedbackTags {
     const val No = "team-feedback-no"
     const val Send = "team-feedback-send"
     const val Done = "team-feedback-done"
+    const val DoneCard = "team-feedback-done-card"
     const val Back = "team-feedback-back"
 
     fun stronger(team: Int) = "team-feedback-stronger-$team"
@@ -121,8 +148,12 @@ internal fun TeamFeedbackScreen(
     modifier: Modifier = Modifier,
 ) {
     val metrics = SaqzTheme.metrics
-    Column(modifier.fillMaxSize().background(SaqzTheme.colors.background).testTag(TeamFeedbackTags.Screen)) {
-        SaqzTopAppBar(title = stringResource(Res.string.teams_feedback_title), onBack = onBack)
+    TeamScreenFrame(
+        title = stringResource(Res.string.teams_feedback_title),
+        help = stringResource(if (state.done != null) Res.string.teams_feedback_saved_help else Res.string.teams_feedback_help),
+        onBack = onBack,
+        modifier = modifier.testTag(TeamFeedbackTags.Screen),
+    ) {
         when {
             state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { SaqzSpinner() }
             state.done != null -> FeedbackDone(state.done, onBack)
@@ -150,72 +181,67 @@ private fun FeedbackForm(state: TeamFeedbackState, onIntent: (TeamFeedbackIntent
     val metrics = SaqzTheme.metrics
     val colors = SaqzTheme.colors
     Column(modifier.fillMaxWidth()) {
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState())
-                .padding(horizontal = metrics.horizontalPadding, vertical = metrics.blockGap),
-            verticalArrangement = Arrangement.spacedBy(metrics.sectionGap),
-        ) {
-            SaqzHeroCard(kicker = state.header.ifEmpty { null }, title = stringResource(Res.string.teams_feedback_question)) {
-                SaqzSegmented(
-                    options = listOf(stringResource(Res.string.teams_feedback_yes), stringResource(Res.string.teams_feedback_no)),
-                    selected = when (state.balanced) {
-                        true -> 0
-                        false -> 1
-                        null -> -1
-                    },
-                    onSelect = { onIntent(TeamFeedbackIntent.Answer(balanced = it == 0)) },
-                    optionTags = listOf(TeamFeedbackTags.Yes, TeamFeedbackTags.No),
-                )
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            TeamHero {
+                TeamHeaderLine(SaqzIcons.Calendar, state.gameSummary.ifBlank { state.header })
+                TeamHeadline(stringResource(Res.string.teams_feedback_question))
+                FeedbackAnswer(state, onIntent)
             }
-            if (state.balanced == false) {
-                TeamRosters(state.teams)
-                TeamChoice(
-                    title = stringResource(Res.string.teams_feedback_stronger),
-                    teams = state.teams,
-                    selected = state.stronger,
-                    tag = TeamFeedbackTags::stronger,
-                    onSelect = { onIntent(TeamFeedbackIntent.Stronger(it)) },
-                )
-                if (state.teams.size > 2) {
+            Column(
+                Modifier.fillMaxWidth().padding(metrics.horizontalPadding),
+                verticalArrangement = Arrangement.spacedBy(metrics.horizontalPadding),
+            ) {
+                if (state.teams.isNotEmpty()) TeamRosters(state.teams, initiallyOpen = state.balanced == false)
+                if (state.balanced == null) SupportText(stringResource(Res.string.teams_feedback_privacy))
+                if (state.balanced == false) {
                     TeamChoice(
-                        title = stringResource(Res.string.teams_feedback_weaker),
+                        title = stringResource(Res.string.teams_feedback_stronger),
                         teams = state.teams,
-                        selected = state.weaker,
-                        tag = TeamFeedbackTags::weaker,
-                        onSelect = { onIntent(TeamFeedbackIntent.Weaker(it)) },
+                        selected = state.stronger,
+                        tag = TeamFeedbackTags::stronger,
+                        onSelect = { onIntent(TeamFeedbackIntent.Stronger(it)) },
                     )
+                    if (state.teams.size > 2) {
+                        TeamChoice(
+                            title = stringResource(Res.string.teams_feedback_weaker),
+                            teams = state.teams,
+                            selected = state.weaker,
+                            tag = TeamFeedbackTags::weaker,
+                            onSelect = { onIntent(TeamFeedbackIntent.Weaker(it)) },
+                        )
+                    }
                 }
-            }
-            if (state.balanced != null && state.ratedPlayers.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(metrics.subGrid)) {
-                    SaqzSectionHeader(stringResource(Res.string.teams_feedback_outliers))
-                    SupportText(stringResource(Res.string.teams_feedback_outliers_hint))
-                    SaqzCard(padded = false) {
-                        state.ratedPlayers.forEachIndexed { index, player ->
-                            OutlierRow(player, state.outliers[player.key], index > 0, onIntent)
+                if (state.balanced != null && state.ratedPlayers.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(metrics.subGrid)) {
+                        SaqzSectionHeader(stringResource(Res.string.teams_feedback_outliers))
+                        SupportText(stringResource(Res.string.teams_feedback_outliers_hint))
+                        SaqzCard(padded = false) {
+                            state.ratedPlayers.forEachIndexed { index, player ->
+                                OutlierRow(player, state.outliers[player.key], index > 0, onIntent)
+                            }
                         }
                     }
                 }
-            }
-            if (state.balanced != null && state.unknownPlayers.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(metrics.subGrid)) {
-                    SaqzSectionHeader(stringResource(Res.string.teams_feedback_unknown))
-                    SupportText(stringResource(Res.string.teams_feedback_unknown_hint))
-                    SaqzCard(padded = false) {
-                        state.unknownPlayers.forEachIndexed { index, player ->
-                            SaqzMemberRow(
-                                name = player.displayName,
-                                meta = player.hostName?.let { stringResource(Res.string.teams_draw_guest_of, it.firstName()) },
-                                divider = index > 0,
-                                trailing = {
-                                    SaqzTextLink(
-                                        stringResource(Res.string.teams_draw_rate),
-                                        { onIntent(TeamFeedbackIntent.Rate(player.key)) },
-                                        touchTarget = true,
-                                        modifier = Modifier.testTag(TeamFeedbackTags.rate(player.key)),
-                                    )
-                                },
-                            )
+                if (state.balanced != null && state.unknownPlayers.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(metrics.subGrid)) {
+                        SaqzSectionHeader(stringResource(Res.string.teams_feedback_unknown))
+                        SupportText(stringResource(Res.string.teams_feedback_unknown_hint))
+                        SaqzCard(padded = false) {
+                            state.unknownPlayers.forEachIndexed { index, player ->
+                                SaqzMemberRow(
+                                    name = player.displayName,
+                                    meta = player.hostName?.let { stringResource(Res.string.teams_draw_guest_of, it.firstName()) },
+                                    divider = index > 0,
+                                    trailing = {
+                                        SaqzTextLink(
+                                            stringResource(Res.string.teams_draw_rate),
+                                            { onIntent(TeamFeedbackIntent.Rate(player.key)) },
+                                            touchTarget = true,
+                                            modifier = Modifier.testTag(TeamFeedbackTags.rate(player.key)),
+                                        )
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -241,6 +267,23 @@ private fun FeedbackForm(state: TeamFeedbackState, onIntent: (TeamFeedbackIntent
 }
 
 @Composable
+private fun FeedbackAnswer(state: TeamFeedbackState, onIntent: (TeamFeedbackIntent) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(SaqzTheme.metrics.grid)) {
+        listOf(true, false).forEach { answer ->
+            val chosen = state.balanced == answer
+            val tag = if (answer) TeamFeedbackTags.Yes else TeamFeedbackTags.No
+            SaqzButton(
+                label = stringResource(if (answer) Res.string.teams_feedback_yes else Res.string.teams_feedback_no),
+                onClick = { onIntent(TeamFeedbackIntent.Answer(balanced = answer)) },
+                variant = if (chosen) SaqzButtonVariant.Accent else SaqzButtonVariant.Inverse,
+                modifier = Modifier.weight(1f).testTag(tag).semantics { selected = chosen },
+                enabled = !state.sending,
+            )
+        }
+    }
+}
+
+@Composable
 private fun TeamChoice(title: String, teams: List<FeedbackTeam>, selected: Int?, tag: (Int) -> String, onSelect: (Int) -> Unit) {
     val metrics = SaqzTheme.metrics
     Column(verticalArrangement = Arrangement.spacedBy(metrics.subGrid)) {
@@ -254,18 +297,28 @@ private fun TeamChoice(title: String, teams: List<FeedbackTeam>, selected: Int?,
     }
 }
 
-/** Quem jogou em cada time, uma vez só, para o dono lembrar antes de apontar o mais forte e o mais fraco. */
+/** A escalação pode ser consultada antes de responder e se abre ao indicar desequilíbrio. */
 @Composable
-private fun TeamRosters(teams: List<FeedbackTeam>) {
-    SaqzCard {
-        teams.forEach { team ->
-            Column {
-                Text(
-                    stringResource(Res.string.teams_draw_team, team.number),
-                    style = SaqzTheme.typography.subtitle,
-                    color = SaqzTheme.colors.textPrimary,
-                )
-                SupportText(team.players.joinToString(", ") { it.displayName })
+private fun TeamRosters(teams: List<FeedbackTeam>, initiallyOpen: Boolean) {
+    var expanded by remember(initiallyOpen) { mutableStateOf(initiallyOpen) }
+    val metrics = SaqzTheme.metrics
+    SaqzCard(padded = false, cornerRadius = metrics.blockRadius) {
+        SaqzMemberRow(
+            name = stringResource(Res.string.teams_feedback_rosters),
+            avatar = {},
+            onClick = { expanded = !expanded },
+            trailing = { SaqzIcon(if (expanded) SaqzIcons.ChevronUp else SaqzIcons.ChevronDown) },
+        )
+        if (expanded) {
+            teams.forEach { team ->
+                Column(Modifier.padding(horizontal = metrics.horizontalPadding).padding(bottom = metrics.blockGap)) {
+                    Text(
+                        stringResource(Res.string.teams_draw_team, team.number),
+                        style = SaqzTheme.typography.subtitle,
+                        color = SaqzTheme.colors.textPrimary,
+                    )
+                    SupportText(team.players.joinToString(", ") { it.displayName })
+                }
             }
         }
     }
@@ -304,13 +357,11 @@ private fun FeedbackDone(done: TeamFeedbackDone, onBack: () -> Unit) {
         Modifier.fillMaxSize().padding(metrics.horizontalPadding).testTag(TeamFeedbackTags.Done),
         verticalArrangement = Arrangement.spacedBy(metrics.sectionGap),
     ) {
-        val lines = buildList {
-            if (done.adjusted > 0) add(pluralStringResource(Res.plurals.teams_feedback_done_adjusted, done.adjusted, done.adjusted))
-            if (done.outliers > 0) add(stringResource(Res.string.teams_feedback_done_outliers))
-            if (isEmpty()) add(stringResource(Res.string.teams_feedback_done_balanced))
-        }
-        SaqzHeroCard(kicker = null, title = stringResource(Res.string.teams_feedback_done_title)) {
-            lines.forEach { Text(it, style = SaqzTheme.typography.body, color = SaqzTheme.colors.onPrimary) }
+        Box(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.Center,
+        ) {
+            FeedbackDoneCard(done)
         }
         SaqzButton(
             stringResource(Res.string.teams_feedback_back),
@@ -318,6 +369,61 @@ private fun FeedbackDone(done: TeamFeedbackDone, onBack: () -> Unit) {
             fullWidth = true,
             modifier = Modifier.testTag(TeamFeedbackTags.Back),
         )
+    }
+}
+
+@Composable
+private fun FeedbackDoneCard(done: TeamFeedbackDone) {
+    val metrics = SaqzTheme.metrics
+    val colors = SaqzTheme.colors
+    val lines = buildList {
+        if (done.adjusted > 0) add(pluralStringResource(Res.plurals.teams_feedback_done_adjusted, done.adjusted, done.adjusted))
+        if (done.outliers > 0) add(stringResource(Res.string.teams_feedback_done_outliers))
+        if (isEmpty()) add(stringResource(Res.string.teams_feedback_done_balanced))
+    }
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(metrics.blockRadius))
+            .background(colors.primary).testTag(TeamFeedbackTags.DoneCard),
+    ) {
+        Box(Modifier.matchParentSize()) {
+            Image(
+                painter = painterResource(DesignRes.drawable.saqz_volleyball),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(colors.onPrimary),
+                alpha = 0.15f,
+                modifier = Modifier.align(Alignment.TopEnd)
+                    .offset(x = metrics.grid * 6, y = -metrics.grid * 6)
+                    .size(metrics.grid * 25),
+            )
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = metrics.sectionGap, vertical = metrics.grid * 4),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(metrics.blockGap),
+        ) {
+            FeedbackDoneBadge()
+            Text(
+                stringResource(Res.string.teams_feedback_done_title),
+                style = SaqzTheme.typography.display,
+                color = colors.onPrimary,
+                textAlign = TextAlign.Center,
+            )
+            lines.forEach { Text(it, style = SaqzTheme.typography.body, color = colors.onPrimary, textAlign = TextAlign.Center) }
+        }
+    }
+}
+
+@Composable
+private fun FeedbackDoneBadge() {
+    val metrics = SaqzTheme.metrics
+    val colors = SaqzTheme.colors
+    Canvas(Modifier.size(metrics.grid * 9).background(colors.accent, CircleShape)) {
+        val check = Path().apply {
+            moveTo(size.width * 0.27f, size.height * 0.5f)
+            lineTo(size.width * 0.43f, size.height * 0.66f)
+            lineTo(size.width * 0.74f, size.height * 0.34f)
+        }
+        drawPath(check, colors.onPrimary, style = Stroke(metrics.grid.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 

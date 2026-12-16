@@ -16,6 +16,8 @@ import br.com.saqz.groups.domain.attendance.SelfAttendanceCommand
 import br.com.saqz.groups.domain.group.Group
 import br.com.saqz.groups.domain.group.GroupCreationEntitlement
 import br.com.saqz.groups.domain.group.GroupGateway
+import br.com.saqz.groups.domain.group.GroupModality
+import br.com.saqz.groups.domain.group.GroupRole
 import br.com.saqz.groups.presentation.GroupUiError
 import br.com.saqz.groups.presentation.home.InviteLinkParser
 import br.com.saqz.groups.presentation.isOffline
@@ -53,6 +55,7 @@ class GroupListViewModel(
 
     override fun handleIntent(intent: GroupListIntent) {
         when (intent) {
+            is GroupListTeamDrawIntent -> handleTeamDrawIntent(intent)
             is GroupListIntent.OpenGroup -> emit(GroupListEffect.OpenGroup(intent.id))
             GroupListIntent.CreateGroup -> checkCreateGroup()
             is GroupListIntent.CreateGame -> createGame(intent.groupId)
@@ -61,6 +64,30 @@ class GroupListViewModel(
             GroupListIntent.PullRefresh -> pullRefresh()
             GroupListIntent.DismissRefreshFailed -> update { it.copy(refreshFailed = false) }
             GroupListIntent.Appeared -> if (appeared) refreshSilently() else appeared = true
+            is GroupListSheetIntent -> handleSheetIntent(intent)
+        }
+    }
+
+    private fun handleTeamDrawIntent(intent: GroupListTeamDrawIntent) {
+        when (intent) {
+            is GroupListIntent.RateMembers -> {
+                val eligible = state.value.groups.any {
+                    it.id == intent.groupId && it.isAdmin && (it.unratedTeamMemberCount ?: 0) > 0
+                }
+                if (eligible) emit(GroupListEffect.RateMembers(intent.groupId))
+            }
+            is GroupListIntent.OpenTeamDraw -> {
+                if (intent.gameId.isBlank()) return
+                val group = state.value.groups.firstOrNull { it.id == intent.groupId } ?: return
+                if (group.isAdmin && group.unratedTeamMemberCount != null && group.nextGame?.gameId == intent.gameId) {
+                    emit(GroupListEffect.OpenTeamDraw(intent.groupId, intent.gameId))
+                }
+            }
+        }
+    }
+
+    private fun handleSheetIntent(intent: GroupListSheetIntent) {
+        when (intent) {
             is GroupListInviteSheetIntent -> handleInviteSheet(intent)
             is GroupListConfirmIntent -> handleConfirm(intent)
         }
@@ -290,6 +317,9 @@ private fun Group.toCard(membership: OwnAthleteMembership) = GroupCardUi(
     name = name,
     role = membership.role,
     photoUrl = groupPhotoUrl(id.value, version),
+    unratedTeamMemberCount = unratedTeamMemberCount.takeIf {
+        membership.role != GroupRole.ATHLETE && profile?.modality == GroupModality.COURT_VOLLEYBALL
+    },
 )
 
 private fun AttendanceStatus.toCardAttendance(): GroupCardAttendance = when (this) {

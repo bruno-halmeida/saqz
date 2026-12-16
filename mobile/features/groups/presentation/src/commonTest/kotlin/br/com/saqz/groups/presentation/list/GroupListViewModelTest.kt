@@ -71,8 +71,9 @@ class GroupListViewModelTest {
                 ),
             ),
         )
+        val group = sampleVersionedGroup(sampleGroup().copy(unratedTeamMemberCount = 3))
         val viewModel = GroupListViewModel(
-            athlete, FakeGroupGateway(readResult = SaqzResult.Success(sampleVersionedGroup())), noPlan,
+            athlete, FakeGroupGateway(readResult = SaqzResult.Success(group)), noPlan,
             gameGateway = FakeGameGateway(), attendanceGateway = FakeAttendanceGateway(),
         )
 
@@ -80,9 +81,30 @@ class GroupListViewModelTest {
         assertEquals(listOf("group-1"), viewModel.state.value.groups.map { it.id })
         assertEquals("Vôlei do CERET", viewModel.state.value.groups.single().name)
         assertEquals("São Paulo", viewModel.state.value.groups.single().place)
+        assertEquals(3, viewModel.state.value.groups.single().unratedTeamMemberCount)
         assertEquals("/api/groups/group-1/photo?v=2", viewModel.state.value.groups.single().photoUrl)
         assertNull(viewModel.state.value.groups.single().nextGame)
         assertEquals(GroupRole.ADMIN, viewModel.state.value.groups.single().role)
+    }
+
+    @Test
+    fun `team draw keeps the matching group and game identifiers`() = runTest {
+        val viewModel = GroupListViewModel(
+            FakeAthleteGateway(ownProfileResult = membershipProfile()),
+            FakeGroupGateway(
+                readResult = SaqzResult.Success(
+                    sampleVersionedGroup(sampleGroup().copy(role = GroupRole.ADMIN, unratedTeamMemberCount = 0)),
+                ),
+            ),
+            noPlan,
+            gameGateway = FakeGameGateway(listResult = SaqzResult.Success(listOf(sampleGame()))),
+            attendanceGateway = FakeAttendanceGateway(),
+            now = { Instant.parse("2026-08-01T00:00:00Z") },
+        )
+
+        viewModel.onIntent(GroupListIntent.OpenTeamDraw("group-1", "game-1"))
+
+        assertEquals(GroupListEffect.OpenTeamDraw("group-1", "game-1"), viewModel.effects.first())
     }
 
     @Test

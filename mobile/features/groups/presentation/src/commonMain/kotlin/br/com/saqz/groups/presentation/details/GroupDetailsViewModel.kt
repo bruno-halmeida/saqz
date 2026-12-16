@@ -44,6 +44,7 @@ import br.com.saqz.groups.domain.finance.FinanceStatementQuery
 import br.com.saqz.groups.domain.finance.OrganizerFinanceGateway
 import br.com.saqz.groups.domain.group.Group
 import br.com.saqz.groups.domain.group.GroupGateway
+import br.com.saqz.groups.domain.group.GroupModality
 import br.com.saqz.groups.domain.group.GroupProfile
 import br.com.saqz.groups.domain.group.GroupRole
 import br.com.saqz.groups.domain.membership.GroupDepartureGateway
@@ -200,6 +201,17 @@ class GroupDetailsViewModel(
             GroupDetailsIntent.EditGroup -> emit(GroupDetailsEffect.OpenEdit(groupId))
             GroupDetailsIntent.DefineGameFee -> emit(GroupDetailsEffect.OpenEdit(groupId, focusGameFee = true))
             GroupDetailsIntent.EditVenue -> emit(GroupDetailsEffect.OpenEdit(groupId))
+            GroupDetailsIntent.RateMembers -> {
+                val current = state.value
+                if (current.isAdmin && (current.unratedTeamMemberCount ?: 0) > 0) emit(GroupDetailsEffect.RateMembers(groupId))
+            }
+            GroupDetailsIntent.OpenTeamDraw -> {
+                val current = state.value
+                val gameId = current.nextGame?.gameId
+                if (current.isAdmin && current.unratedTeamMemberCount != null && !gameId.isNullOrBlank()) {
+                    emit(GroupDetailsEffect.OpenTeamDraw(groupId, gameId))
+                }
+            }
             GroupDetailsIntent.ManageMembers,
             GroupDetailsIntent.ViewAllMembers,
             -> emit(GroupDetailsEffect.OpenMembers(groupId))
@@ -1132,6 +1144,9 @@ private fun GroupDetailsState.from(group: Group): GroupDetailsState {
         whatsApp = whatsApp.takeIf { group.role != GroupRole.ATHLETE },
         isOwner = group.role == GroupRole.OWNER,
         hasPastGames = group.role != GroupRole.ATHLETE && group.hasPastGames,
+        unratedTeamMemberCount = group.unratedTeamMemberCount.takeIf {
+            group.role != GroupRole.ATHLETE && group.profile?.modality == GroupModality.COURT_VOLLEYBALL
+        },
         header = GroupHeaderUi(
             name = group.name,
             subtitle = listOfNotNull(

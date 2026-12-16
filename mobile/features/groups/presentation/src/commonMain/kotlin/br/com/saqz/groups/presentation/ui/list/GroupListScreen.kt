@@ -68,6 +68,7 @@ internal object GroupListTags {
     fun status(id: String) = "group-list-status-$id"
     fun admin(id: String) = "group-list-admin-$id"
     fun schedule(id: String) = "group-list-schedule-$id"
+    fun teamDraw(id: String) = "group-list-team-draw-$id"
 }
 
 // O rodapé de 20 do export não tem token: a lista respira embaixo da barra do shell.
@@ -136,6 +137,8 @@ fun GroupListScreen(
                             GroupListCard(
                                 group = group,
                                 onOpen = { onIntent(GroupListIntent.OpenGroup(group.id)) },
+                                onOpenTeamDraw = { gameId -> onIntent(GroupListIntent.OpenTeamDraw(group.id, gameId)) },
+                                onRate = { onIntent(GroupListIntent.RateMembers(group.id)) },
                                 onConfirm = { onIntent(GroupListIntent.OpenConfirm(group.id)) },
                                 onCreateGame = { onIntent(GroupListIntent.CreateGame(group.id)) },
                             )

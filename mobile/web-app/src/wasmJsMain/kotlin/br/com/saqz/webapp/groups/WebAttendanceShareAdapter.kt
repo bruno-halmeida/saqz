@@ -26,6 +26,11 @@ internal class WebAttendanceShareAdapter(@Suppress("UnusedPrivateProperty") scop
         BrowserShare.shareFile(png, "saqz-presenca.png", "image/png") { done(it.toResult()) }
     }
 
+    override fun shareJpeg(bytes: ByteArray, fileName: String, caption: String, done: (NativeAttendanceShareResult) -> Unit) {
+        if (bytes.isEmpty()) return done(NativeAttendanceShareResult.Failure)
+        BrowserShare.shareFile(bytes, fileName, "image/jpeg", caption) { done(it.toResult()) }
+    }
+
     /** No web o relatório é baixado (`<a download>`), sem folha de compartilhamento. */
     override fun shareFile(
         fileName: String,

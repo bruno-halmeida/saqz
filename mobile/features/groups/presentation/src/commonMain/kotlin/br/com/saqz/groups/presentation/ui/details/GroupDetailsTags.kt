@@ -22,6 +22,7 @@ internal object GroupDetailsTags {
 
     // hero
     const val Hero = "group-details-hero"
+    const val TeamDraw = "group-details-team-draw"
     const val HeroMap = "group-details-hero-map"
     const val HeroMapFailure = "group-details-hero-map-failure"
     const val HeroRosterStale = "group-details-hero-roster-stale"
@@ -29,11 +30,7 @@ internal object GroupDetailsTags {
     const val HeroFeeNote = "group-details-hero-fee-note"
     const val CreateNextGame = "group-details-create-next-game"
 
-    // placar de quem administra, no rodapé do cartão do jogo
-    const val ScoreGoing = "group-details-score-going"
-    const val ScoreOut = "group-details-score-out"
-    const val ScoreWaiting = "group-details-score-waiting"
-    const val ScorePending = "group-details-score-pending"
+    const val Score = "group-details-attendance-summary"
     const val HeroInvite = "group-details-hero-invite"
     const val ViewGame = "group-details-view-game"
     const val ConfirmAttendance = "group-details-confirm-attendance"

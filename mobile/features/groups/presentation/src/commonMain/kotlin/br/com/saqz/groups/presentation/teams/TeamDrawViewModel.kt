@@ -4,8 +4,6 @@ import androidx.lifecycle.viewModelScope
 import br.com.saqz.core.common.mvi.MviViewModel
 import br.com.saqz.domain.GroupId
 import br.com.saqz.domain.SaqzResult
-import br.com.saqz.groups.domain.attendance.share.AttendanceShareImage
-import br.com.saqz.groups.domain.attendance.share.AttendanceShareImageSection
 import br.com.saqz.groups.domain.attendance.share.NativeAttendanceSharePort
 import br.com.saqz.groups.domain.attendance.share.NativeAttendanceShareResult
 import br.com.saqz.groups.domain.game.GameGateway
@@ -15,15 +13,9 @@ import br.com.saqz.groups.domain.teams.PlayerKey
 import br.com.saqz.groups.domain.teams.TeamsError
 import br.com.saqz.groups.domain.teams.TeamsGateway
 import br.com.saqz.groups.presentation.game.gameMenuTitle
-import br.com.saqz.groups.resources.Res
-import br.com.saqz.groups.resources.teams_draw_share_capacity
-import br.com.saqz.groups.resources.teams_draw_share_count
-import br.com.saqz.groups.resources.teams_draw_share_title
-import br.com.saqz.groups.resources.teams_draw_team
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
-import org.jetbrains.compose.resources.getString
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -43,7 +35,6 @@ internal class TeamDrawViewModel(
     private val share: NativeAttendanceSharePort,
 ) : MviViewModel<TeamDrawState, TeamDrawIntent, TeamDrawEffect>(TeamDrawState()) {
     private var generation = 0
-    private var groupName = ""
     private var venue = ""
 
     init {
@@ -119,14 +110,21 @@ internal class TeamDrawViewModel(
             val group = async { groups.read(GroupId(groupId)) }
             val teams = gateway.teams(GroupId(groupId), gameId)
             val gameValue = (game.await() as? SaqzResult.Success)?.value?.game
-            groupName = (group.await() as? SaqzResult.Success)?.value?.group?.name.orEmpty()
-            venue = gameValue?.venue?.name.orEmpty()
+            val groupName = (group.await() as? SaqzResult.Success)?.value?.group?.name
             val header = gameValue?.let { header(it.localDate, it.localTime) }.orEmpty()
+            val summary = gameValue?.teamGameSummary()
             if (current != generation) return@launch
+            venue = gameValue?.venue?.name ?: if (soft) venue else ""
             when (teams) {
                 is SaqzResult.Failure -> if (!soft) update { it.copy(isLoading = false, loadFailed = true) }
                 is SaqzResult.Success -> update { previous ->
-                    val loaded = previous.copy(isLoading = false, loadFailed = false, header = header.ifEmpty { previous.header })
+                    val loaded = previous.copy(
+                        isLoading = false,
+                        loadFailed = false,
+                        header = header.ifEmpty { previous.header },
+                        groupName = groupName ?: previous.groupName,
+                        gameSummary = summary ?: previous.gameSummary,
+                    )
                     apply(loaded, teams.value, firstLoad = !soft)
                 }
             }
@@ -228,31 +226,26 @@ internal class TeamDrawViewModel(
         )
     }
 
-    /** A imagem para o WhatsApp: nome do grupo, o jogo e os nomes de cada time (SORT-004). */
+    /** Baixa a arte fiel do sorteio publicado e abre o compartilhamento nativo, sem envio automático. */
     private fun shareImage() {
         val draw = state.value.draw ?: return
+        if (!draw.published) return
         if (state.value.busy != null) return
         update { it.copy(busy = TeamDrawBusy.Sharing) }
         viewModelScope.launch {
-            val sections = draw.teams.map { team ->
-                AttendanceShareImageSection(
-                    title = getString(Res.string.teams_draw_team, team.number),
-                    countLabel = getString(Res.string.teams_draw_share_count, team.players.size),
-                    emptyLabel = "",
-                    entries = team.players.map { it.displayName },
-                )
-            }
-            val image = AttendanceShareImage(
-                title = getString(Res.string.teams_draw_share_title, groupName),
-                scheduleLine = state.value.header,
-                venueLine = venue,
-                capacityLine = getString(Res.string.teams_draw_share_capacity, draw.players.size, draw.teamCount),
-                sections = sections,
-                heightUnits = HEADER_UNITS + draw.teams.sumOf { it.players.size + SECTION_UNITS },
-            )
-            share.shareImage(image) { result ->
-                val failed = result is NativeAttendanceShareResult.Failure
-                update { it.copy(busy = null, notice = if (failed) TeamDrawNotice.ShareFailed else it.notice) }
+            when (val result = gateway.publishedImage(GroupId(groupId), gameId, draw.id, draw.version)) {
+                is SaqzResult.Success -> share.shareJpeg(
+                    bytes = result.value,
+                    fileName = "saqz-times-${draw.id.take(8)}.jpg",
+                    caption = "Times divididos!",
+                ) { shareResult ->
+                    val failed = shareResult is NativeAttendanceShareResult.Failure
+                    update { it.copy(busy = null, notice = if (failed) TeamDrawNotice.ShareFailed else it.notice) }
+                }
+                is SaqzResult.Failure -> {
+                    update { it.copy(busy = null, notice = TeamDrawNotice.ShareFailed) }
+                    if (result.error == TeamsError.Conflict) load(soft = true)
+                }
             }
         }
     }
@@ -261,12 +254,5 @@ internal class TeamDrawViewModel(
         val date = runCatching { LocalDate.parse(localDate) }.getOrNull() ?: return ""
         val time = localTime.take(5).replace(":", "h")
         return "${date.gameMenuTitle()} · $time"
-    }
-
-    private companion object {
-        /** Título, jogo, local e total, em linhas de 56 px da imagem. */
-        const val HEADER_UNITS = 6
-        /** Título do time e o espaço depois dele. */
-        const val SECTION_UNITS = 2
     }
 }

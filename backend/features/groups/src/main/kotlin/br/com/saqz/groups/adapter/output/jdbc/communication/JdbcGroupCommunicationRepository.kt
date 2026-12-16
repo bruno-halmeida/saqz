@@ -44,6 +44,8 @@ class JdbcGroupCommunicationRepository(dataSource: DataSource) : GroupCommunicat
     /** Avisos e mensagens de quem o leitor bloqueou, e os que ele denunciou, não aparecem para ele. */
     override fun messages(viewer: UUID, groupId: UUID, channel: MessageChannel, before: Long?) = jdbc.sql(
         "SELECT m.* FROM group_messages m WHERE group_id = :group AND channel = :channel " +
+            // O evento de divulgação é exclusivo da fila do grupo de WhatsApp.
+            "AND m.event_kind IS DISTINCT FROM 'TEAMS_PUBLISHED' " +
             "AND (:before IS NULL OR sequence < :before) AND $NOT_FROM_BLOCKED AND $NOT_REPORTED ORDER BY sequence DESC LIMIT 51",
     ).param("group", groupId).param("channel", channel.name, Types.OTHER).param("viewer", viewer)
         .param("before", before, Types.BIGINT).query { rs, _ -> message(rs) }.list()

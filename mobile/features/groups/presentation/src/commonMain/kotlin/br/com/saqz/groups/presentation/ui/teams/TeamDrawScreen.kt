@@ -1,5 +1,6 @@
 package br.com.saqz.groups.presentation.ui.teams
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -16,8 +19,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.saqz.designsystem.ObserveAsEvents
 import br.com.saqz.designsystem.RefreshWhenVisible
@@ -25,7 +34,6 @@ import br.com.saqz.designsystem.SaqzBottomSheet
 import br.com.saqz.designsystem.SaqzButton
 import br.com.saqz.designsystem.SaqzButtonVariant
 import br.com.saqz.designsystem.SaqzCard
-import br.com.saqz.designsystem.SaqzCardTone
 import br.com.saqz.designsystem.SaqzChipTone
 import br.com.saqz.designsystem.SaqzEmptyState
 import br.com.saqz.designsystem.SaqzIcon
@@ -40,7 +48,6 @@ import br.com.saqz.designsystem.SaqzStepper
 import br.com.saqz.designsystem.SaqzTextLink
 import br.com.saqz.designsystem.SaqzToast
 import br.com.saqz.designsystem.SaqzToastText
-import br.com.saqz.designsystem.SaqzTopAppBar
 import br.com.saqz.designsystem.theme.SaqzTheme
 import br.com.saqz.groups.domain.athlete.AthleteGender
 import br.com.saqz.groups.domain.athlete.AthletePosition
@@ -49,6 +56,7 @@ import br.com.saqz.groups.domain.teams.PlayerKey
 import br.com.saqz.groups.domain.teams.Team
 import br.com.saqz.groups.domain.teams.TeamDraw
 import br.com.saqz.groups.domain.teams.TeamPlayer
+import br.com.saqz.groups.domain.teams.TeamSkills
 import br.com.saqz.groups.presentation.teams.TeamDrawBusy
 import br.com.saqz.groups.presentation.teams.TeamDrawEffect
 import br.com.saqz.groups.presentation.teams.TeamDrawIntent
@@ -58,6 +66,16 @@ import br.com.saqz.groups.presentation.teams.TeamDrawState
 import br.com.saqz.groups.presentation.teams.TeamDrawViewModel
 import br.com.saqz.groups.presentation.ui.singularLabel
 import br.com.saqz.groups.resources.Res
+import br.com.saqz.groups.resources.teams_setup_headline
+import br.com.saqz.groups.resources.teams_setup_help
+import br.com.saqz.groups.resources.teams_result_title
+import br.com.saqz.groups.resources.teams_result_headline
+import br.com.saqz.groups.resources.teams_result_published
+import br.com.saqz.groups.resources.teams_result_private
+import br.com.saqz.groups.resources.teams_result_public
+import br.com.saqz.groups.resources.teams_result_help
+import br.com.saqz.groups.resources.teams_result_shared_help
+import br.com.saqz.groups.resources.teams_draw_equal_sizes
 import br.com.saqz.groups.resources.teams_card_retry
 import br.com.saqz.groups.resources.teams_draw_again
 import br.com.saqz.groups.resources.teams_draw_and
@@ -82,6 +100,8 @@ import br.com.saqz.groups.resources.teams_draw_late_title
 import br.com.saqz.groups.resources.teams_draw_load_failed
 import br.com.saqz.groups.resources.teams_draw_min
 import br.com.saqz.groups.resources.teams_draw_move
+import br.com.saqz.groups.resources.teams_draw_player_actions
+import br.com.saqz.groups.resources.teams_draw_player_score
 import br.com.saqz.groups.resources.teams_draw_old_published
 import br.com.saqz.groups.resources.teams_draw_publish
 import br.com.saqz.groups.resources.teams_draw_published_done
@@ -101,8 +121,11 @@ import br.com.saqz.groups.resources.teams_draw_teams
 import br.com.saqz.groups.resources.teams_draw_title
 import br.com.saqz.groups.resources.teams_draw_unrated_hint
 import br.com.saqz.groups.resources.teams_draw_unrated_title
+import br.com.saqz.groups.resources.teams_female
 import br.com.saqz.groups.resources.teams_gender_female
 import br.com.saqz.groups.resources.teams_gender_male
+import br.com.saqz.groups.resources.teams_male
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -123,6 +146,8 @@ object TeamDrawTags {
     fun rate(key: PlayerKey) = "team-draw-rate-${key.memberId}-${key.guestSeq}"
 
     fun player(key: PlayerKey) = "team-draw-player-${key.memberId}-${key.guestSeq}"
+
+    fun score(key: PlayerKey) = "team-draw-score-${key.memberId}-${key.guestSeq}"
 
     fun actions(key: PlayerKey) = "team-draw-actions-${key.memberId}-${key.guestSeq}"
 
@@ -161,8 +186,22 @@ fun TeamDrawRoot(
 internal fun TeamDrawScreen(state: TeamDrawState, onIntent: (TeamDrawIntent) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val metrics = SaqzTheme.metrics
     Box(modifier.fillMaxSize().background(SaqzTheme.colors.background).testTag(TeamDrawTags.Screen)) {
-        Column(Modifier.fillMaxSize()) {
-            SaqzTopAppBar(title = stringResource(Res.string.teams_draw_title), onBack = onBack)
+        val result = state.draw.takeIf { state.phase == TeamDrawPhase.Result }
+        val help = when {
+            result == null -> Res.string.teams_setup_help
+            result.published -> Res.string.teams_result_shared_help
+            else -> Res.string.teams_result_help
+        }
+        val title = if (result == null) {
+            state.groupName.ifBlank { stringResource(Res.string.teams_draw_title) }
+        } else {
+            stringResource(Res.string.teams_result_title)
+        }
+        TeamScreenFrame(
+            title = title,
+            help = stringResource(help),
+            onBack = onBack,
+        ) {
             when {
                 state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { SaqzSpinner() }
                 state.loadFailed -> Column(Modifier.fillMaxSize().padding(metrics.horizontalPadding)) {
@@ -172,8 +211,8 @@ internal fun TeamDrawScreen(state: TeamDrawState, onIntent: (TeamDrawIntent) -> 
                         onAction = { onIntent(TeamDrawIntent.Retry) },
                     )
                 }
-                state.phase == TeamDrawPhase.Setup || state.draw == null -> TeamSetupContent(state, onIntent, Modifier.weight(1f))
-                else -> TeamResultContent(state, state.draw, onIntent, Modifier.weight(1f))
+                result == null -> TeamSetupContent(state, onIntent, Modifier.weight(1f))
+                else -> TeamResultContent(state, result, onIntent, Modifier.weight(1f))
             }
         }
         state.playerSheet?.let { TeamPlayerSheet(state, it, onIntent) }
@@ -204,72 +243,68 @@ private fun noticeText(notice: TeamDrawNotice): String = when (notice) {
 private fun TeamSetupContent(state: TeamDrawState, onIntent: (TeamDrawIntent) -> Unit, modifier: Modifier = Modifier) {
     val metrics = SaqzTheme.metrics
     val colors = SaqzTheme.colors
-    val and = stringResource(Res.string.teams_draw_and)
     Column(modifier.fillMaxWidth()) {
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState())
-                .padding(horizontal = metrics.horizontalPadding, vertical = metrics.blockGap),
-            verticalArrangement = Arrangement.spacedBy(metrics.sectionGap),
-        ) {
-            if (state.header.isNotEmpty()) Text(state.header, style = SaqzTheme.typography.support, color = colors.textSecondary)
-            SaqzCard {
-                SaqzStepper(
-                    value = state.teamCount,
-                    onValueChange = { onIntent(TeamDrawIntent.SetTeams(it)) },
-                    min = TeamDrawState.MIN_TEAMS,
-                    max = state.maxTeams,
-                    label = stringResource(Res.string.teams_draw_teams),
-                )
-                Text(
-                    stringResource(Res.string.teams_draw_sizes, state.present.size, joinPt(state.sizes.map(Int::toString), and)),
-                    style = SaqzTheme.typography.support,
-                    color = colors.textSecondary,
-                )
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            TeamHero(firstCard = { TeamCountCard(state, onIntent) }) {
+                TeamHeadline(stringResource(Res.string.teams_setup_headline))
+                TeamHeaderLine(SaqzIcons.Calendar, state.gameSummary.ifBlank { state.header })
             }
-            if (state.unrated.isNotEmpty()) {
+            Column(
+                Modifier.fillMaxWidth().padding(metrics.horizontalPadding),
+                verticalArrangement = Arrangement.spacedBy(metrics.sectionGap),
+            ) {
+                if (state.unrated.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(metrics.subGrid)) {
+                        SaqzSectionHeader(title = stringResource(Res.string.teams_draw_unrated_title) + " (${state.unrated.size})")
+                        SupportText(stringResource(Res.string.teams_draw_unrated_hint))
+                        SaqzCard(padded = false) {
+                            state.unrated.forEachIndexed { index, participant ->
+                                SaqzMemberRow(
+                                    name = participant.displayName,
+                                    meta = participantMeta(participant, state),
+                                    nameSuffix = { GenderIcon(participant.gender.takeIf { state.mixed }) },
+                                    compact = true,
+                                    stackTrailingOnLargeFont = true,
+                                    divider = index > 0,
+                                    trailing = {
+                                        SaqzTextLink(
+                                            stringResource(Res.string.teams_draw_rate),
+                                            { onIntent(TeamDrawIntent.Rate(participant.key)) },
+                                            touchTarget = true,
+                                            modifier = Modifier.testTag(TeamDrawTags.rate(participant.key)),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(metrics.subGrid)) {
-                    SaqzSectionHeader(title = stringResource(Res.string.teams_draw_unrated_title) + " (${state.unrated.size})")
-                    SupportText(stringResource(Res.string.teams_draw_unrated_hint))
+                    val here = stringResource(Res.string.teams_draw_here)
+                    SaqzSectionHeader(title = "$here (${state.present.size}/${state.participants.size})")
+                    SupportText(stringResource(Res.string.teams_draw_here_hint))
                     SaqzCard(padded = false) {
-                        state.unrated.forEachIndexed { index, participant ->
+                        state.participants.forEachIndexed { index, participant ->
+                            val present = participant.key !in state.excluded
+                            val meta = participantMeta(participant, state)
                             SaqzMemberRow(
                                 name = participant.displayName,
-                                meta = participantMeta(participant, state),
+                                meta = meta,
+                                nameSuffix = { GenderIcon(participant.gender.takeIf { state.mixed }) },
+                                compact = true,
                                 divider = index > 0,
+                                onClick = { onIntent(TeamDrawIntent.TogglePresent(participant.key)) },
+                                nameColor = if (present) colors.textPrimary else colors.textPlaceholder,
+                                modifier = Modifier.testTag(TeamDrawTags.present(participant.key))
+                                    .playerDescription(participant.displayName, meta),
                                 trailing = {
-                                    SaqzTextLink(
-                                        stringResource(Res.string.teams_draw_rate),
-                                        { onIntent(TeamDrawIntent.Rate(participant.key)) },
-                                        touchTarget = true,
-                                        modifier = Modifier.testTag(TeamDrawTags.rate(participant.key)),
+                                    SaqzIcon(
+                                        if (present) SaqzIcons.Check else SaqzIcons.Plus,
+                                        tint = if (present) colors.primary else colors.textPlaceholder,
                                     )
                                 },
                             )
                         }
-                    }
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(metrics.subGrid)) {
-                val here = stringResource(Res.string.teams_draw_here)
-                SaqzSectionHeader(title = "$here (${state.present.size}/${state.participants.size})")
-                Text(stringResource(Res.string.teams_draw_here_hint), style = SaqzTheme.typography.support, color = colors.textSecondary)
-                SaqzCard(padded = false) {
-                    state.participants.forEachIndexed { index, participant ->
-                        val present = participant.key !in state.excluded
-                        SaqzMemberRow(
-                            name = participant.displayName,
-                            meta = participantMeta(participant, state),
-                            divider = index > 0,
-                            onClick = { onIntent(TeamDrawIntent.TogglePresent(participant.key)) },
-                            nameColor = if (present) colors.textPrimary else colors.textPlaceholder,
-                            modifier = Modifier.testTag(TeamDrawTags.present(participant.key)),
-                            trailing = {
-                                SaqzIcon(
-                                    if (present) SaqzIcons.Check else SaqzIcons.Plus,
-                                    tint = if (present) colors.primary else colors.textPlaceholder,
-                                )
-                            },
-                        )
                     }
                 }
             }
@@ -288,6 +323,43 @@ private fun TeamSetupContent(state: TeamDrawState, onIntent: (TeamDrawIntent) ->
 }
 
 @Composable
+private fun TeamCountCard(state: TeamDrawState, onIntent: (TeamDrawIntent) -> Unit) {
+    val metrics = SaqzTheme.metrics
+    val sizes = state.sizes
+    SaqzCard(padded = false, cornerRadius = metrics.blockRadius) {
+        Column(Modifier.padding(horizontal = metrics.horizontalPadding, vertical = metrics.blockGap)) {
+            SaqzStepper(
+                value = state.teamCount,
+                onValueChange = { onIntent(TeamDrawIntent.SetTeams(it)) },
+                min = TeamDrawState.MIN_TEAMS,
+                max = state.maxTeams,
+                label = stringResource(Res.string.teams_draw_teams),
+                labelStyle = SaqzTheme.typography.subtitle,
+            )
+            val summary = if (sizes.first() == sizes.last() && sizes.first() >= 2) {
+                stringResource(Res.string.teams_draw_equal_sizes, sizes.first())
+            } else {
+                val sizesText = joinPt(sizes.map(Int::toString), stringResource(Res.string.teams_draw_and))
+                stringResource(Res.string.teams_draw_sizes, state.present.size, sizesText)
+            }
+            SupportText(summary)
+        }
+    }
+}
+
+@Composable
+private fun TeamResultHeader(draw: TeamDraw) {
+    TeamHero {
+        TeamHeadline(stringResource(if (draw.published) Res.string.teams_result_published else Res.string.teams_result_headline))
+        TeamHeaderLine(
+            if (draw.published) SaqzIcons.Check else SaqzIcons.Lock,
+            stringResource(if (draw.published) Res.string.teams_result_public else Res.string.teams_result_private),
+        )
+        TeamStrengths(draw.teams)
+    }
+}
+
+@Composable
 private fun TeamResultContent(
     state: TeamDrawState,
     draw: TeamDraw,
@@ -297,43 +369,42 @@ private fun TeamResultContent(
     val metrics = SaqzTheme.metrics
     val colors = SaqzTheme.colors
     Column(modifier.fillMaxWidth()) {
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState())
-                .padding(horizontal = metrics.horizontalPadding, vertical = metrics.blockGap)
-                .testTag(TeamDrawTags.Teams),
-            verticalArrangement = Arrangement.spacedBy(metrics.blockGap),
-        ) {
-            if (state.header.isNotEmpty()) Text(state.header, style = SaqzTheme.typography.support, color = colors.textSecondary)
-            SaqzCard(tone = SaqzCardTone.Soft) {
-                Text(
-                    stringResource(if (draw.published) Res.string.teams_draw_published_notice else Res.string.teams_draw_draft_notice),
-                    style = SaqzTheme.typography.body,
-                    color = colors.textPrimary,
-                )
-                if (state.groupSeesOld) {
-                    SupportText(stringResource(Res.string.teams_draw_old_published), colors.warningForeground)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag(TeamDrawTags.Teams)) {
+            TeamResultHeader(draw)
+            Column(
+                Modifier.fillMaxWidth().padding(metrics.horizontalPadding),
+                verticalArrangement = Arrangement.spacedBy(metrics.blockGap),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(metrics.grid)) {
+                    SupportText(
+                        stringResource(if (draw.published) Res.string.teams_draw_published_notice else Res.string.teams_draw_draft_notice),
+                        colors.textPrimary,
+                    )
+                    if (state.groupSeesOld) {
+                        SupportText(stringResource(Res.string.teams_draw_old_published), colors.warningForeground)
+                    }
+                    Text(
+                        state.selected?.let { stringResource(Res.string.teams_draw_selected, state.nameOf(it)) }
+                            ?: stringResource(Res.string.teams_draw_swap_hint),
+                        style = SaqzTheme.typography.support,
+                        color = colors.textSecondary,
+                    )
                 }
-                Text(
-                    state.selected?.let { stringResource(Res.string.teams_draw_selected, state.nameOf(it)) }
-                        ?: stringResource(Res.string.teams_draw_swap_hint),
-                    style = SaqzTheme.typography.support,
-                    color = colors.textSecondary,
-                )
-            }
-            draw.teams.forEach { team -> TeamCard(team, state, onIntent) }
-            Row(horizontalArrangement = Arrangement.spacedBy(metrics.blockGap)) {
-                SaqzTextLink(
-                    stringResource(Res.string.teams_draw_late),
-                    { onIntent(TeamDrawIntent.OpenLate) },
-                    touchTarget = true,
-                    modifier = Modifier.testTag(TeamDrawTags.Late),
-                )
-                SaqzTextLink(
-                    stringResource(Res.string.teams_draw_change_list),
-                    { onIntent(TeamDrawIntent.ChangeList) },
-                    touchTarget = true,
-                    modifier = Modifier.testTag(TeamDrawTags.ChangeList),
-                )
+                draw.teams.forEach { team -> TeamCard(team, state, onIntent) }
+                Row(horizontalArrangement = Arrangement.spacedBy(metrics.blockGap)) {
+                    SaqzTextLink(
+                        stringResource(Res.string.teams_draw_late),
+                        { onIntent(TeamDrawIntent.OpenLate) },
+                        touchTarget = true,
+                        modifier = Modifier.testTag(TeamDrawTags.Late),
+                    )
+                    SaqzTextLink(
+                        stringResource(Res.string.teams_draw_change_list),
+                        { onIntent(TeamDrawIntent.ChangeList) },
+                        touchTarget = true,
+                        modifier = Modifier.testTag(TeamDrawTags.ChangeList),
+                    )
+                }
             }
         }
         BottomBar {
@@ -384,22 +455,27 @@ private fun TeamCard(team: Team, state: TeamDrawState, onIntent: (TeamDrawIntent
         }
         team.players.forEachIndexed { index, player ->
             val selected = state.selected == player.key
+            val meta = playerMeta(player)
             Box(
                 Modifier.fillMaxWidth()
                     .background(if (selected) colors.primary.copy(alpha = SELECTED_ALPHA) else colors.surface, RoundedCornerShape(0)),
             ) {
                 SaqzMemberRow(
                     name = player.displayName,
-                    meta = playerMeta(player),
+                    meta = meta,
+                    nameSuffix = { GenderIcon(player.gender) },
+                    compact = true,
+                    stackTrailingOnLargeFont = true,
                     divider = index > 0,
                     onClick = { onIntent(TeamDrawIntent.Pick(player.key)) },
-                    modifier = Modifier.testTag(TeamDrawTags.player(player.key)),
+                    modifier = Modifier.testTag(TeamDrawTags.player(player.key))
+                        .playerDescription(player.displayName, meta).semantics { this.selected = selected },
                     trailing = {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(metrics.subGrid)) {
-                            player.strength?.let { SupportText(decimal(it, 1)) }
+                            player.strength?.let { PlayerScore(it, player.key, selected) }
                             SaqzIconButton(
                                 onClick = { onIntent(TeamDrawIntent.OpenPlayer(player.key)) },
-                                contentDescription = player.displayName,
+                                contentDescription = stringResource(Res.string.teams_draw_player_actions, player.displayName),
                                 modifier = Modifier.testTag(TeamDrawTags.actions(player.key)),
                             ) { SaqzIcon(SaqzIcons.MoreVertical, tint = colors.textSecondary) }
                         }
@@ -453,13 +529,15 @@ private fun TeamLateSheet(state: TeamDrawState, onIntent: (TeamDrawIntent) -> Un
         },
     ) {
         candidates.forEachIndexed { index, participant ->
-            SaqzSheetAction(
-                icon = SaqzIcons.UserPlus,
-                label = participant.displayName,
-                hint = participantMeta(participant, state),
+            val meta = participantMeta(participant, state)
+            SaqzMemberRow(
+                avatar = { SaqzIcon(SaqzIcons.UserPlus, tint = SaqzTheme.colors.primary) },
+                name = participant.displayName,
+                nameSuffix = { GenderIcon(participant.gender.takeIf { state.mixed }) },
+                meta = meta,
                 onClick = { onIntent(TeamDrawIntent.AddLate(participant.key)) },
                 divider = index > 0,
-                modifier = Modifier.testTag(TeamDrawTags.late(participant.key)),
+                modifier = Modifier.testTag(TeamDrawTags.late(participant.key)).playerDescription(participant.displayName, meta),
             )
         }
     }
@@ -477,7 +555,6 @@ private fun BottomBar(content: @Composable () -> Unit) {
 @Composable
 private fun participantMeta(participant: DrawParticipant, state: TeamDrawState): String? = listOfNotNull(
     participant.position?.takeIf { state.fiveOne }?.singularLabel(),
-    participant.gender?.takeIf { state.mixed }?.let { genderLabel(it) },
     stringResource(Res.string.teams_draw_average_tag).takeIf { !participant.rated },
     participant.hostName?.let { guestOf(it, participant.gender) },
 ).joinToString(" · ").ifEmpty { null }
@@ -485,7 +562,6 @@ private fun participantMeta(participant: DrawParticipant, state: TeamDrawState):
 @Composable
 private fun playerMeta(player: TeamPlayer): String? = listOfNotNull(
     player.position?.singularLabel(),
-    player.gender?.let { genderLabel(it) },
     // No 5-1 a posição já diz quem levanta.
     stringResource(Res.string.teams_draw_setter).takeIf { player.setter && player.position == null },
     stringResource(Res.string.teams_draw_average_tag).takeIf { player.rated == false },
@@ -507,9 +583,52 @@ private fun guestOf(host: String, gender: AthleteGender?): String = stringResour
 /** "Bruno Prado" → "Bruno". */
 internal fun String.firstName(): String = trim().substringBefore(' ').ifBlank { trim() }
 
+/** Ao agrupar as descrições do ícone e da nota, o leitor deve anunciar também o nome e os detalhes. */
+private fun Modifier.playerDescription(name: String, meta: String?) = semantics {
+    contentDescription = listOfNotNull(name, meta).joinToString(", ")
+}
+
 @Composable
-private fun genderLabel(gender: AthleteGender): String =
-    stringResource(if (gender == AthleteGender.FEMALE) Res.string.teams_gender_female else Res.string.teams_gender_male)
+private fun GenderIcon(gender: AthleteGender?) {
+    val colors = SaqzTheme.colors
+    val (icon, label, tint) = when (gender) {
+        AthleteGender.FEMALE -> Triple(Res.drawable.teams_female, Res.string.teams_gender_female, colors.femaleSymbol)
+        AthleteGender.MALE -> Triple(Res.drawable.teams_male, Res.string.teams_gender_male, colors.primary)
+        null -> return
+    }
+    Image(
+        painterResource(icon),
+        contentDescription = stringResource(label),
+        colorFilter = ColorFilter.tint(tint),
+    )
+}
+
+@Composable
+private fun PlayerScore(strength: Double, key: PlayerKey, selected: Boolean) {
+    val metrics = SaqzTheme.metrics
+    val colors = SaqzTheme.colors
+    val score = decimal(strength, 1)
+    val label = stringResource(Res.string.teams_draw_player_score, score, TeamSkills.MAX)
+    Box(
+        modifier = Modifier.testTag(TeamDrawTags.score(key))
+            .clearAndSetSemantics { contentDescription = label }
+            .background(if (selected) colors.primary else colors.surface, RoundedCornerShape(metrics.inputRadius))
+            .sizeIn(minWidth = metrics.grid * 6, minHeight = metrics.grid * 4 + metrics.subGrid)
+            .padding(metrics.subGrid),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!selected) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).size(width = metrics.grid * 5, height = metrics.subGrid * 0.75f)
+                    .background(colors.accent, RoundedCornerShape(metrics.subGrid)),
+            )
+        }
+        Text(
+            score, color = if (selected) colors.onPrimary else colors.textPrimary, maxLines = 1,
+            style = SaqzTheme.typography.display.copy(fontSize = 18.sp, lineHeight = 23.sp, fontFeatureSettings = "tnum"),
+        )
+    }
+}
 
 /** "3,42" */
 internal fun decimal(value: Double, digits: Int = 2): String {

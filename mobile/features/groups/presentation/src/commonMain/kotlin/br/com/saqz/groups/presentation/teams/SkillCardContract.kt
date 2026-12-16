@@ -5,6 +5,7 @@ import br.com.saqz.groups.domain.athlete.AthleteGender
 import br.com.saqz.groups.domain.athlete.AthleteLevel
 import br.com.saqz.groups.domain.teams.TeamSkill
 import br.com.saqz.groups.domain.teams.TeamSkills
+import br.com.saqz.groups.presentation.photo.MemberPhoto
 
 /** De onde a ficha foi aberta: decide os botões e para onde vai depois de salvar. */
 enum class SkillCardMode {
@@ -25,6 +26,7 @@ data class SkillCardState(
     val mode: SkillCardMode = SkillCardMode.Single,
     val name: String = "",
     val guest: Boolean = false,
+    val photo: MemberPhoto? = null,
     val hostName: String? = null,
     val level: AthleteLevel? = null,
     /** Grupo misto: o gênero aparece para quem avalia completar. */

@@ -208,9 +208,14 @@ fun SaqzMemberRow(
     initialsColor: Color = SaqzTheme.colors.primary,
     /** Linha de cima a partir da coluna do nome. */
     divider: Boolean = false,
+    /** Ícone junto ao nome. Reserve espaço para ele antes de abreviar nomes longos. */
+    nameSuffix: (@Composable () -> Unit)? = null,
+    /** Listas densas preservam a área de toque das ações e reduzem apenas o respiro vertical. */
+    compact: Boolean = false,
 ) {
     val colors = SaqzTheme.colors
     val metrics = SaqzTheme.metrics
+    val inset = if (compact) metrics.subGrid else metrics.blockGap
     val dividerColor = colors.border
     Row(
         modifier = modifier
@@ -240,19 +245,26 @@ fun SaqzMemberRow(
                         Modifier
                     },
                 )
-                .heightIn(min = RowAvatarSize + metrics.blockGap * 2)
-                .padding(end = metrics.horizontalPadding, top = metrics.blockGap, bottom = metrics.blockGap),
+                .heightIn(min = (if (compact) metrics.minimumTouchTarget else RowAvatarSize) + inset * 2)
+                .padding(end = if (compact) metrics.grid else metrics.horizontalPadding, top = inset, bottom = inset),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(metrics.blockGap),
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = name,
-                    style = SaqzTheme.typography.body.copy(fontWeight = FontWeight.SemiBold),
-                    color = nameColor,
-                    maxLines = if (largeFont) Int.MAX_VALUE else 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(metrics.subGrid),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = name,
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = SaqzTheme.typography.body.copy(fontWeight = FontWeight.SemiBold),
+                        color = nameColor,
+                        maxLines = if (largeFont) Int.MAX_VALUE else 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    nameSuffix?.invoke()
+                }
                 if (meta != null) {
                     Text(
                         text = meta,

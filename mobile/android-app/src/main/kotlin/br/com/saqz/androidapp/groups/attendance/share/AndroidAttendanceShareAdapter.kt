@@ -28,6 +28,7 @@ internal class AndroidAttendanceShareAdapter(
     private val context: Context,
 ) : NativeAttendanceSharePort {
     private val directory = File(context.cacheDir, "attendance-share")
+    private val teamJpegDirectory = File(directory, "teams")
 
     override fun shareLink(url: String, done: (NativeAttendanceShareResult) -> Unit) {
         runCatching {
@@ -60,6 +61,45 @@ internal class AndroidAttendanceShareAdapter(
         }.onFailure {
             done(NativeAttendanceShareResult.Failure)
         }
+    }
+
+    override fun shareJpeg(
+        bytes: ByteArray,
+        fileName: String,
+        caption: String,
+        done: (NativeAttendanceShareResult) -> Unit,
+    ) {
+        runCatching {
+            require(bytes.isNotEmpty())
+            teamJpegDirectory.mkdirs()
+            removeOldTeamJpegs()
+            val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            // Mantém uma pasta exclusiva por envio; a limpeza nunca toca o arquivo deste Intent.
+            val folder = File(teamJpegDirectory, UUID.randomUUID().toString()).also { it.mkdirs() }
+            val file = File(folder, safeName)
+            file.writeBytes(bytes)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.group-photo-files", file)
+            val send = Intent(Intent.ACTION_SEND)
+                .setType("image/jpeg")
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .putExtra(Intent.EXTRA_TEXT, caption)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val chooser = Intent.createChooser(send, null)
+            if (context !is android.app.Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(chooser)
+        }.onSuccess {
+            done(NativeAttendanceShareResult.Success)
+        }.onFailure {
+            done(NativeAttendanceShareResult.Failure)
+        }
+    }
+
+    /** Arquivos em cache por mais de 7 dias já não pertencem a um compartilhamento ativo. */
+    private fun removeOldTeamJpegs() {
+        val cutoff = System.currentTimeMillis() - TEAM_JPEG_MAX_AGE_MS
+        teamJpegDirectory.listFiles()
+            ?.filter { it.isDirectory && it.lastModified() < cutoff }
+            ?.forEach { it.deleteRecursively() }
     }
 
     override fun shareFile(
@@ -125,5 +165,9 @@ internal class AndroidAttendanceShareAdapter(
         FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         bitmap.recycle()
         return file
+    }
+
+    private companion object {
+        const val TEAM_JPEG_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
     }
 }

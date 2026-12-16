@@ -60,6 +60,18 @@ class KtorGroupGatewayTest {
             }.gateway.read(GroupId(ID))
         }
 
+    @Test fun `read maps unrated team members and accepts old group responses`() =
+        runTest {
+            suspend fun readCount(body: String) = fixture { group(body) }.gateway.read(GroupId(ID))
+                .success<VersionedGroup>().group.unratedTeamMemberCount
+
+            assertNull(readCount(completeJson()))
+            for (count in listOf(0, 3)) {
+                val json = completeJson().replace("\"version\":7", "\"version\":7,\"unratedTeamMemberCount\":$count")
+                assertEquals(count, readCount(json))
+            }
+        }
+
     @Test fun `read preserves exact version token`() =
         runTest {
             assertEquals(

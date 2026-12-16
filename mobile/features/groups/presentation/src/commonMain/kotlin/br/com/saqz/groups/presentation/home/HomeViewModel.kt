@@ -190,6 +190,7 @@ class HomeViewModel(
     override fun handleIntent(intent: HomeIntent) {
         when (intent) {
             is HomeIntent.OpenTeamFeedback -> emit(HomeEffect.OpenTeamFeedback(intent.groupId, intent.gameId))
+            is HomeIntent.OpenTeamDraw -> openTeamDraw(intent)
             HomeIntent.Retry -> {
                 autoRetry.reset()
                 load()
@@ -216,6 +217,11 @@ class HomeViewModel(
         HomeIntent.OpenNotifications -> HomeEffect.OpenNotifications
         is HomeIntent.OpenGroup -> HomeEffect.OpenGroup(intent.groupId)
         is HomeIntent.OpenGame -> HomeEffect.OpenGame(intent.groupId, intent.gameId)
+        is HomeIntent.RateMembers -> HomeEffect.RateMembers(intent.groupId).takeIf {
+            state.value.member?.groups?.any { group ->
+                group.id == intent.groupId && group.isAdmin && (group.unratedTeamMemberCount ?: 0) > 0
+            } == true
+        }
         is HomeIntent.OpenMembers -> HomeEffect.OpenMembers(intent.groupId)
         is HomeIntent.OpenCashbox -> HomeEffect.OpenCashbox(intent.groupId)
         is HomeIntent.OpenGameSettlement -> HomeEffect.OpenGameSettlement(intent.groupId, intent.gameId)
@@ -223,6 +229,19 @@ class HomeViewModel(
         is HomeIntent.OpenInvite -> HomeEffect.OpenInvite(intent.groupId)
         HomeIntent.CreateGroup -> HomeEffect.OpenCreateGroup
         else -> null
+    }
+
+    private fun openTeamDraw(intent: HomeIntent.OpenTeamDraw) {
+        if (intent.gameId.isBlank()) return
+        val member = state.value.member ?: return
+        val game = member.nextGame ?: return
+        val group = member.groups.firstOrNull { it.id == intent.groupId } ?: return
+        if (
+            game.groupId == intent.groupId && game.gameId == intent.gameId &&
+            group.isAdmin && group.unratedTeamMemberCount != null
+        ) {
+            emit(HomeEffect.OpenTeamDraw(intent.groupId, intent.gameId))
+        }
     }
 
     /** Mapa do local do próximo jogo: sem endereço ou com o port recusando, o aviso é o mesmo toast. */
@@ -772,6 +791,7 @@ class HomeViewModel(
         ),
         isAdmin = role == GroupRole.OWNER || role == GroupRole.ADMIN,
         photoUrl = photoVersion?.let { groupPhotoUrl(id.value, it) },
+        unratedTeamMemberCount = unratedTeamMemberCount?.takeIf { role != GroupRole.ATHLETE },
     )
 
     private suspend fun HomeUpcomingGame.toUi(): HomeUpcomingGameUi {

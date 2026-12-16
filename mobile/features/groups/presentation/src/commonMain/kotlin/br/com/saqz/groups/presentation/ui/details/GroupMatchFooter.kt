@@ -3,8 +3,6 @@ package br.com.saqz.groups.presentation.ui.details
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.Text
@@ -14,8 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import br.com.saqz.designsystem.SaqzButton
@@ -24,14 +20,12 @@ import br.com.saqz.designsystem.SaqzButtonVariant
 import br.com.saqz.designsystem.SaqzChipTone
 import br.com.saqz.designsystem.SaqzIcon
 import br.com.saqz.designsystem.SaqzIcons
-import br.com.saqz.designsystem.SaqzOrganizerAction
 import br.com.saqz.designsystem.SaqzSelectPill
 import br.com.saqz.designsystem.SaqzSelectPillTone
 import br.com.saqz.designsystem.SaqzStatusChip
 import br.com.saqz.designsystem.theme.SaqzTheme
 import br.com.saqz.groups.domain.athlete.AthleteMembershipType
 import br.com.saqz.groups.domain.attendance.AttendanceIntent
-import br.com.saqz.groups.presentation.details.AttendanceSummaryUi
 import br.com.saqz.groups.presentation.details.GroupDetailsIntent
 import br.com.saqz.groups.presentation.details.GroupDetailsResponseStatus
 import br.com.saqz.groups.presentation.details.GroupDetailsState
@@ -50,12 +44,7 @@ import br.com.saqz.groups.resources.game_response_roster_stale
 import br.com.saqz.groups.resources.game_response_yes
 import br.com.saqz.groups.resources.group_details_map_failure
 import br.com.saqz.groups.resources.group_org_change_answer
-import br.com.saqz.groups.resources.group_org_score_going
-import br.com.saqz.groups.resources.group_org_score_out
-import br.com.saqz.groups.resources.group_org_score_pending
-import br.com.saqz.groups.resources.group_org_score_waiting
 import br.com.saqz.groups.resources.groups_org_answer_out
-import br.com.saqz.groups.resources.home_admin_cd_scoreboard_open
 import br.com.saqz.groups.resources.home_attendance_cancel
 import br.com.saqz.groups.resources.home_response_offline
 import br.com.saqz.groups.resources.home_spots_left
@@ -138,7 +127,7 @@ internal fun GroupMatchStatus(
 
 /**
  * O rodapé do cartão: a linha do prazo, a espera, os botões de resposta (sem resposta ou trocando), os avisos (depois do
- * prazo, falha, taxa do avulso, lista desatualizada, mapa) e, para quem administra, o placar ou a meia quadra.
+ * prazo, falha, taxa do avulso, lista desatualizada, mapa) e, para quem administra, a meia quadra nos jogos por posição.
  */
 @Composable
 internal fun ColumnScope.GroupMatchFooter(
@@ -208,16 +197,13 @@ internal fun ColumnScope.GroupMatchFooter(
     if (state.mapFailed) {
         GroupMatchAlert(text = stringResource(Res.string.group_details_map_failure), tag = GroupDetailsTags.HeroMapFailure)
     }
-    val attendance = state.attendance
-    val court = attendance?.court
-    when {
-        state.isAdmin && attendance != null && court != null ->
-            GroupPositionsPanel(attendance, court, onClick = { onIntent(GroupDetailsIntent.ViewGame) })
-        state.isAdmin && attendance != null ->
-            GroupMatchScore(attendance, onClick = { onIntent(GroupDetailsIntent.ViewGame) })
-        // Quem ainda não respondeu vê a escassez; a contagem em si já está no cartão.
-        state.waitlist == null && status == null && game.confirmationOpen && game.responseOpen &&
-            game.availableSpots in 1..SpotsLeftMax -> GroupMatchNote(
+    val fewSpotsLeft = game.confirmationOpen && game.responseOpen && game.availableSpots in 1..SpotsLeftMax
+    if (state.isAdmin && state.attendance != null) {
+        state.attendance.court?.let { court ->
+            GroupPositionsPanel(court, onClick = { onIntent(GroupDetailsIntent.ViewGame) })
+        }
+    } else if (state.waitlist == null && status == null && fewSpotsLeft) {
+        GroupMatchNote(
             text = pluralStringResource(Res.plurals.home_spots_left, game.availableSpots, game.availableSpots),
             emphasis = true,
         )
@@ -335,46 +321,6 @@ private fun GroupMatchWaitlist(
             loading = state.responding,
             enabled = enabled && !state.responding,
         )
-    }
-}
-
-/**
- * O placar de quem administra, numa linha só e escura: vão, não vão, na espera e sem resposta. A linha inteira abre a
- * lista de presença do jogo, como o placar de quatro colunas fazia.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun GroupMatchScore(attendance: AttendanceSummaryUi, onClick: () -> Unit) {
-    val colors = SaqzTheme.colors
-    val metrics = SaqzTheme.metrics
-    val items = listOf(
-        Triple(stringResource(Res.string.group_org_score_going, attendance.going), GroupDetailsTags.ScoreGoing, colors.textPrimary),
-        Triple(stringResource(Res.string.group_org_score_out, attendance.notGoing), GroupDetailsTags.ScoreOut, colors.textSecondary),
-        Triple(
-            stringResource(Res.string.group_org_score_waiting, attendance.waiting),
-            GroupDetailsTags.ScoreWaiting,
-            colors.warningForeground,
-        ),
-        Triple(stringResource(Res.string.group_org_score_pending, attendance.pending), GroupDetailsTags.ScorePending, colors.primary),
-    )
-    val openLabel = stringResource(Res.string.home_admin_cd_scoreboard_open)
-    // O destino da linha para o leitor de tela; os números são lidos pelos próprios textos.
-    SaqzOrganizerAction(onClick = onClick, modifier = Modifier.fillMaxWidth().semantics { contentDescription = openLabel }) {
-        FlowRow(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(metrics.blockGap),
-            verticalArrangement = Arrangement.spacedBy(metrics.subGrid),
-        ) {
-            items.forEach { (text, tag, color) ->
-                Text(
-                    text = text,
-                    style = SaqzTheme.typography.support.copy(fontWeight = FontWeight.SemiBold),
-                    color = color,
-                    modifier = Modifier.testTag(tag),
-                )
-            }
-        }
-        SaqzIcon(SaqzIcons.ChevronRight, tint = colors.textSecondary, size = InlineIcon)
     }
 }
 

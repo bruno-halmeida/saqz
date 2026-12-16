@@ -42,6 +42,11 @@
       "nosso": "120",
       "motivo": "Casado com pressDurationMillis para escala e opacidade terminarem juntas. É o feedback que sobra quando o usuário pede movimento reduzido."
     },
+    "colors.femaleSymbol": {
+      "export": "não existe",
+      "nosso": "#D52377",
+      "motivo": "Rosa para o símbolo feminino nas listas do sorteio. O símbolo masculino usa o azul da marca."
+    },
     "colors.warningForeground": {
       "export": "#B26B00 (SPEC_DEVIATION: contraste AA, decisão do dono em 20/10/2026) — literal em `.saqz-chip--warning` no _ds_bundle.js l.393; NÃO existe em colors.css",
       "nosso": "#8F5600",
@@ -81,6 +86,7 @@
     "primaryPressed": "#052BB3",
     "onPrimary": "#FFFFFF",
     "accent": "#C7F300",
+    "femaleSymbol": "#D52377",
     "textPrimary": "#0E1738",
     "textSecondary": "#667085",
     "textPlaceholder": "#98A2B3",

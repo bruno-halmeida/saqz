@@ -198,11 +198,12 @@ class GroupHeroBlockTest {
 
         // O gestor tem o placar; a escassez ("Restam N vagas") é do atleta que ainda não respondeu.
         onAllNodesWithText("Restam 3 vagas").assertCountEquals(0)
-        onNodeWithText("2 sem resposta", useUnmergedTree = true).assertExists()
+        onNodeWithText("1 não vai · 2 sem resposta", useUnmergedTree = true).assertExists()
         // Dono e admin também jogam: o seletor é o mesmo do atleta.
         onNodeWithTag(GroupGameResponseTags.Going).assertExists()
-        onNodeWithTag(GroupDetailsTags.ScorePending, useUnmergedTree = true).assertExists()
-        onNodeWithTag(GroupDetailsTags.ScoreGoing, useUnmergedTree = true).performScrollTo().performClick()
+        onNodeWithTag(GroupDetailsTags.Score, useUnmergedTree = true).assertExists()
+        onAllNodesWithText("9 vão", useUnmergedTree = true).assertCountEquals(0)
+        onNodeWithText("9 de 12 confirmados").performScrollTo().performClick()
 
         assertEquals(GroupDetailsIntent.ViewGame, intents.single())
     }
@@ -216,11 +217,10 @@ class GroupHeroBlockTest {
 
         onNodeWithTag(GroupPositionsPanelTags.Panel).performScrollTo()
         onNodeWithText("POSIÇÕES NA QUADRA", useUnmergedTree = true).assertExists()
-        onNodeWithText("9 Vão", useUnmergedTree = true).assertExists()
-        onNodeWithText("1 Não vão", useUnmergedTree = true).assertExists()
-        onNodeWithText("1 Na espera", useUnmergedTree = true).assertExists()
-        // Sai o placar de 4 colunas, com o "Sem resposta".
-        onAllNodesWithTag(GroupDetailsTags.ScorePending, useUnmergedTree = true).assertCountEquals(0)
+        onAllNodesWithText("9 de 12 confirmados", useUnmergedTree = true).assertCountEquals(1)
+        onAllNodesWithText("9 Vão", useUnmergedTree = true).assertCountEquals(0)
+        onNodeWithText("1 não vai · 2 sem resposta", useUnmergedTree = true).assertExists()
+        onNodeWithText("1 na espera", useUnmergedTree = true).assertExists()
         // Cada lugar com uma frase só para o leitor de tela (frente: 0..2, fundo: 3..5).
         val spots = listOf(
             "Ponteiro(a): completo", "Central: 3 de 4, falta 1", "Oposto(a): 1 de 2, falta 1",
@@ -268,7 +268,7 @@ class GroupHeroBlockTest {
 
         onNodeWithText("9 de 12 confirmados").assertExists()
         onNodeWithText("Restam 3 vagas").assertExists()
-        onAllNodesWithTag(GroupDetailsTags.ScoreGoing, useUnmergedTree = true).assertCountEquals(0)
+        onAllNodesWithTag(GroupDetailsTags.Score, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test
@@ -443,5 +443,22 @@ class GroupHeroBlockTest {
         mainClock.advanceTimeBy(10_000)
 
         assertEquals(listOf<GroupDetailsIntent>(GroupDetailsIntent.DismissToast), intents)
+    }
+
+    @Test
+    fun `manager can divide teams from the current game when evaluations are complete`() = runComposeUiTest {
+        val intents = mutableListOf<GroupDetailsIntent>()
+        setDetailsScreen(GroupHeroPreviewData.adminPending.copy(unratedTeamMemberCount = 0)) { intents += it }
+
+        onNodeWithTag(GroupDetailsTags.TeamDraw).performScrollTo().performClick()
+
+        assertEquals(listOf<GroupDetailsIntent>(GroupDetailsIntent.OpenTeamDraw), intents)
+    }
+
+    @Test
+    fun `team draw button is hidden for athletes`() = runComposeUiTest {
+        setDetailsScreen(GroupHeroPreviewData.pending.copy(unratedTeamMemberCount = 4))
+
+        onAllNodesWithTag(GroupDetailsTags.TeamDraw).assertCountEquals(0)
     }
 }

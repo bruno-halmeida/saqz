@@ -1,5 +1,6 @@
 package br.com.saqz.groups.data.teams
 
+import br.com.saqz.domain.DataError
 import br.com.saqz.domain.GroupId
 import br.com.saqz.domain.SaqzResult
 import br.com.saqz.groups.domain.athlete.AthleteGender
@@ -27,6 +28,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
+import kotlin.test.assertContentEquals
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -35,6 +37,54 @@ import kotlin.test.assertTrue
 
 /** SORT-001 a SORT-005: rotas, versão no `If-Match` e tradução de erro do sorteio. */
 class KtorTeamsGatewayTest {
+    @Test
+    fun `arte jpeg usa draw publicado versao e resposta binaria original`() = runTest {
+        var seen: HttpRequestData? = null
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0x01, 0x02, 0xFF.toByte(), 0xD9.toByte())
+        val gateway = gateway { request ->
+            seen = request
+            respond(jpeg, headers = headersOf(HttpHeaders.ContentType, "image/jpeg"))
+        }
+
+        assertContentEquals(jpeg, assertIs<SaqzResult.Success<ByteArray>>(
+            gateway.publishedImage(GROUP, "game-1", "draw-uuid", 7),
+        ).value)
+        assertEquals("/api/groups/group-1/games/game-1/teams/image", seen?.url?.encodedPath)
+        assertEquals("draw-uuid", seen?.url?.parameters?.get("drawId"))
+        assertEquals("7", seen?.url?.parameters?.get("version"))
+        assertEquals(HttpMethod.Get, seen?.method)
+    }
+
+    @Test
+    fun `arte rejeita tipo inesperado e mapeia conflitos e acesso negado`() = runTest {
+        val invalid = gateway { respond(byteArrayOf(1), headers = headersOf(HttpHeaders.ContentType, "image/png")) }
+        assertEquals(
+            TeamsError.Data(DataError.InvalidResponse),
+            assertIs<SaqzResult.Failure<TeamsError>>(invalid.publishedImage(GROUP, "game-1", "draw-1", 4)).error,
+        )
+
+        val missing = gateway {
+            respond("""{"status":404,"code":"NO_PUBLISHED_DRAW","correlationId":"c"}""", HttpStatusCode.NotFound, json())
+        }
+        assertEquals(TeamsError.Hidden, assertIs<SaqzResult.Failure<TeamsError>>(
+            missing.publishedImage(GROUP, "game-1", "draw-1", 4),
+        ).error)
+
+        val forbidden = gateway {
+            respond("""{"status":403,"code":"ACCESS_FORBIDDEN","correlationId":"c"}""", HttpStatusCode.Forbidden, json())
+        }
+        assertEquals(TeamsError.Forbidden, assertIs<SaqzResult.Failure<TeamsError>>(
+            forbidden.publishedImage(GROUP, "game-1", "draw-1", 4),
+        ).error)
+
+        val conflict = gateway {
+            respond("""{"status":409,"code":"VERSION_CONFLICT","correlationId":"c"}""", HttpStatusCode.Conflict, json())
+        }
+        assertEquals(TeamsError.Conflict, assertIs<SaqzResult.Failure<TeamsError>>(
+            conflict.publishedImage(GROUP, "game-1", "draw-1", 4),
+        ).error)
+    }
+
     @Test
     fun `times do gestor trazem rascunho forca conferencia e a pergunta pendente`() = runTest {
         var seen: HttpRequestData? = null
@@ -100,6 +150,21 @@ class KtorTeamsGatewayTest {
         val body = (seen?.body as TextContent).text
         assertEquals("""{"skills":{"attack":4,"defense":3,"block":2,"setting":5,"pass":4,"serve":3},"gender":"FEMALE"}""", body)
         assertTrue(saved.value.toString().contains("Ana"))
+    }
+
+    @Test
+    fun `lista de fichas mantem a foto real do membro e aceita ausencia de foto`() = runTest {
+        val gateway = cards { _ ->
+            respond(
+                """{"composition":"MIXED","average":[],"members":[
+                    {"userId":"m1","displayName":"Ana","photoTag":"abc123"},
+                    {"userId":"m2","displayName":"Bia","photoTag":" "},
+                    {"userId":"m3","displayName":"Caio"}]}""",
+                headers = json(),
+            )
+        }
+        val members = assertIs<SaqzResult.Success<br.com.saqz.groups.domain.teams.TeamCards>>(gateway.cards(GROUP)).value.members
+        assertEquals(listOf("abc123", null, null), members.map { it.photoTag })
     }
 
     @Test

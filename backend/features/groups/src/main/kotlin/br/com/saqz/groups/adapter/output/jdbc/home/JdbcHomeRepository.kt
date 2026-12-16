@@ -3,6 +3,7 @@ package br.com.saqz.groups.adapter.output.jdbc.home
 import br.com.saqz.groups.adapter.output.jdbc.attendance.ConfirmationOrderSql
 import br.com.saqz.groups.adapter.output.jdbc.attendance.PersonNameSql
 import br.com.saqz.groups.adapter.output.jdbc.attendance.WaitlistPositionSql
+import br.com.saqz.groups.adapter.output.jdbc.teams.UNRATED_TEAM_MEMBER_COUNT_SQL
 import br.com.saqz.groups.application.home.HomeAdminGroup
 import br.com.saqz.groups.application.home.HomeAdminReadModel
 import br.com.saqz.groups.application.home.HomeGameToReview
@@ -119,6 +120,7 @@ class JdbcHomeRepository(
         memberCount = result.getInt("member_count"),
         gamesPlayed = result.getInt("games_played"),
         photoVersion = result.getObject("photo_version", Long::class.javaObjectType),
+        unratedTeamMemberCount = result.getObject("unrated_team_member_count", Int::class.javaObjectType),
     )
 
     private fun mapNextGame(result: ResultSet, @Suppress("UNUSED_PARAMETER") row: Int) = HomeNextGame(
@@ -272,6 +274,7 @@ class JdbcHomeRepository(
                        WHERE members.group_id = groups.id
                          AND members.active = true
                    ) AS member_count,
+                   $UNRATED_TEAM_MEMBER_COUNT_SQL AS unrated_team_member_count,
                    (
                        -- Número do grupo (DEB-049): jogos encerrados, igual para quem estiver vendo.
                        SELECT count(*)

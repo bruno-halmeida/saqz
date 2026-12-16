@@ -26,6 +26,7 @@ import br.com.saqz.groups.application.communication.GroupCommunicationService
 import br.com.saqz.groups.application.communication.NotificationWhatsAppGroupSender
 import br.com.saqz.groups.application.communication.NotificationWhatsAppSender
 import br.com.saqz.groups.application.communication.WhatsAppDelivery
+import br.com.saqz.groups.application.communication.WhatsAppTeamLineup
 import br.com.saqz.groups.application.whatsapp.AdminWhatsAppMessages
 import br.com.saqz.groups.application.whatsapp.GroupWhatsAppBindingRepository
 import br.com.saqz.groups.application.whatsapp.LinkGroupWhatsApp
@@ -94,6 +95,10 @@ class NotificationWhatsAppConfiguration {
     ): NotificationWhatsAppGroupSender {
         val sender = UazapiGroupNotificationSender(client, groupReminderImageUrl(linksDomain, reminderImageUrl))
         return object : NotificationWhatsAppGroupSender {
+            override fun sendTeams(jid: String, messageId: java.util.UUID, lineup: WhatsAppTeamLineup) =
+                if (whatsAppFlagOn(features)) sender.sendTeams(jid, messageId, lineup)
+                else WhatsAppDelivery.Failed.also { flagOffLog.info("whatsapp_group_skipped cause=flag_off") }
+
             override fun send(jid: String, messageId: java.util.UUID, text: String,
                               buttons: List<br.com.saqz.groups.application.communication.WhatsAppGroupButton>) =
                 send(jid, messageId, text, buttons, null)

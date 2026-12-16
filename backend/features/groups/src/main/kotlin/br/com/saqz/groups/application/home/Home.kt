@@ -18,6 +18,8 @@ data class HomeMemberGroup(
     val gamesPlayed: Int,
     /** Versão da foto do grupo; nula sem foto. */
     val photoVersion: Long? = null,
+    /** SORT-001: só quem organiza um grupo de vôlei de quadra vê quantos membros ativos estão sem ficha. */
+    val unratedTeamMemberCount: Int? = null,
 )
 
 data class HomeRosterMember(

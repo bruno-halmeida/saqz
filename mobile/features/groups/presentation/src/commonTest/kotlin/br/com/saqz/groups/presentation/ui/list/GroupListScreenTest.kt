@@ -102,6 +102,25 @@ class GroupListScreenTest {
         onAllNodesWithTag(GroupListTags.admin("b"), useUnmergedTree = true).assertCountEquals(0)
     }
 
+    @Test
+    fun `manager can divide teams from the group next game when all evaluations are complete`() = runComposeUiTest {
+        val intents = mutableListOf<GroupListIntent>()
+        val admin = card("a", GroupCardAttendance.Going, admin = true).copy(unratedTeamMemberCount = 0)
+        setContent { SaqzTheme { GroupListScreen(state = GroupListState(isLoading = false, groups = listOf(admin)), onIntent = intents::add) } }
+
+        onNodeWithTag(GroupListTags.teamDraw("a")).performScrollTo().performClick()
+
+        assertEquals(listOf<GroupListIntent>(GroupListIntent.OpenTeamDraw("a", "g-a")), intents)
+    }
+
+    @Test
+    fun `team draw button is hidden for an athlete`() = runComposeUiTest {
+        val athlete = card("a", GroupCardAttendance.Going).copy(unratedTeamMemberCount = 4)
+        setContent { SaqzTheme { GroupListScreen(state = GroupListState(isLoading = false, groups = listOf(athlete)), onIntent = {}) } }
+
+        onAllNodesWithTag(GroupListTags.teamDraw("a")).assertCountEquals(0)
+    }
+
     // Dois cartões por cena: o cartão novo é mais alto e a grade só compõe o que cabe na janela.
     @Test
     fun `each answered card shows the answer as a label`() = runComposeUiTest {

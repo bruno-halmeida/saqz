@@ -1,7 +1,9 @@
 package br.com.saqz.groups.adapter.output.whatsapp
 
+import br.com.saqz.groups.application.communication.WhatsAppTeamLineup.Player
 import br.com.saqz.groups.application.communication.WhatsAppDelivery
 import br.com.saqz.groups.application.communication.WhatsAppGroupButton
+import br.com.saqz.groups.application.communication.WhatsAppTeamLineup
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.sun.net.httpserver.HttpServer
@@ -9,7 +11,9 @@ import com.uazapi.sdk.UazapiClient
 import org.junit.jupiter.api.Test
 import java.net.InetSocketAddress
 import java.time.Duration
+import java.util.Base64
 import java.util.UUID
+import javax.imageio.ImageIO
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -104,6 +108,50 @@ class UazapiGroupNotificationSenderTest {
         buttons.forEach { button ->
             assertTrue(fallback.contains("${button.label}: ${button.url}"), fallback)
         }
+    }
+
+    private val lineup = WhatsAppTeamLineup(
+        "Vôlei do CERET", "Qui, 17 dez · 20h", "CERET · Quadra 2",
+        mapOf(1 to listOf(Player("Ana Lima"), Player("Bia Souza")), 2 to listOf(Player("Duda"), Player("Léo"))),
+    )
+
+    @Test fun `lineup sends a single JPEG with only the requested caption`() = server { server ->
+        val calls = mutableListOf<Pair<String, JsonNode>>()
+        server.createContext("/") { exchange ->
+            calls += exchange.requestURI.path to ObjectMapper().readTree(exchange.requestBody)
+            exchange.sendResponseHeaders(200, 2)
+            exchange.responseBody.use { it.write("{}".toByteArray()) }
+        }
+        val messageId = UUID.randomUUID()
+        client(server).use { client ->
+            assertEquals(WhatsAppDelivery.Accepted, UazapiGroupNotificationSender(client).sendTeams(groupJid, messageId, lineup))
+        }
+        val (path, payload) = calls.single()
+        assertEquals("/send/media", path)
+        assertEquals(groupJid, payload["number"].asText())
+        assertEquals("image", payload["type"].asText().lowercase())
+        assertEquals("image/jpeg", payload["mimetype"].asText())
+        assertEquals("Times divididos!", payload["text"].asText())
+        assertEquals("group-$messageId", payload["track_id"].asText())
+        val bytes = Base64.getDecoder().decode(payload["file"].asText())
+        assertEquals(1080, ImageIO.read(bytes.inputStream()).width)
+        assertFalse(payload.toString().contains("Ana Lima"))
+    }
+
+    @Test fun `lineup never falls back to sending the caption alone`() = server { server ->
+        val paths = mutableListOf<String>()
+        server.createContext("/") { exchange ->
+            paths += exchange.requestURI.path
+            exchange.requestBody.readAllBytes()
+            exchange.sendResponseHeaders(if (paths.size == 1) 400 else 503, 2)
+            exchange.responseBody.use { it.write("{}".toByteArray()) }
+        }
+        client(server).use { client ->
+            val sender = UazapiGroupNotificationSender(client)
+            assertEquals(WhatsAppDelivery.Failed, sender.sendTeams(groupJid, UUID.randomUUID(), lineup))
+            assertEquals(WhatsAppDelivery.Retry(), sender.sendTeams(groupJid, UUID.randomUUID(), lineup))
+        }
+        assertEquals(listOf("/send/media", "/send/media"), paths)
     }
 
     @Test fun `a banner without buttons goes as image media with the text as caption`() = server { server ->

@@ -1,11 +1,16 @@
 package br.com.saqz.bootstrap.configuration
 
+import br.com.saqz.groups.adapter.input.http.TeamLineupImageController
 import br.com.saqz.groups.adapter.input.http.TeamsController
 import br.com.saqz.groups.adapter.input.http.VerifiedGroupActorResolver
 import br.com.saqz.groups.adapter.input.scheduling.TeamFeedbackNoticeJob
+import br.com.saqz.groups.adapter.output.jdbc.teams.JdbcPublishedLineups
 import br.com.saqz.groups.adapter.output.jdbc.teams.JdbcTeamFeedbackNotices
 import br.com.saqz.groups.adapter.output.jdbc.teams.JdbcTeamsRepository
 import br.com.saqz.groups.adapter.output.jdbc.transaction.JdbcTransactionRunner
+import br.com.saqz.groups.adapter.output.whatsapp.TeamLineupImage
+import br.com.saqz.groups.application.photo.MemberPhotoDirectory
+import br.com.saqz.groups.application.teams.TeamLineupImages
 import br.com.saqz.groups.application.teams.TeamCards
 import br.com.saqz.groups.application.teams.TeamDraws
 import br.com.saqz.groups.application.teams.TeamFeedback
@@ -45,8 +50,13 @@ class TeamDrawConfiguration {
     @Bean fun teamFeedback(transaction: JdbcTransactionRunner, repository: JdbcTeamsRepository, learning: TeamLearningSettings) =
         TeamFeedback(transaction, repository, Instant::now, learning)
 
-    @Bean fun teamsController(actor: VerifiedGroupActorResolver, cards: TeamCards, draws: TeamDraws, feedback: TeamFeedback) =
-        TeamsController(actor, cards, draws, feedback)
+    @Bean fun teamsController(
+        actor: VerifiedGroupActorResolver, cards: TeamCards, draws: TeamDraws, feedback: TeamFeedback, photos: MemberPhotoDirectory,
+    ) = TeamsController(actor, cards, draws, feedback, photos)
+
+    @Bean fun teamLineupImageController(
+        actor: VerifiedGroupActorResolver, repository: JdbcTeamsRepository, dataSource: DataSource,
+    ) = TeamLineupImageController(actor, TeamLineupImages(repository, JdbcPublishedLineups(dataSource), TeamLineupImage))
 
     @Bean fun teamFeedbackNotices(transaction: JdbcTransactionRunner, dataSource: DataSource) =
         TeamFeedbackNotices(transaction, JdbcTeamFeedbackNotices(dataSource), Instant::now)

@@ -172,6 +172,8 @@ class ReportsViewModelTest {
 
         override fun shareImage(image: AttendanceShareImage, done: (NativeAttendanceShareResult) -> Unit) = done(result)
 
+        override fun shareJpeg(bytes: ByteArray, fileName: String, caption: String, done: (NativeAttendanceShareResult) -> Unit) = done(result)
+
         override fun shareFile(
             fileName: String,
             mimeType: String,

@@ -27,6 +27,7 @@ import br.com.saqz.groups.domain.finance.FinanceStatementPage
 import br.com.saqz.groups.domain.finance.FinanceStatementSummary
 import br.com.saqz.groups.domain.game.GameStatus
 import br.com.saqz.groups.domain.game.GameVenue
+import br.com.saqz.groups.domain.group.GroupModality
 import br.com.saqz.groups.domain.group.GroupRole
 import br.com.saqz.groups.domain.membership.EntryRequestError
 import br.com.saqz.groups.domain.membership.GroupDepartureGateway
@@ -883,6 +884,53 @@ class GroupDetailsViewModelTest {
 
         assertFalse(viewModel.state.value.isAdmin)
         assertNull(viewModel.state.value.cashbox)
+    }
+
+    @Test
+    fun `unrated members are shown only to court volleyball managers and cleared on reload`() = runTest {
+        val group = sampleGroup(role = GroupRole.OWNER).copy(unratedTeamMemberCount = 4)
+        val gateway = FakeGroupGateway(readResult = SaqzResult.Success(sampleVersionedGroup(group)))
+        val vm = viewModel(groupGateway = gateway)
+        assertEquals(4, vm.state.value.unratedTeamMemberCount)
+
+        for (hidden in listOf(
+            group.copy(role = GroupRole.ATHLETE),
+            group.copy(profile = group.profile?.copy(modality = GroupModality.BEACH_VOLLEYBALL)),
+            group.copy(unratedTeamMemberCount = null),
+        )) {
+            gateway.readResult = SaqzResult.Success(sampleVersionedGroup(hidden))
+            vm.onIntent(GroupDetailsIntent.Retry)
+            assertNull(vm.state.value.unratedTeamMemberCount)
+        }
+
+        gateway.readResult = SaqzResult.Success(sampleVersionedGroup(group.copy(unratedTeamMemberCount = 0)))
+        vm.onIntent(GroupDetailsIntent.Retry)
+        assertEquals(0, vm.state.value.unratedTeamMemberCount)
+    }
+
+    @Test
+    fun `team draw opens the current game for an eligible manager only`() = runTest {
+        val ownerGroup = sampleGroup(role = GroupRole.OWNER).copy(unratedTeamMemberCount = 0)
+        val owner = viewModel(
+            groupGateway = FakeGroupGateway(readResult = SaqzResult.Success(sampleVersionedGroup(ownerGroup))),
+            gameGateway = FakeGameGateway(listResult = SaqzResult.Success(listOf(sampleGame()))),
+        )
+
+        owner.onIntent(GroupDetailsIntent.OpenTeamDraw)
+
+        assertEquals(GroupDetailsEffect.OpenTeamDraw(GROUP_ID, "game-1"), owner.effects.first())
+
+        val athlete = viewModel(
+            groupGateway = FakeGroupGateway(
+                readResult = SaqzResult.Success(
+                    sampleVersionedGroup(sampleGroup(role = GroupRole.ATHLETE).copy(unratedTeamMemberCount = 3)),
+                ),
+            ),
+            gameGateway = FakeGameGateway(listResult = SaqzResult.Success(listOf(sampleGame()))),
+        )
+        athlete.onIntent(GroupDetailsIntent.OpenTeamDraw)
+
+        assertEquals(null, kotlinx.coroutines.withTimeoutOrNull(1) { athlete.effects.first() })
     }
 
     @Test

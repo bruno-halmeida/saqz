@@ -38,9 +38,11 @@ import br.com.saqz.groups.domain.group.PromotionMode
 import br.com.saqz.groups.presentation.home.HomeIntent
 import br.com.saqz.groups.presentation.home.HomeNextGameUi
 import br.com.saqz.groups.presentation.home.HomeWaitlistKind
+import br.com.saqz.groups.presentation.ui.teams.TeamDrawAction
 import br.com.saqz.groups.presentation.photo.GroupCoverAlignment
 import br.com.saqz.groups.presentation.photo.GroupRemotePhotoRoot
 import br.com.saqz.groups.presentation.photo.avatarSlot
+import br.com.saqz.groups.presentation.ui.components.MatchAttendanceSummary
 import br.com.saqz.groups.presentation.ui.components.lateNoticeText
 import br.com.saqz.groups.resources.Res
 import br.com.saqz.groups.resources.game_response_closed_by_deadline
@@ -55,10 +57,6 @@ import br.com.saqz.groups.resources.home_card_pick_waiting_many
 import br.com.saqz.groups.resources.home_card_pick_waiting_one
 import br.com.saqz.groups.resources.home_card_pick_waiting_two
 import br.com.saqz.groups.resources.home_card_question
-import br.com.saqz.groups.resources.home_card_score_out
-import br.com.saqz.groups.resources.home_card_score_pending
-import br.com.saqz.groups.resources.home_card_score_separator
-import br.com.saqz.groups.resources.home_card_score_waitlist
 import br.com.saqz.groups.resources.home_card_status_going
 import br.com.saqz.groups.resources.home_card_status_out
 import br.com.saqz.groups.resources.home_response_error
@@ -75,7 +73,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * O próximo jogo na Início (organizador-topbar): o `SaqzMatchCard` com a foto do grupo (só aqui, uma vez), o
  * calendário, o local e "Ver lista"; a própria resposta mora no canto ("Você vai ⌄") e o rodapé claro leva o que
- * pede ação agora — responder, a espera, e para o gestor a fila manual com vaga e o placar de quem falta.
+ * pede ação agora — responder, a espera, e para o gestor a fila manual com vaga.
  *
  * O mesmo cartão para atleta e gestor: o gestor também joga e responde no mesmo lugar que todo mundo. A tag é a
  * de sempre de cada papel ([HomeTags.NextGame] × [HomeAdminTags.Hero]), porque as jornadas dependem dela.
@@ -84,6 +82,8 @@ import org.jetbrains.compose.resources.stringResource
 internal fun HomeNextGameCard(
     game: HomeNextGameUi,
     isAdmin: Boolean,
+    canDivideTeams: Boolean,
+    unratedTeamMemberCount: Int?,
     responding: Boolean,
     responseFailed: Boolean,
     planPaused: Boolean,
@@ -104,6 +104,15 @@ internal fun HomeNextGameCard(
         confirmed = game.confirmedCount,
         capacity = game.capacity,
         onRoster = openGame,
+        rosterSummary = {
+            // A ação de escolher quem entra já mostra a fila manual no rodapé.
+            if (isAdmin && game.ownAttendance != AttendanceStatus.Waitlisted && !editing && !canPickFromWaitlist(game)) {
+                MatchAttendanceSummary(
+                    waiting = game.waitlistCount, declined = game.declinedCount, pending = game.pendingCount,
+                    modifier = Modifier.testTag(HomeAdminTags.Score),
+                )
+            }
+        },
         modifier = modifier.testTag(if (isAdmin) HomeAdminTags.Hero else HomeTags.NextGame),
         onTitle = { onIntent(HomeIntent.OpenGroup(game.groupId)) },
         // Sem endereço não há mapa a abrir: o local fica só como texto.
@@ -121,7 +130,7 @@ internal fun HomeNextGameCard(
         },
         rosterModifier = Modifier.testTag(HomeTags.NextGameRoster),
         // Atleta já respondido, sem prazo nem aviso: nada a pedir, e o recorte do rodapé não é desenhado vazio.
-        showFooter = hasCardFooter(game, isAdmin, editing, failed = responseFailed || planPaused),
+        showFooter = canDivideTeams || hasCardFooter(game, isAdmin, editing, failed = responseFailed || planPaused),
     ) {
         HomeCardFooter(
             game = game,
@@ -135,6 +144,13 @@ internal fun HomeNextGameCard(
             onOpenGame = openGame,
             onIntent = onIntent,
         )
+        if (canDivideTeams) {
+            TeamDrawAction(
+                unratedTeamMemberCount = unratedTeamMemberCount,
+                onClick = { onIntent(HomeIntent.OpenTeamDraw(game.groupId, game.gameId)) },
+                tag = HomeTags.TeamDraw,
+            )
+        }
     }
 }
 
@@ -186,8 +202,7 @@ internal fun hasCardFooter(game: HomeNextGameUi, isAdmin: Boolean, editing: Bool
     val deadline = game.closedByDeadline || !game.responseOpen || (game.confirmationOpen && game.deadline.isNotBlank())
     val answers = status == null || editing || status == AttendanceStatus.Waitlisted
     val lateNotice = !game.confirmationOpen && game.canRespond && status == AttendanceStatus.Declined
-    val adminLine = isAdmin && status != AttendanceStatus.Waitlisted && !editing &&
-        (canPickFromWaitlist(game) || game.declinedCount > 0 || game.pendingCount > 0 || game.waitlistCount > 0)
+    val adminLine = isAdmin && status != AttendanceStatus.Waitlisted && !editing && canPickFromWaitlist(game)
     return deadline || answers || lateNotice || failed || adminLine
 }
 
@@ -237,8 +252,8 @@ private fun ColumnScope.HomeCardFooter(
         )
     }
     if (responseFailed || planPaused) HomeCardAlert(planPaused = planPaused, offline = responseOffline)
-    if (isAdmin && status != AttendanceStatus.Waitlisted && !editing) {
-        if (canPickFromWaitlist(game)) HomeCardPick(game, onPick = onOpenGame) else HomeCardScore(game)
+    if (isAdmin && status != AttendanceStatus.Waitlisted && !editing && canPickFromWaitlist(game)) {
+        HomeCardPick(game, onPick = onOpenGame)
     }
 }
 
@@ -456,26 +471,6 @@ private fun HomeCardPick(game: HomeNextGameUi, onPick: () -> Unit) {
                 .semantics { contentDescription = description },
         )
     }
-}
-
-/**
- * O resto do placar para o gestor ("2 não vão · 5 sem resposta · 1 na espera"): os confirmados já estão na barra do
- * cartão, então só entra o que falta e só o que não é zero. Tocar no cartão ("Ver lista") abre quem é quem.
- */
-@Composable
-private fun HomeCardScore(game: HomeNextGameUi) {
-    val parts = buildList {
-        if (game.declinedCount > 0) add(pluralStringResource(Res.plurals.home_card_score_out, game.declinedCount, game.declinedCount))
-        if (game.pendingCount > 0) add(stringResource(Res.string.home_card_score_pending, game.pendingCount))
-        if (game.waitlistCount > 0) add(stringResource(Res.string.home_card_score_waitlist, game.waitlistCount))
-    }
-    if (parts.isEmpty()) return
-    Text(
-        text = parts.joinToString(stringResource(Res.string.home_card_score_separator)),
-        style = SaqzTheme.typography.support.copy(fontWeight = FontWeight.SemiBold),
-        color = SaqzTheme.colors.textSecondary,
-        modifier = Modifier.testTag(HomeAdminTags.Score),
-    )
 }
 
 /** Escassez que muda comportamento: abaixo disso o "9 de 12" vira "restam N". */

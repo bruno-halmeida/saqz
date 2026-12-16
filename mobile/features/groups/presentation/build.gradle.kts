@@ -36,6 +36,10 @@ kotlin {
             implementation(libs.koin.compose.viewmodel)
             api(libs.navigation3.runtime)
         }
+        androidMain.dependencies {
+            implementation(libs.androidx.activity.compose)
+            implementation(libs.androidx.core)
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.compose.ui.test)

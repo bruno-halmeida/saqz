@@ -25,8 +25,10 @@ import br.com.saqz.groups.presentation.ui.details.venueMapUrl
 @Composable
 fun HomeRoot(
     onOpenGroup: (String) -> Unit = {},
+    onRateMembers: (String) -> Unit = {},
     onOpenGroups: () -> Unit = {},
     onOpenGame: (String, String) -> Unit = { _, _ -> },
+    onOpenTeamDraw: (groupId: String, gameId: String) -> Unit = { _, _ -> },
     /** "Vou" em jogo com posições: a tela de escolher posição (DEB-107). */
     onPickPosition: (String, String) -> Unit = { _, _ -> },
     onOpenMembers: (String) -> Unit = {},
@@ -55,8 +57,10 @@ fun HomeRoot(
         when (effect) {
             HomeEffect.OpenGroups -> onOpenGroups()
             HomeEffect.OpenNotifications -> onOpenNotifications()
+            is HomeEffect.RateMembers -> onRateMembers(effect.groupId)
             is HomeEffect.OpenGroup -> onOpenGroup(effect.groupId)
             is HomeEffect.OpenGame -> onOpenGame(effect.groupId, effect.gameId)
+            is HomeEffect.OpenTeamDraw -> onOpenTeamDraw(effect.groupId, effect.gameId)
             is HomeEffect.PickPosition -> onPickPosition(effect.groupId, effect.gameId)
             is HomeEffect.OpenMembers -> onOpenMembers(effect.groupId)
             is HomeEffect.OpenCashbox -> onOpenCashbox(effect.groupId)

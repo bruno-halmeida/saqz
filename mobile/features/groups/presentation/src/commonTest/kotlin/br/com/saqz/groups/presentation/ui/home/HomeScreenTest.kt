@@ -25,6 +25,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import br.com.saqz.designsystem.theme.SaqzTheme
 import br.com.saqz.groups.domain.attendance.AttendanceIntent
@@ -78,6 +79,35 @@ class HomeScreenTest {
     }
 
     @Test
+    fun `manager can divide teams from the next game when nobody is pending evaluation`() = runComposeUiTest {
+        val intents = mutableListOf<HomeIntent>()
+        val base = nextGameState()
+        val state = base.copy(
+            member = checkNotNull(base.member).copy(
+                groups = listOf(HomeGroupUi("ceret", "Vôlei do CERET", "26 pessoas", isAdmin = true, unratedTeamMemberCount = 0)),
+            ),
+        )
+        setScreen(state, intents::add)
+
+        onNodeWithTag(HomeTags.TeamDraw).performScrollTo().performClick()
+
+        assertEquals(listOf<HomeIntent>(HomeIntent.OpenTeamDraw("ceret", "game-1")), intents)
+    }
+
+    @Test
+    fun `team draw button is hidden for an athlete even if a count is present`() = runComposeUiTest {
+        val base = nextGameState()
+        val state = base.copy(
+            member = checkNotNull(base.member).copy(
+                groups = listOf(HomeGroupUi("ceret", "Vôlei do CERET", "26 pessoas", isAdmin = false, unratedTeamMemberCount = 4)),
+            ),
+        )
+        setScreen(state)
+
+        onAllNodesWithTag(HomeTags.TeamDraw).assertCountEquals(0)
+    }
+
+    @Test
     fun `tocar no local do cartao pede o mapa`() = runComposeUiTest {
         val intents = mutableListOf<HomeIntent>()
         setScreen(nextGameState(), intents::add)
@@ -107,9 +137,9 @@ class HomeScreenTest {
                 failed = false,
             ),
         )
-        // Gestor: só o placar não-zero ou a fila manual trazem linha própria.
+        // As contagens ficam junto à barra e não abrem o rodapé do gestor.
         assertFalse(hasCardFooter(answered, isAdmin = true, editing = false, failed = false))
-        assertTrue(hasCardFooter(answered.copy(pendingCount = 3), isAdmin = true, editing = false, failed = false))
+        assertFalse(hasCardFooter(answered.copy(pendingCount = 3), isAdmin = true, editing = false, failed = false))
     }
 
     @Test
@@ -466,7 +496,9 @@ class HomeScreenTest {
         setScreen(state.copy(member = state.member?.copy(nextGame = game)))
 
         onNodeWithTag(HomeAdminTags.Hero).assertIsDisplayed()
-        onNodeWithTag(HomeAdminTags.Score).assert(hasText("2 não vão · 5 sem resposta · 1 na espera"))
+        onNodeWithTag(HomeAdminTags.Score, useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithText("1 na espera", useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithText("2 não vão · 5 sem resposta", useUnmergedTree = true).assertIsDisplayed()
         // Dono e admin também jogam: o placar não substitui a resposta deles.
         onNodeWithTag(HomeTags.ResponseYes).assertIsDisplayed()
         onNodeWithTag(HomeTags.ResponseNo).assertIsDisplayed()

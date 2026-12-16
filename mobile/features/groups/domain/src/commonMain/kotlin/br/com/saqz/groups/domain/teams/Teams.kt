@@ -60,6 +60,8 @@ data class TeamCardMember(
     val adjustment: Double,
     val ratedAt: String?,
     val ratedByName: String?,
+    /** Chave de cache privada da foto que a organização pode ver neste grupo. */
+    val photoTag: String? = null,
 )
 
 data class TeamCards(
@@ -200,6 +202,14 @@ interface TeamCardsGateway {
 /** Sorteio, mudanças à mão, divulgação e pós-jogo (SORT-002 a SORT-005). */
 interface TeamsGateway {
     suspend fun teams(groupId: GroupId, gameId: String): SaqzResult<GameTeams, TeamsError>
+
+    /** JPEG fiel dos times publicados para compartilhamento manual. */
+    suspend fun publishedImage(
+        groupId: GroupId,
+        gameId: String,
+        drawId: String,
+        version: Long,
+    ): SaqzResult<ByteArray, TeamsError>
 
     suspend fun draw(
         groupId: GroupId,

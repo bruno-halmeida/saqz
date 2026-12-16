@@ -1,0 +1,9 @@
+<resources>
+    <string name="team_ratings_title">Bora equilibrar os times?</string>
+    <string name="team_ratings_home">Dê notas aos atletas por fundamento. O Saqz cuida do sorteio.</string>
+    <string name="teams_divide_action">Dividir times</string>
+    <plurals name="team_ratings_action">
+        <item quantity="one">Avaliar %1$d atleta</item>
+        <item quantity="other">Avaliar %1$d atletas</item>
+    </plurals>
+</resources>

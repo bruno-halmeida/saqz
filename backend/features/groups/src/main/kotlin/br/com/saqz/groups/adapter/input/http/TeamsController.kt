@@ -14,6 +14,9 @@ import br.com.saqz.groups.application.teams.TeamFeedbackAnswer
 import br.com.saqz.groups.application.teams.TeamFeedbackResult
 import br.com.saqz.groups.application.teams.TeamMember
 import br.com.saqz.groups.application.teams.TeamsView
+import br.com.saqz.groups.application.photo.MemberPhotoDirectory
+import br.com.saqz.groups.application.photo.NoMemberPhotos
+import br.com.saqz.groups.application.photo.tagsOf
 import br.com.saqz.groups.domain.teams.PlayerGender
 import br.com.saqz.groups.domain.teams.SkillRatings
 import br.com.saqz.sharedkernel.RequestIdentity
@@ -110,6 +113,7 @@ data class TeamCardMemberResponse(
     val adjustment: Double,
     val ratedAt: Instant?,
     val ratedByName: String?,
+    val photoTag: String? = null,
 )
 
 data class TeamCardsResponse(
@@ -210,17 +214,24 @@ class TeamsController(
     private val cards: TeamCards,
     private val draws: TeamDraws,
     private val feedback: TeamFeedback,
+    private val photos: MemberPhotoDirectory = NoMemberPhotos,
 ) {
     @GetMapping("/api/groups/{groupId}/teams/cards")
-    fun listCards(@AuthenticationPrincipal identity: RequestIdentity, @PathVariable groupId: String): TeamCardsResponse =
-        when (val result = cards.list(actors.resolve(identity), groupId(groupId))) {
-            is TeamCardsResult.Success -> TeamCardsResponse(
-                result.value.composition?.name,
-                result.value.average.map { Math.round(it * 100) / 100.0 },
-                result.value.members.map { it.response() },
-            )
+    fun listCards(@AuthenticationPrincipal identity: RequestIdentity, @PathVariable groupId: String): TeamCardsResponse {
+        val actor = actors.resolve(identity)
+        val group = groupId(groupId)
+        return when (val result = cards.list(actor, group)) {
+            is TeamCardsResult.Success -> {
+                val tags = photos.tagsOf(actor, group, result.value.members.map { it.userId })
+                TeamCardsResponse(
+                    result.value.composition?.name,
+                    result.value.average.map { Math.round(it * 100) / 100.0 },
+                    result.value.members.map { it.response(tags[it.userId]) },
+                )
+            }
             else -> cardsFailure(result)
         }
+    }
 
     @PutMapping("/api/groups/{groupId}/teams/cards/members/{userId}")
     fun saveMember(
@@ -234,8 +245,10 @@ class TeamsController(
             request.skills != null -> CardRatingsUpdate.Rate(ratings(request.skills))
             else -> CardRatingsUpdate.Keep
         }
-        return when (val result = cards.saveMember(actors.resolve(identity), groupId(groupId), groupId(userId), update, gender(request.gender))) {
-            is TeamCardsResult.Success -> result.value.response()
+        val actor = actors.resolve(identity)
+        val group = groupId(groupId)
+        return when (val result = cards.saveMember(actor, group, groupId(userId), update, gender(request.gender))) {
+            is TeamCardsResult.Success -> result.value.response(photos.tagsOf(actor, group, listOf(result.value.userId))[result.value.userId])
             else -> cardsFailure(result)
         }
     }
@@ -430,9 +443,9 @@ class TeamsController(
 
 private fun SkillRatings.response() = SkillsResponse(attack, defense, block, setting, pass, serve)
 
-private fun TeamMember.response() = TeamCardMemberResponse(
+private fun TeamMember.response(photoTag: String? = null) = TeamCardMemberResponse(
     userId, displayName, gender?.name, level?.name, position?.name, card?.ratings?.response(), card?.adjustment ?: 0.0,
-    card?.ratedAt, card?.ratedByName,
+    card?.ratedAt, card?.ratedByName, photoTag,
 )
 
 private fun SkillCard.guestResponse() = GuestCardResponse(guestName.orEmpty(), guestGender?.name, ratings?.response(), adjustment)

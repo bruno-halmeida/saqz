@@ -61,6 +61,7 @@ fun SaqzMatchCard(
     onVenue: (() -> Unit)? = null,
     photo: (@Composable () -> Unit)? = null,
     status: (@Composable () -> Unit)? = null,
+    rosterSummary: @Composable () -> Unit = {},
     showFooter: Boolean = true,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -91,8 +92,13 @@ fun SaqzMatchCard(
             }
             MatchSchedule(day, month, weekday, time, venue, onVenue, venueModifier)
             SaqzDivider()
-            MatchRoster(confirmed, capacity, onRoster, rosterModifier)
-            SaqzRosterProgress(confirmed, capacity, Modifier.padding(bottom = metrics.blockGap))
+            SaqzOrganizerAction(onRoster, rosterModifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(bottom = metrics.blockGap)) {
+                    MatchRoster(confirmed, capacity)
+                    SaqzRosterProgress(confirmed, capacity)
+                    rosterSummary()
+                }
+            }
         }
         if (showFooter) MatchActions(content)
     }
@@ -165,18 +171,22 @@ private fun MatchSchedule(
 }
 
 @Composable
-private fun MatchRoster(confirmed: Int, capacity: Int, onRoster: () -> Unit, modifier: Modifier = Modifier) {
+private fun MatchRoster(confirmed: Int, capacity: Int) {
     val colors = SaqzTheme.colors
     val type = SaqzTheme.typography
     val count = if (capacity > 0) stringResource(Res.string.match_count, confirmed, capacity) else confirmed.toString()
     val full = capacity > 0 && confirmed == capacity
     val format = if (confirmed == 1) Res.string.match_single else Res.string.match_confirmed
-    SaqzOrganizerAction(onRoster, modifier.fillMaxWidth()) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = SaqzTheme.metrics.iconButtonSize),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SaqzTheme.metrics.subGrid),
+    ) {
         Text(
-            text = if (full) stringResource(Res.string.match_full) + "  " + count else stringResource(format, count),
+            text = if (full) stringResource(Res.string.match_full, confirmed, capacity) else stringResource(format, count),
             modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
             color = if (full) colors.successForeground else colors.textPrimary,
-            style = type.support.copy(fontWeight = FontWeight.SemiBold),
+            style = type.subtitle.copy(fontWeight = FontWeight.Bold),
         )
         Text(stringResource(Res.string.match_roster), color = colors.primary, style = type.compactTitle)
         SaqzIcon(SaqzIcons.ChevronRight, tint = colors.primary, size = 16.dp)

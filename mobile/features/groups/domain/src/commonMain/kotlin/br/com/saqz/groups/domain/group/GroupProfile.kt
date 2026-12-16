@@ -97,6 +97,8 @@ data class Group(
     val hasPastGames: Boolean = false,
     /** FIN-009: o grupo recebe pelo app; a chave Pix pessoal some para os atletas e entra o "Pagar". */
     val receivablesActive: Boolean = false,
+    /** Pessoas do grupo sem ficha do sorteio. Ausente no servidor antigo. */
+    val unratedTeamMemberCount: Int? = null,
 ) {
     constructor(
         id: String,
@@ -105,6 +107,11 @@ data class Group(
         version: Long,
         role: GroupRole,
     ) : this(GroupId(id), name, GroupTimeZone(timeZone), version, role)
+
+    val pendingTeamRatings: Int?
+        get() = unratedTeamMemberCount?.takeIf {
+            it > 0 && role != GroupRole.ATHLETE && profile?.modality == GroupModality.COURT_VOLLEYBALL
+        }
 }
 
 data class VersionedGroup(val group: Group, val versionToken: GroupVersionToken)

@@ -16,6 +16,8 @@ data class HomeMemberGroup(
     val gamesPlayed: Int,
     /** Versão da foto do grupo; nula sem foto. */
     val photoVersion: Long? = null,
+    /** A Início não recebe a modalidade. O servidor só inclui a contagem para gestores de vôlei de quadra. */
+    val unratedTeamMemberCount: Int? = null,
 )
 
 data class HomeRosterMember(

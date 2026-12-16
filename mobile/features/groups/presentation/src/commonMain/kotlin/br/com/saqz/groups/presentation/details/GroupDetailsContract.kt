@@ -88,6 +88,7 @@ data class GroupDetailsState(
      * sugestão já formatada ("R$ 10", a mensalidade ÷ 4) ou `null` sem mensalidade.
      */
     val gameFeeUndefined: GameFeeUndefinedUi? = null,
+    val unratedTeamMemberCount: Int? = null,
 ) {
     /** A seção "Pix do grupo" aparece: há chave, nada em aberto e a seção de cobranças já carregou. */
     val showGroupPix: Boolean
@@ -370,6 +371,8 @@ sealed interface GroupDetailsIntent {
     data object EditVenue : GroupDetailsIntent
 
     data object ManageMembers : GroupDetailsIntent
+    data object RateMembers : GroupDetailsIntent
+    data object OpenTeamDraw : GroupDetailsIntent
 
     data object ManageSchedule : GroupDetailsIntent
 
@@ -455,6 +458,8 @@ sealed interface GroupDetailsEffect {
     data class OpenEdit(val groupId: String, val focusGameFee: Boolean = false) : GroupDetailsEffect
 
     data class OpenMembers(val groupId: String) : GroupDetailsEffect
+    data class RateMembers(val groupId: String) : GroupDetailsEffect
+    data class OpenTeamDraw(val groupId: String, val gameId: String) : GroupDetailsEffect
 
     data class OpenSchedule(val groupId: String) : GroupDetailsEffect
 

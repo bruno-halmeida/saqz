@@ -31,6 +31,7 @@ data class GroupReadSnapshot(
     val financeDefaults: GroupFinanceDefaultsReadModel? = null,
     val gameConfig: GroupGameConfigReadModel? = null,
     val entryRequiresApproval: Boolean = false,
+    val unratedTeamMemberCount: Int? = null,
 )
 
 data class GroupView(
@@ -44,6 +45,7 @@ data class GroupView(
     val financeDefaults: GroupFinanceDefaultsReadModel? = null,
     val gameConfig: GroupGameConfigReadModel? = null,
     val entryRequiresApproval: Boolean = false,
+    val unratedTeamMemberCount: Int? = null,
 )
 
 data class GroupProfileReadModel(

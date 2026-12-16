@@ -1,5 +1,10 @@
 package br.com.saqz.groups.adapter.output.jdbc.group.read
 
+import br.com.saqz.groups.adapter.output.jdbc.teams.JdbcTeamsRepository
+import br.com.saqz.groups.adapter.output.jdbc.transaction.JdbcTransactionRunner
+import br.com.saqz.groups.application.teams.CardRatingsUpdate
+import br.com.saqz.groups.application.teams.TeamCards
+import br.com.saqz.groups.domain.teams.SkillRatings
 import br.com.saqz.groups.testing.allGroupFeatureMigrationLocations
 import br.com.saqz.groups.application.create.GroupProfileStatus
 import br.com.saqz.groups.application.read.GroupReadKey
@@ -16,6 +21,7 @@ import org.springframework.jdbc.datasource.AbstractDataSource
 import org.springframework.jdbc.datasource.DriverManagerDataSource
 import java.lang.reflect.Proxy
 import java.sql.Connection
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import javax.sql.DataSource
@@ -181,6 +187,41 @@ class JdbcGroupReadRepositoryIntegrationTest {
         assertEquals(10, snapshot.financeDefaults?.monthlyDueDay)
         assertEquals(true, snapshot.gameConfig?.mensalistaPriority)
         assertEquals(GroupPromotionMode.FIFO, snapshot.gameConfig?.promotionMode)
+    }
+
+    @Test
+    fun `detalhe conta membros ativos sem notas uma vez e so para organizadores de volei de quadra`() {
+        val owner = insertUser("cards-owner")
+        val admin = insertUser("cards-admin")
+        val athlete = insertUser("cards-athlete")
+        val inactive = insertUser("cards-inactive")
+        val group = insertCompleteGroup(owner)
+        insertMembership(group, admin, "ADMIN")
+        insertMembership(group, athlete, "ATHLETE")
+        insertMembership(group, inactive, "ATHLETE")
+        execute("UPDATE group_memberships SET active = false WHERE user_id = '$inactive'")
+        insertSlot(group, null, 1, "19:00", 60, 0)
+        insertSlot(group, null, 4, "19:00", 60, 1)
+        val cards = TeamCards(JdbcTransactionRunner(dataSource), JdbcTeamsRepository(dataSource), Instant::now)
+        val rating = CardRatingsUpdate.Rate(SkillRatings(3, 3, 3, 3, 3, 3))
+        cards.saveGuest(owner, group, "Convidado", rating, null)
+        cards.saveMember(owner, group, athlete, rating, null)
+        fun count(actor: UUID) = repository.findForDisplay(GroupReadKey(actor, group))!!.unratedTeamMemberCount
+
+        val counting = CountingDataSource(dataSource)
+        val detail = JdbcGroupReadRepository(counting).findForDisplay(GroupReadKey(owner, group))!!
+        assertEquals(1, counting.preparedStatements.get())
+        assertEquals(1, detail.unratedTeamMemberCount)
+        assertEquals(1, count(admin))
+        assertNull(count(athlete))
+        assertNull(count(insertUser("cards-outsider")))
+        assertNull(repository.find(GroupReadKey(owner, group))!!.unratedTeamMemberCount)
+
+        cards.saveMember(owner, group, admin, rating, null)
+        assertEquals(0, count(owner))
+        cards.saveMember(owner, group, athlete, CardRatingsUpdate.Clear, null)
+        assertEquals(1, count(owner))
+        assertNull(repository.findForDisplay(GroupReadKey(owner, insertGroup(owner, "Incomplete")))!!.unratedTeamMemberCount)
     }
 
     @Test

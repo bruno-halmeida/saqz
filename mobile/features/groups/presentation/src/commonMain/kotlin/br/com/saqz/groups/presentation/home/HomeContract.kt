@@ -197,6 +197,7 @@ data class HomeGroupUi(
     val isAdmin: Boolean = false,
     /** Foto do grupo, a mesma da lista Grupos; nula sem foto (fica nas iniciais). */
     val photoUrl: String? = null,
+    val unratedTeamMemberCount: Int? = null,
 )
 
 enum class HomeUpcomingStatus { Pending, Going, Out, Waitlisted }
@@ -302,7 +303,9 @@ sealed interface HomeIntent {
     data object OpenNotifications : HomeIntent
     data class OpenGroup(val groupId: String) : HomeIntent
     data class OpenGame(val groupId: String, val gameId: String) : HomeIntent
+    data class OpenTeamDraw(val groupId: String, val gameId: String) : HomeIntent
     data class OpenMembers(val groupId: String) : HomeIntent
+    data class RateMembers(val groupId: String) : HomeIntent
     data class OpenCashbox(val groupId: String) : HomeIntent
     data class OpenGameSettlement(val groupId: String, val gameId: String) : HomeIntent
     data class OpenGameEditor(val groupId: String) : HomeIntent
@@ -343,10 +346,12 @@ sealed interface HomeEffect {
     data object OpenNotifications : HomeEffect
     data class OpenGroup(val groupId: String) : HomeEffect
     data class OpenGame(val groupId: String, val gameId: String) : HomeEffect
+    data class OpenTeamDraw(val groupId: String, val gameId: String) : HomeEffect
 
     /** "Vou" em jogo com posições: abre a tela de escolher posição (DEB-107); nada é confirmado antes. */
     data class PickPosition(val groupId: String, val gameId: String) : HomeEffect
     data class OpenMembers(val groupId: String) : HomeEffect
+    data class RateMembers(val groupId: String) : HomeEffect
     data class OpenCashbox(val groupId: String) : HomeEffect
     data class OpenGameSettlement(val groupId: String, val gameId: String) : HomeEffect
     data class OpenGameEditor(val groupId: String) : HomeEffect

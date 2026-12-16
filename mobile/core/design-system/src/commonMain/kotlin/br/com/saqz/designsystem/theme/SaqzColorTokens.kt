@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.Color
 // contrato em ui-contract.json, que guarda hex opaco. `scrim` é o `--scrim` do
 // export; `chrome` (branco a 96%) é nosso, o export não tem equivalente.
 //
-// `warningForeground` é o único hex que não sai de colors.css: o export o escreve
+// `warningForeground` não sai de colors.css. O export o escreve como
 // literal em `.saqz-chip--warning` (_ds_bundle.js l.393), porque o âmbar da paleta
 // sobre o próprio âmbar a 14% dá 1,9:1 e some. Está anotado em _exceptions do
 // contrato para nenhuma reconciliação futura tentar buscá-lo em colors.css.
@@ -28,6 +28,7 @@ data class SaqzColorTokens(
     val primaryPressed: Color,
     val onPrimary: Color,
     val accent: Color,
+    val femaleSymbol: Color,
     val textPrimary: Color,
     val textSecondary: Color,
     val textPlaceholder: Color,
@@ -56,6 +57,7 @@ data class SaqzColorTokens(
             primaryPressed = Color(0xFF052BB3),
             onPrimary = Color(0xFFFFFFFF),
             accent = Color(0xFFC7F300),
+            femaleSymbol = Color(0xFFD52377),
             textPrimary = Color(0xFF0E1738),
             textSecondary = Color(0xFF667085),
             textPlaceholder = Color(0xFF98A2B3),

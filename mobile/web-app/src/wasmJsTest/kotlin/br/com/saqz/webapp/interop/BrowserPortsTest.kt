@@ -76,6 +76,17 @@ class BrowserPortsTest {
     }
 
     @Test
+    fun jpegCanBeSharedWithTheCaption() = runTest {
+        installFakeBrowser("ok", canShareFiles = true, hasClipboard = false)
+
+        assertEquals(BrowserOutcome.DONE, await {
+            BrowserShare.shareFile(png, "saqz-times-draw.jpg", "image/jpeg", "Times divididos!", it)
+        })
+        assertContains(fakeBrowserLog(), "files:saqz-times-draw.jpg|image/jpeg|4")
+        assertContains(fakeBrowserLog(), "\"sharedText\":[\"Times divididos!\"]")
+    }
+
+    @Test
     fun downloadNeverGoesThroughTheShareSheet() = runTest {
         installFakeBrowser("ok", canShareFiles = true, hasClipboard = true)
 

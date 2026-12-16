@@ -46,6 +46,9 @@ data class TeamDrawState(
     val lateSheetOpen: Boolean = false,
     val busy: TeamDrawBusy? = null,
     val notice: TeamDrawNotice? = null,
+    val groupName: String = "",
+    /** "Qui, 17 dez · 20h · Quadra 2" */
+    val gameSummary: String = "",
 ) {
     val present: List<DrawParticipant> get() = participants.filter { it.key !in excluded }
 

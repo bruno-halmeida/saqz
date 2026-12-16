@@ -41,6 +41,8 @@ data class TeamFeedbackState(
     val sending: Boolean = false,
     val sendFailed: Boolean = false,
     val done: TeamFeedbackDone? = null,
+    /** "Qui, 17 dez · 20h · Quadra 2" */
+    val gameSummary: String = "",
 ) {
     val ratedPlayers: List<FeedbackPlayer> get() = teams.flatMap { it.players }.filter { it.rated }
 
@@ -131,11 +133,13 @@ internal class TeamFeedbackViewModel(
             val game = async { games.read(GroupId(groupId), gameId) }
             val group = async { groups.read(GroupId(groupId)) }
             val form = gateway.feedbackForm(GroupId(groupId), gameId)
-            mixed = (group.await() as? SaqzResult.Success)?.value?.group?.profile?.composition == GroupComposition.MIXED
-            val localDate = (game.await() as? SaqzResult.Success)?.value?.game?.localDate
-            val date = localDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            val composition = (group.await() as? SaqzResult.Success)?.value?.group?.profile?.composition
+            val gameValue = (game.await() as? SaqzResult.Success)?.value?.game
+            val date = gameValue?.localDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             val header = date?.gameMenuTitle().orEmpty()
+            val summary = gameValue?.teamGameSummary()
             if (current != generation) return@launch
+            mixed = composition == GroupComposition.MIXED
             when (form) {
                 is SaqzResult.Failure -> if (!soft) {
                     val closed = form.error is TeamsError.Closed
@@ -147,6 +151,7 @@ internal class TeamFeedbackViewModel(
                         loadFailed = false,
                         closed = form.value.answered,
                         header = header.ifEmpty { it.header },
+                        gameSummary = summary ?: it.gameSummary,
                         teams = form.value.teams,
                     )
                 }

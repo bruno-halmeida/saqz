@@ -24,6 +24,8 @@ fun GroupListRoot(
     onOpenGroup: (String) -> Unit,
     onCreateGroup: () -> Unit,
     onOpenPlans: () -> Unit,
+    onRateMembers: (String) -> Unit = {},
+    onOpenTeamDraw: (groupId: String, gameId: String) -> Unit = { _, _ -> },
     isPlanOwner: Boolean = false,
     onAcceptInviteCode: (String) -> Unit = {},
     onPickPosition: (groupId: String, gameId: String) -> Unit = { _, _ -> },
@@ -41,6 +43,8 @@ fun GroupListRoot(
     }
     ObserveAsEvents(viewModel.effects) { effect ->
         when (effect) {
+            is GroupListEffect.RateMembers -> onRateMembers(effect.groupId)
+            is GroupListEffect.OpenTeamDraw -> onOpenTeamDraw(effect.groupId, effect.gameId)
             is GroupListEffect.OpenGroup -> onOpenGroup(effect.id)
             GroupListEffect.OpenCreateGroup -> onCreateGroup()
             GroupListEffect.OpenPlans -> onOpenPlans()

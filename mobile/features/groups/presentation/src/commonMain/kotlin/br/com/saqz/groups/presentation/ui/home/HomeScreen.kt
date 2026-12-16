@@ -59,6 +59,7 @@ import br.com.saqz.groups.presentation.home.HomeNextGameUi
 import br.com.saqz.groups.presentation.home.HomeState
 import br.com.saqz.groups.presentation.home.HomeToast
 import br.com.saqz.groups.presentation.home.HomeWaitlistKind
+import br.com.saqz.groups.presentation.ui.teams.TeamRatingsNotice
 import br.com.saqz.groups.resources.Res
 import br.com.saqz.groups.resources.teams_home_action
 import br.com.saqz.groups.resources.teams_home_title
@@ -87,6 +88,7 @@ import org.jetbrains.compose.resources.stringResource
 
 internal object HomeTags {
     fun teamFeedback(gameId: String) = "home-team-feedback-$gameId"
+    const val TeamDraw = "home-team-draw"
     const val Content = "home-content"
     const val Error = "home-error"
     const val Loading = "home-loading"
@@ -299,9 +301,13 @@ private fun HomeBody(
 @Composable
 private fun HomePrimaryColumn(state: HomeState, member: HomeMemberUi, onIntent: (HomeIntent) -> Unit) {
     member.nextGame?.let { game ->
+        val nextGameGroup = member.groups.firstOrNull { it.id == game.groupId }
         HomeNextGameCard(
             game = game,
             isAdmin = isAdminOfNextGame(game, member.admin),
+            canDivideTeams = game.gameId.isNotBlank() && nextGameGroup?.isAdmin == true &&
+                nextGameGroup.unratedTeamMemberCount != null,
+            unratedTeamMemberCount = nextGameGroup?.unratedTeamMemberCount,
             responding = state.responding,
             responseFailed = state.responseFailed,
             planPaused = state.responsePlanPaused,
@@ -314,6 +320,15 @@ private fun HomePrimaryColumn(state: HomeState, member: HomeMemberUi, onIntent: 
     // Dívida vencida é tão pessoal quanto o RSVP: vem logo abaixo do cartão do jogo (VUL-220).
     state.ownCharges?.takeIf { it.overdueGroups.isNotEmpty() }?.let {
         HomeOwnChargesSection(ownCharges = it, pixCopiedGroupId = state.pixCopiedGroupId, onIntent = onIntent)
+    }
+    // Um convite por vez, priorizando o grupo do próximo jogo.
+    val eligible = member.groups.filter { it.isAdmin && (it.unratedTeamMemberCount ?: 0) > 0 }
+    (eligible.firstOrNull { it.id == member.nextGame?.groupId } ?: eligible.firstOrNull())?.let { group ->
+        TeamRatingsNotice(
+            count = group.unratedTeamMemberCount ?: 0,
+            groupName = group.name,
+            onRate = { onIntent(HomeIntent.RateMembers(group.id)) },
+        )
     }
 }
 

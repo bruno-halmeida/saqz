@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -28,11 +27,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import br.com.saqz.designsystem.SaqzChipTone
 import br.com.saqz.designsystem.SaqzIcon
@@ -40,7 +36,6 @@ import br.com.saqz.designsystem.SaqzIcons
 import br.com.saqz.designsystem.SaqzStatusChip
 import br.com.saqz.designsystem.saqzTapTarget
 import br.com.saqz.designsystem.theme.SaqzTheme
-import br.com.saqz.groups.presentation.details.AttendanceSummaryUi
 import br.com.saqz.groups.presentation.details.CourtSpotUi
 import br.com.saqz.groups.presentation.details.GroupCourtUi
 import br.com.saqz.groups.presentation.ui.pluralLabel
@@ -58,30 +53,20 @@ import br.com.saqz.groups.resources.group_court_title
 import br.com.saqz.groups.resources.group_court_waiting
 import br.com.saqz.groups.resources.group_court_waiting_item
 import br.com.saqz.groups.resources.home_admin_cd_scoreboard_open
-import br.com.saqz.groups.resources.home_admin_score_going
-import br.com.saqz.groups.resources.home_admin_score_out
-import br.com.saqz.groups.resources.home_admin_score_waiting
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 internal object GroupPositionsPanelTags {
     const val Panel = "group-positions-panel"
-    const val Score = "group-positions-score"
     const val AllComplete = "group-positions-all-complete"
     const val Waiting = "group-positions-waiting"
 
     fun spot(index: Int) = "group-positions-spot-$index"
 }
 
-/**
- * Quadros `Grupo` e `GrupoCompleto` (DEB-109): no cartão do próximo jogo de quem administra, em jogo com posições, o
- * placar vira uma linha compacta (sem "Sem resposta", que já está em "Esperando você") e, abaixo, a meia quadra do
- * 5-1 com o que falta em cada posição. Mora no rodapé claro do `SaqzMatchCard`: painel branco com texto escuro e as
- * marcas no azul da marca.
- */
+/** A meia quadra mantém os detalhes por posição. O total do jogo fica na barra de presença. */
 @Composable
 internal fun GroupPositionsPanel(
-    attendance: AttendanceSummaryUi,
     court: GroupCourtUi,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -93,14 +78,11 @@ internal fun GroupPositionsPanel(
         modifier.fillMaxWidth()
             .clip(RoundedCornerShape(metrics.cardRadius))
             .background(colors.surface)
-            // Como o placar de 4 colunas: o painel inteiro abre a lista de presença do jogo.
             .saqzTapTarget(stringResource(Res.string.home_admin_cd_scoreboard_open), onClick)
             .padding(metrics.blockGap)
             .testTag(GroupPositionsPanelTags.Panel),
         verticalArrangement = Arrangement.spacedBy(metrics.blockGap),
     ) {
-        CompactScore(attendance)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(Res.string.group_court_title), style = SaqzTheme.typography.eyebrow, color = muted)
             if (court.allComplete) {
@@ -120,35 +102,6 @@ internal fun GroupPositionsPanel(
         }
         HalfCourt(court)
         Legend(court)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CompactScore(attendance: AttendanceSummaryUi) {
-    val colors = SaqzTheme.colors
-    val items = listOf(
-        Triple(attendance.going, Res.string.home_admin_score_going, colors.primary),
-        Triple(attendance.notGoing, Res.string.home_admin_score_out, colors.textPrimary),
-        Triple(attendance.waiting, Res.string.home_admin_score_waiting, colors.textPrimary),
-    )
-    FlowRow(
-        Modifier.fillMaxWidth().testTag(GroupPositionsPanelTags.Score),
-        horizontalArrangement = Arrangement.spacedBy(SaqzTheme.metrics.horizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(SaqzTheme.metrics.subGrid),
-    ) {
-        items.forEach { (value, label, numberColor) ->
-            val text = stringResource(label)
-            Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(color = numberColor, fontWeight = FontWeight(700))) { append(value.toString()) }
-                    append(" ")
-                    append(text)
-                },
-                style = SaqzTheme.typography.support,
-                color = colors.textSecondary,
-            )
-        }
     }
 }
 

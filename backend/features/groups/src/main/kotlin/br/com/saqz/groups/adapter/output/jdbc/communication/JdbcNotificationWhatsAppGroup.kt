@@ -13,6 +13,7 @@ import br.com.saqz.groups.application.communication.WhatsAppGroupButton
 import br.com.saqz.groups.application.communication.gameCancelledGroupText
 import br.com.saqz.groups.application.communication.gameDetails
 import br.com.saqz.groups.application.communication.whatsAppRoster
+import br.com.saqz.groups.adapter.output.jdbc.teams.JdbcPublishedLineups
 import br.com.saqz.groups.application.create.TransactionRunner
 import br.com.saqz.sharedkernel.job.JobLog
 import br.com.saqz.groups.application.whatsapp.DirectoryError
@@ -45,6 +46,7 @@ class JdbcNotificationWhatsAppGroup(
     private val settlement: JdbcWhatsAppSettlement = JdbcWhatsAppSettlement(dataSource, linksDomain),
 ) {
     private val jdbc = JdbcClient.create(dataSource)
+    private val lineups = JdbcPublishedLineups(dataSource)
     private val communication = JdbcGroupCommunicationRepository(dataSource)
 
     fun drain(sender: NotificationWhatsAppGroupSender, directory: WhatsAppGroupDirectory, limit: Int = 20): QueueRun {
@@ -91,8 +93,18 @@ class JdbcNotificationWhatsAppGroup(
                 JobLog.itemFailed("notification_whatsapp_group", if (broken) "binding_broken" else "directory_failed", error, *ids)
                 return@inTransaction QueueStep(failed = 1)
             }
-            val content = content(message, binding) ?: run { finish(job.messageId, "CANCELLED"); return@inTransaction QueueStep() }
-            when (val result = sender.send(binding.whatsappJid, job.messageId, content.text, content.buttons, content.image)) {
+            val result = if (message.eventKind == "TEAMS_PUBLISHED") {
+                if (message.gameId == null || message.authorId == null || message.requestId == null) null
+                else lineups.forNotification(message.groupId, message.gameId, message.authorId, message.requestId)
+                    ?.let { sender.sendTeams(binding.whatsappJid, job.messageId, it) }
+            } else {
+                content(message, binding)?.let { sender.send(binding.whatsappJid, job.messageId, it.text, it.buttons, it.image) }
+            }
+            when (result) {
+                null -> {
+                    finish(job.messageId, "CANCELLED")
+                    QueueStep()
+                }
                 WhatsAppDelivery.Accepted -> {
                     finish(job.messageId, "ACCEPTED")
                     JobLog.item("notification_whatsapp_group", "whatsapp_group_accepted", *ids)
@@ -112,7 +124,7 @@ class JdbcNotificationWhatsAppGroup(
         }
 
     private fun load(messageId: UUID): PendingMessage? = jdbc.sql("""
-        SELECT m.group_id, m.channel, m.game_id, m.body, m.reminder_origin, m.event_kind, m.whatsapp_intro,
+        SELECT m.group_id, m.author_id, m.request_id, m.channel, m.game_id, m.body, m.reminder_origin, m.event_kind, m.whatsapp_intro,
                g.attendance_updates_mode, b.whatsapp_jid, b.group_name, b.enabled,
                b.broken_at, link.code
         FROM group_messages m
@@ -133,6 +145,8 @@ class JdbcNotificationWhatsAppGroup(
         PendingMessage(
             messageId = messageId,
             groupId = rs.getObject("group_id", UUID::class.java),
+            authorId = rs.getObject("author_id", UUID::class.java),
+            requestId = rs.getObject("request_id", UUID::class.java),
             channel = rs.getString("channel"),
             gameId = rs.getObject("game_id", UUID::class.java),
             body = rs.getString("body"),
@@ -235,7 +249,7 @@ class JdbcNotificationWhatsAppGroup(
     private data class PendingMessage(
         val messageId: UUID, val groupId: UUID, val channel: String, val gameId: UUID?, val body: String, val code: String?,
         val binding: Binding?, val reminderOrigin: String?, val updatesMode: String, val eventKind: String? = null,
-        val intro: String? = null,
+        val intro: String? = null, val authorId: UUID?, val requestId: UUID?,
     )
     /** [buttons] vazio é mensagem de texto; não-vazio vira botões, nunca embutidos no texto. */
     private data class GroupContent(val text: String, val buttons: List<WhatsAppGroupButton>, val image: String? = null)

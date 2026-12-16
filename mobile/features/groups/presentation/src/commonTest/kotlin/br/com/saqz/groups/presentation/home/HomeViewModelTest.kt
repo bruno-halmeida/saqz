@@ -82,6 +82,44 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `only groups managed by the viewer with unrated members show the count`() = runTest {
+        val base = sampleHome()
+        val group = base.member.groups.single()
+        val groups = listOf(
+            group.copy(role = GroupRole.OWNER, unratedTeamMemberCount = 2),
+            group.copy(id = GroupId("g2"), role = GroupRole.ADMIN, unratedTeamMemberCount = 1),
+            group.copy(id = GroupId("g3"), role = GroupRole.ATHLETE, unratedTeamMemberCount = 3),
+            group.copy(id = GroupId("g4"), role = GroupRole.ADMIN, unratedTeamMemberCount = 0),
+        )
+        val home = base.copy(member = base.member.copy(groups = groups))
+        val vm = viewModel(homeGateway = SequenceHomeGateway(SaqzResult.Success(home)))
+
+        assertEquals(listOf(2, 1, null, 0), vm.state.value.member?.groups?.map { it.unratedTeamMemberCount })
+    }
+
+    @Test
+    fun `team draw opens the next game only for an eligible manager`() = runTest {
+        val base = sampleHome(nextGame = sampleNextGame(), role = GroupRole.ADMIN)
+        val group = base.member.groups.single().copy(unratedTeamMemberCount = 0)
+        val managedHome = base.copy(member = base.member.copy(groups = listOf(group)))
+        val managed = viewModel(homeGateway = SequenceHomeGateway(SaqzResult.Success(managedHome)))
+
+        managed.onIntent(HomeIntent.OpenTeamDraw("group-1", "game-1"))
+
+        assertEquals(HomeEffect.OpenTeamDraw("group-1", "game-1"), managed.effects.first())
+
+        val athleteHome = managedHome.copy(
+            member = managedHome.member.copy(
+                groups = listOf(group.copy(role = GroupRole.ATHLETE)),
+            ),
+        )
+        val athlete = viewModel(homeGateway = SequenceHomeGateway(SaqzResult.Success(athleteHome)))
+        athlete.onIntent(HomeIntent.OpenTeamDraw("group-1", "game-1"))
+
+        assertEquals(null, kotlinx.coroutines.withTimeoutOrNull(1) { athlete.effects.first() })
+    }
+
+    @Test
     fun `pending entry requests reach the member block with group id and name`() = runTest {
         val base = sampleHome()
         val home = base.copy(

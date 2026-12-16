@@ -46,6 +46,8 @@ data class GroupReadResponse(
     val hasPastGames: Boolean? = null,
     /** FIN-009, aditivo: o grupo recebe pelo app. O app esconde a chave Pix pessoal e mostra "Pagar". */
     val receivablesActive: Boolean = false,
+    /** SORT-001: só quem organiza um grupo de vôlei de quadra vê quantos membros ativos estão sem ficha. */
+    val unratedTeamMemberCount: Int? = null,
 )
 
 data class GroupProfileReadResponse(
@@ -158,6 +160,7 @@ fun GroupView.toResponse() = GroupReadResponse(
         advancePaymentRequired = gameConfig?.advancePaymentRequired ?: false,
     ),
     entryRequiresApproval = entryRequiresApproval,
+    unratedTeamMemberCount = unratedTeamMemberCount,
 )
 
 private fun GroupProfileReadModel.toResponse() = GroupProfileReadResponse(

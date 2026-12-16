@@ -50,6 +50,10 @@ internal object LifecycleAttendanceSharePort : NativeAttendanceSharePort {
         done(NativeAttendanceShareResult.Success)
     }
 
+    override fun shareJpeg(bytes: ByteArray, fileName: String, caption: String, done: (NativeAttendanceShareResult) -> Unit) {
+        done(NativeAttendanceShareResult.Success)
+    }
+
     override fun shareFile(fileName: String, mimeType: String, content: String, done: (NativeAttendanceShareResult) -> Unit) {
         done(NativeAttendanceShareResult.Success)
     }

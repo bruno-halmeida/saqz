@@ -9,6 +9,7 @@ import br.com.saqz.groups.domain.group.GroupComposition
 import br.com.saqz.groups.domain.teams.TeamCardMember
 import br.com.saqz.groups.domain.teams.TeamSkills
 import br.com.saqz.groups.domain.teams.TeamCardsGateway
+import br.com.saqz.groups.presentation.photo.memberPhoto
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -98,6 +99,7 @@ internal class SkillCardViewModel(
                 isLoading = false,
                 mode = target.mode,
                 name = member.displayName,
+                photo = memberPhoto(target.groupId, member.userId, member.photoTag),
                 level = member.level,
                 showGender = mixed,
                 gender = member.gender,

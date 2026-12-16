@@ -27,6 +27,7 @@ class FakeTeamsGateway(
     var teamsResult: SaqzResult<GameTeams, TeamsError> = SaqzResult.Success(setupOnly()),
     var changeResult: SaqzResult<GameTeams, TeamsError>? = null,
     var cardsResult: SaqzResult<TeamCards, TeamsError> = SaqzResult.Success(TeamCards(GroupComposition.MIXED, emptyList())),
+    var publishedImageResult: SaqzResult<ByteArray, TeamsError> = SaqzResult.Success(byteArrayOf(1, 2, 3)),
     var formResult: SaqzResult<TeamFeedbackForm, TeamsError>? = null,
     var feedbackResult: SaqzResult<TeamFeedbackOutcome, TeamsError> = SaqzResult.Success(TeamFeedbackOutcome(0, 0)),
 ) : TeamsGateway, TeamCardsGateway {
@@ -36,6 +37,7 @@ class FakeTeamsGateway(
     var lastMemberCard: Triple<String, TeamSkills?, AthleteGender?>? = null
     var lastGuestCard: Triple<String, TeamSkills?, AthleteGender?>? = null
     var lastAnswer: TeamFeedbackAnswer? = null
+    var lastPublishedImageRequest: Triple<String, String, Long>? = null
 
     override suspend fun cards(groupId: GroupId) = cardsResult.also { calls += "cards" }
 
@@ -52,6 +54,12 @@ class FakeTeamsGateway(
     }
 
     override suspend fun teams(groupId: GroupId, gameId: String) = teamsResult.also { calls += "teams" }
+
+    override suspend fun publishedImage(groupId: GroupId, gameId: String, drawId: String, version: Long) =
+        publishedImageResult.also {
+            calls += "published-image"
+            lastPublishedImageRequest = Triple(drawId, gameId, version)
+        }
 
     override suspend fun draw(groupId: GroupId, gameId: String, requestId: String, teamCount: Int, participants: List<PlayerKey>?): SaqzResult<GameTeams, TeamsError> {
         calls += "draw"

@@ -42,6 +42,7 @@ internal data class HomeGroupTransport(
     val memberCount: Int,
     val gamesPlayed: Int,
     val photoVersion: Long? = null,
+    val unratedTeamMemberCount: Int? = null,
 )
 
 @Serializable
@@ -332,6 +333,7 @@ private fun HomeGroupTransport.toDomain() = role.toGroupRole()?.let { roleDomain
         memberCount = memberCount,
         gamesPlayed = gamesPlayed,
         photoVersion = photoVersion,
+        unratedTeamMemberCount = unratedTeamMemberCount,
     )
 }
 

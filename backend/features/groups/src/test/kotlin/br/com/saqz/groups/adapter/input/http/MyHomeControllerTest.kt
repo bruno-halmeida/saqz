@@ -192,6 +192,16 @@ class MyHomeControllerTest {
     }
 
     @Test
+    fun `inicio entrega as pendencias de ficha somente ao organizador`() {
+        val groups = listOf(
+            HomeMemberGroup(group, "Quadra", GroupRole.ADMIN, 12, 3, unratedTeamMemberCount = 4),
+            HomeMemberGroup(otherGroup, "Outra quadra", GroupRole.ATHLETE, 10, 1, unratedTeamMemberCount = 2),
+        )
+        val home = controller(fixed = HomeReadModel(HomeMemberReadModel(null, null, groups), null)).home(identity)
+        assertEquals(listOf(4, null), home.member.groups.map { it.unratedTeamMemberCount })
+    }
+
+    @Test
     fun exposesThePendingEntryRequestsOfTheActor() {
         val controller = controller(
             fixed = HomeReadModel(

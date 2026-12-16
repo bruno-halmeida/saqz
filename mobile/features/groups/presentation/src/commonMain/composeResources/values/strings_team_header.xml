@@ -1,0 +1,18 @@
+<resources>
+    <string name="teams_feedback_rosters">Conferir os times</string>
+    <string name="teams_feedback_privacy">Sua resposta ajuda a equilibrar os próximos jogos. Só a organização vê as avaliações.</string>
+    <string name="teams_draw_equal_sizes">%1$d jogadores por time</string>
+    <string name="teams_setup_headline">Quem vai jogar?</string>
+    <string name="teams_setup_help">Confira quem veio e escolha a quantidade de times. Desmarque quem faltou. Quem ainda não tem ficha pode jogar e entra pela média do grupo.</string>
+    <string name="teams_result_title">Resultado do sorteio</string>
+    <string name="teams_result_headline">Times prontos!</string>
+    <string name="teams_result_published">Times divulgados!</string>
+    <string name="teams_result_private">Rascunho · Só a organização vê as notas</string>
+    <string name="teams_result_public">O grupo já pode ver os times. As notas são privadas.</string>
+    <string name="teams_result_strength">Força média</string>
+    <string name="teams_result_help">Compare a força média dos times e toque em dois atletas de times diferentes para trocá-los. Ao divulgar, o grupo recebe a escalação sem as notas.</string>
+    <string name="teams_result_shared_help">Os times já estão visíveis no jogo. Você pode compartilhar a imagem com os nomes dos atletas. Só a organização vê as notas.</string>
+    <string name="teams_feedback_help">Se um time levou vantagem, escolha “Não” e indique o mais forte. Se houver mais de dois times, indique também o mais fraco. Sua resposta ajuda a equilibrar os próximos sorteios.</string>
+    <string name="teams_feedback_saved_help">Sua resposta já foi registrada. Os ajustes valem para os próximos sorteios e as notas continuam visíveis só para a organização.</string>
+    <string name="teams_card_help">Avalie cada fundamento de 1 a 5. Use 3 como referência para a média do grupo. O Saqz usa essas notas para equilibrar os times. Só a organização pode vê-las.</string>
+</resources>

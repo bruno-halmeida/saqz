@@ -54,6 +54,7 @@ internal data class TeamCardMemberTransport(
     val adjustment: Double = 0.0,
     val ratedAt: String? = null,
     val ratedByName: String? = null,
+    val photoTag: String? = null,
 )
 
 @Serializable
@@ -259,12 +260,36 @@ class KtorTeamCardsGateway(network: AuthenticatedNetworkClient) : TeamCardsGatew
 }
 
 /** Sorteio de times (SORT-002 a SORT-005). Mudança nos times leva a versão do sorteio em `If-Match`. */
-class KtorTeamsGateway(network: AuthenticatedNetworkClient) : TeamsGateway {
+class KtorTeamsGateway(private val network: AuthenticatedNetworkClient) : TeamsGateway {
     private val http = TeamsHttp(network)
     private val json = http.json
 
     override suspend fun teams(groupId: GroupId, gameId: String): SaqzResult<GameTeams, TeamsError> =
         http.read(path(groupId, gameId), TeamsTransport.serializer()) { it.toDomain() }
+
+    override suspend fun publishedImage(
+        groupId: GroupId,
+        gameId: String,
+        drawId: String,
+        version: Long,
+    ): SaqzResult<ByteArray, TeamsError> = when (
+        val result = retryTransport(RetrySafety.Read) {
+            network.readBinary(
+                "${path(groupId, gameId)}/image",
+                NetworkRequest(query = mapOf("drawId" to drawId, "version" to version.toString())),
+            )
+        }
+    ) {
+        is NetworkResult.Failure -> SaqzResult.Failure(result.error.toDomain())
+        is NetworkResult.Success -> {
+            val image = result.value
+            if (image.contentType.substringBefore(';').trim().equals("image/jpeg", ignoreCase = true) && image.bytes.isNotEmpty()) {
+                SaqzResult.Success(image.bytes)
+            } else {
+                SaqzResult.Failure(TeamsError.Data(DataError.InvalidResponse))
+            }
+        }
+    }
 
     override suspend fun draw(
         groupId: GroupId,
@@ -379,6 +404,7 @@ private fun PlayerKey.toTransport() = PlayerRefTransport(memberId, guestSeq)
 
 private fun TeamCardMemberTransport.toDomain() = TeamCardMember(
     userId, displayName, gender.gender(), level.level(), position.position(), skills?.toDomain(), adjustment, ratedAt, ratedByName,
+    photoTag?.takeIf(String::isNotBlank),
 )
 
 private fun TeamCardsTransport.toDomain() = TeamCards(

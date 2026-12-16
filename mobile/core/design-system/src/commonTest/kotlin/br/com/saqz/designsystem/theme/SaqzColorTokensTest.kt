@@ -25,6 +25,7 @@ class SaqzColorTokensTest {
         "primaryPressed" to tokens.primaryPressed,
         "onPrimary" to tokens.onPrimary,
         "accent" to tokens.accent,
+        "femaleSymbol" to tokens.femaleSymbol,
         "textPrimary" to tokens.textPrimary,
         "textSecondary" to tokens.textSecondary,
         "textPlaceholder" to tokens.textPlaceholder,
@@ -79,6 +80,15 @@ class SaqzColorTokensTest {
         // O botão preenchido é o alvo mais comum do app: o rótulo tem de passar AA.
         assertAtLeast(4.5, contrast(tokens.onPrimary, tokens.primary))
         assertAtLeast(4.5, contrast(tokens.onPrimary, tokens.primaryPressed))
+    }
+
+    @Test
+    fun genderSymbolsContrastWithNormalAndSelectedRows() {
+        val selected = composite(tokens.primary, alpha = 0.08f, over = tokens.surface)
+        for (symbol in listOf(tokens.primary, tokens.femaleSymbol)) {
+            assertAtLeast(3.0, contrast(symbol, tokens.surface))
+            assertAtLeast(3.0, contrast(symbol, selected))
+        }
     }
 
     @Test

@@ -117,6 +117,7 @@ internal data class GroupDto(
     val hasPastGames: Boolean? = null,
     /** FIN-009 (G): aditivo; ausente no servidor antigo. */
     val receivablesActive: Boolean = false,
+    val unratedTeamMemberCount: Int? = null,
 )
 
 @Serializable
@@ -305,6 +306,7 @@ private fun GroupDto.toDomain(): Group? {
         entryRequiresApproval = entryRequiresApproval,
         hasPastGames = hasPastGames == true,
         receivablesActive = receivablesActive,
+        unratedTeamMemberCount = unratedTeamMemberCount,
     )
 }
 
