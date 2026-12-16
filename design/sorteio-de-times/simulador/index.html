@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador do sorteio de times</title>
+<meta name="claude:search" content="Simulador do sorteio de times equilibrados do Saqz para vôlei amador. Monta um grupo com fichas de seis fundamentos de 1 a 5, marca quem está presente, sorteia, troca jogadores, inclui quem chegou e responde o pós-jogo para ver o ajuste automático das forças. Página azul e branca, com times em cartões e conferência das regras.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@110,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Um mundo só (claro), nas cores do app: azul da marca, marinho no texto, lima só em detalhe pequeno. */
+  --blue: #0638DF;
+  --blue-dark: #052BB3;
+  --navy: #0E1738;
+  --muted: #667085;
+  --border: #D8DDE8;
+  --ice: #F4F8FB;
+  --canvas: #F5F5F7;
+  --white: #FFFFFF;
+  --lime: #C7F300;
+  --ok: #0E7A4B;
+  --ok-bg: #E7F6EE;
+  --warn: #8F5600;
+  --warn-bg: #FDF2E1;
+  --bad: #C9363B;
+  --bad-bg: #FBEAEA;
+  --display: "Anybody", "Arial Black", Inter, sans-serif;
+  --body: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  /* Layout: coluna única até 980px; cartões de atleta em grade; times lado a lado quando cabem. */
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--canvas); color: var(--navy); font: 15px/1.45 var(--body); -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.wrap { max-width: 980px; margin: 0 auto; padding: 0 16px; }
+
+.hero { position: relative; overflow: hidden; background: var(--blue); color: var(--white); padding: 28px 0 24px; }
+.hero svg.ball { position: absolute; right: -60px; top: -50px; opacity: .18; }
+.kicker { display: flex; align-items: center; gap: 9px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.82); }
+.kicker i { width: 16px; height: 16px; border-radius: 8px; background: rgba(199,243,0,.18); display: inline-flex; align-items: center; justify-content: center; }
+.kicker i::after { content: ""; width: 8px; height: 8px; border-radius: 4px; background: var(--lime); }
+.hero h1 { position: relative; margin: 10px 0 6px; font: 800 36px/1.05 var(--display); font-stretch: 110%; letter-spacing: -.03em; text-wrap: balance; }
+.hero p { position: relative; margin: 0; max-width: 62ch; color: rgba(255,255,255,.86); }
+.steps { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; position: relative; }
+.steps a { color: var(--white); text-decoration: none; font-weight: 600; font-size: 14px; padding: 7px 12px; border-radius: 999px; background: rgba(255,255,255,.14); }
+.steps a:hover { background: rgba(255,255,255,.24); }
+
+section.block { margin: 20px auto; background: var(--white); border-radius: 20px; padding: 20px 16px; box-shadow: 0 1px 2px rgba(14,23,56,.06); }
+section.block > h2 { margin: 0 0 4px; font: 800 24px/1.1 var(--display); font-stretch: 110%; letter-spacing: -.02em; }
+.lead { margin: 0 0 16px; color: var(--muted); max-width: 70ch; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.spacer { flex: 1; }
+.label { font-size: 13px; font-weight: 600; color: var(--muted); }
+
+.seg { display: inline-flex; background: var(--ice); border: 1px solid var(--border); border-radius: 999px; padding: 3px; gap: 2px; }
+.seg button { border: 0; background: transparent; padding: 7px 14px; border-radius: 999px; font-weight: 600; font-size: 14px; min-height: 36px; }
+.seg button[aria-pressed="true"] { background: var(--blue); color: var(--white); }
+.btn { border: 0; border-radius: 999px; padding: 10px 18px; font-weight: 600; min-height: 44px; }
+.btn.primary { background: var(--blue); color: var(--white); }
+.btn.primary:hover { background: var(--blue-dark); }
+.btn.secondary { background: var(--white); color: var(--blue); border: 1.5px solid var(--blue); }
+.btn.ghost { background: transparent; color: var(--blue); padding: 8px 10px; min-height: 36px; }
+.btn.danger { background: var(--white); color: var(--bad); border: 1.5px solid var(--bad); }
+.btn:disabled { opacity: .45; cursor: default; }
+.stepper { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 999px; padding: 3px; background: var(--white); }
+.stepper button { width: 38px; height: 38px; border-radius: 19px; border: 0; background: var(--ice); font-size: 20px; font-weight: 600; color: var(--blue); }
+.stepper output { min-width: 34px; text-align: center; font: 800 22px/1 var(--display); font-stretch: 110%; }
+
+.tag { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: var(--ice); color: var(--muted); white-space: nowrap; }
+.tag.warn { background: var(--warn-bg); color: var(--warn); }
+.tag.ok { background: var(--ok-bg); color: var(--ok); }
+.tag.blue { background: #E8EDFF; color: var(--blue); }
+.tag.lime { background: var(--navy); color: var(--lime); }
+
+/* Atletas */
+.athletes { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); margin-top: 14px; }
+.athlete { min-width: 0; border: 1px solid var(--border); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--white); }
+.athlete.absent { background: var(--canvas); }
+.athlete.absent .skills, .athlete.absent .meta { opacity: .55; }
+.athlete .top { display: flex; align-items: center; gap: 8px; }
+.athlete input.name { flex: 1; min-width: 0; border: 1px solid transparent; border-radius: 8px; padding: 4px 6px; font-weight: 600; font-size: 16px; background: transparent; }
+.athlete input.name:hover, .athlete input.name:focus { border-color: var(--border); background: var(--white); }
+.present { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.present input { width: 20px; height: 20px; accent-color: var(--blue); }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.meta select { border: 1px solid var(--border); border-radius: 999px; padding: 5px 10px; background: var(--white); font-size: 13px; font-weight: 600; }
+.mini-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+.mini-seg button { border: 0; background: var(--white); padding: 5px 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.mini-seg button[aria-pressed="true"] { background: var(--blue); color: var(--white); }
+.skills { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+.skill { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.skill span { font-size: 13px; color: var(--muted); }
+.dots { display: inline-flex; gap: 2px; }
+.dot { width: 22px; height: 22px; padding: 0; border: 0; background: transparent; display: inline-flex; align-items: center; justify-content: center; }
+.dot::before { content: ""; width: 14px; height: 14px; border-radius: 7px; border: 2px solid #B8C2D9; background: var(--white); }
+.dot.on::before { background: var(--blue); border-color: var(--blue); }
+.unrated .dot::before { border-style: dashed; }
+.athlete .foot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.note { font-size: 13px; color: var(--muted); }
+
+/* Sorteio */
+.teams { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin-top: 16px; }
+.team { min-width: 0; border-radius: 18px; overflow: hidden; border: 1px solid var(--border); background: var(--white); }
+.team header { background: var(--blue); color: var(--white); padding: 12px 14px; position: relative; overflow: hidden; }
+.team header h3 { margin: 0; font: 800 22px/1 var(--display); font-stretch: 110%; letter-spacing: -.02em; }
+.team header .force { display: flex; align-items: baseline; gap: 6px; margin-top: 6px; font-size: 13px; color: rgba(255,255,255,.82); }
+.team header .force b { font: 800 22px/1 var(--display); font-stretch: 110%; color: var(--lime); }
+.bars { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; padding: 10px 14px 4px; }
+.bar { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; color: var(--muted); }
+.bar .track { width: 100%; height: 34px; background: var(--ice); border-radius: 6px; position: relative; overflow: hidden; }
+.bar .fill { position: absolute; left: 0; right: 0; bottom: 0; background: #9DB0F5; }
+.bar b { font-size: 11px; color: var(--navy); font-variant-numeric: tabular-nums; }
+.players { list-style: none; margin: 0; padding: 6px 8px 10px; }
+.player { display: flex; align-items: center; gap: 8px; padding: 6px 6px; border-radius: 10px; }
+.player + .player { border-top: 1px solid var(--ice); }
+.player.selected { background: #E8EDFF; outline: 2px solid var(--blue); }
+.player.late { background: #F6FBE0; }
+.player .pick { flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; padding: 4px 2px; display: flex; flex-direction: column; }
+.player .pick strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player .pick small { color: var(--muted); font-size: 12px; }
+.player .val { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; color: var(--muted); }
+.player select { border: 1px solid var(--border); border-radius: 999px; padding: 3px 6px; font-size: 12px; background: var(--white); max-width: 88px; }
+.player .x { border: 0; background: transparent; color: var(--bad); font-size: 12px; font-weight: 600; padding: 4px; }
+.status { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; font-weight: 600; font-size: 14px; }
+.status.draft { background: var(--warn-bg); color: var(--warn); }
+.status.pub { background: var(--ok-bg); color: var(--ok); }
+.checks { margin-top: 16px; border: 1px solid var(--border); border-radius: 16px; padding: 12px 14px; }
+.checks h3 { margin: 0 0 8px; font-size: 15px; }
+.checks ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.checks li { font-size: 14px; }
+.checks li .res { font-weight: 600; }
+.checks li .res.ok { color: var(--ok); }
+.checks li .res.bad { color: var(--bad); }
+.checks li .res.na { color: var(--muted); font-weight: 500; }
+.flash { margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: #E8EDFF; color: var(--blue); font-weight: 600; }
+.empty { padding: 18px; border: 1.5px dashed var(--border); border-radius: 16px; color: var(--muted); text-align: center; margin-top: 14px; }
+
+/* Pós-jogo */
+.q { margin-top: 14px; }
+.q h3 { margin: 0 0 8px; font-size: 16px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1.5px solid var(--border); background: var(--white); border-radius: 999px; padding: 8px 14px; font-weight: 600; min-height: 40px; }
+.chip[aria-pressed="true"] { border-color: var(--blue); background: var(--blue); color: var(--white); }
+.outliers { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.outlier { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 12px; padding: 6px 8px; }
+.outlier span { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history { margin-top: 16px; display: grid; gap: 6px; }
+.history div { font-size: 14px; padding: 8px 12px; background: var(--ice); border-radius: 10px; }
+details.how { margin-top: 14px; border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px; }
+details.how summary { font-weight: 600; cursor: pointer; }
+details.how ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: 14px; }
+textarea { width: 100%; min-height: 120px; border: 1px solid var(--border); border-radius: 12px; padding: 10px; font: inherit; }
+.paste { margin-top: 12px; display: none; }
+.paste.open { display: block; }
+footer.small { color: var(--muted); font-size: 13px; padding: 8px 0 40px; }
+@media (max-width: 420px) {
+  .hero h1 { font-size: 30px; }
+  .skills { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .player, .chip, .btn { transition: background-color .15s ease, color .15s ease; }
+}
+</style>
+</head>
+<body>
+<header class="hero">
+  <svg class="ball" width="260" height="260" viewBox="0 0 1254 1254" fill="#FFFFFF" aria-hidden="true">
+    <path d="M 597,108 C 493,207 449,406 583,580 C 533,663 469,727 397,767 C 263,638 211,410 279,252 C 294,230 313,211 333,196 C 416,145 503,118 597,108 Z"></path>
+    <path d="M 649,108 C 854,108 1037,248 1113,441 C 940,284 741,222 548,265 C 567,196 603,144 649,108 Z"></path>
+    <path d="M 542,309 C 764,255 1001,350 1138,531 C 1161,607 1155,701 1125,772 C 1009,584 802,480 590,518 C 557,457 539,382 542,309 Z"></path>
+    <path d="M 634,552 C 733,535 842,561 928,610 C 861,854 601,1047 317,1048 C 259,1003 211,945 176,878 C 388,858 553,744 634,552 Z"></path>
+    <path d="M 962,632 C 1032,690 1083,757 1107,826 C 1009,1040 826,1146 627,1146 C 532,1146 443,1122 365,1078 C 674,1050 897,852 962,632 Z"></path>
+    <path d="M 277,245 C 111,400 52,642 157,844 C 228,834 296,815 360,784 C 232,649 206,445 277,245 Z"></path>
+  </svg>
+  <div class="wrap">
+    <div class="kicker"><i></i>Saqz · simulador</div>
+    <h1>Sorteio de times</h1>
+    <p>Monte o grupo, sorteie e responda o pós-jogo como se fosse no app. A lógica é a mesma do servidor. Nada daqui vai para o app; fica só neste navegador.</p>
+    <nav class="steps" aria-label="Etapas">
+      <a href="#grupo">1 · Grupo e fichas</a>
+      <a href="#sorteio">2 · Sorteio</a>
+      <a href="#pos-jogo">3 · Depois do jogo</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="block" id="grupo" aria-labelledby="grupo-titulo">
+    <h2 id="grupo-titulo">1. Grupo e fichas</h2>
+    <p class="lead">Cada atleta tem uma nota de 1 a 5 em seis fundamentos. 3 é a média do grupo: mexa só no que foge dela. Quem está sem ficha entra pela média do grupo.</p>
+    <div class="row">
+      <span class="label">Sistema</span>
+      <div class="seg" role="group" aria-label="Sistema de jogo">
+        <button type="button" data-act="system" data-v="6-0" id="sys-60">6-0</button>
+        <button type="button" data-act="system" data-v="5-1" id="sys-51">5-1</button>
+      </div>
+      <span class="label">Grupo</span>
+      <div class="seg" role="group" aria-label="Composição do grupo">
+        <button type="button" data-act="mixed" data-v="1" id="mix-1">Misto</button>
+        <button type="button" data-act="mixed" data-v="0" id="mix-0">Um gênero</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button type="button" class="btn secondary" data-act="add" data-guest="0">Adicionar atleta</button>
+      <button type="button" class="btn secondary" data-act="add" data-guest="1">Levar convidado</button>
+      <button type="button" class="btn ghost" data-act="toggle-paste">Colar nomes</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" data-act="example">Voltar ao grupo de exemplo</button>
+    </div>
+    <div class="paste" id="paste">
+      <label class="label" for="paste-text">Um nome por linha. Cada um entra com 3 em tudo (a média), como atleta do grupo.</label>
+      <textarea id="paste-text" placeholder="Ana Lima&#10;Bruno Prado&#10;..."></textarea>
+      <div class="row" style="margin-top:8px">
+        <button type="button" class="btn primary" data-act="paste-apply">Trocar o grupo por esses nomes</button>
+        <button type="button" class="btn ghost" data-act="toggle-paste">Cancelar</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px" id="group-summary"></div>
+    <div class="athletes" id="athletes"></div>
+  </section>
+
+  <section class="block" id="sorteio" aria-labelledby="sorteio-titulo">
+    <h2 id="sorteio-titulo">2. Sorteio</h2>
+    <p class="lead">Entram os marcados como presentes. A sugestão é um time a cada 6, com a sobra repartida. Toque em dois jogadores de times diferentes para trocar.</p>
+    <div class="row">
+      <span class="label">Times</span>
+      <div class="stepper">
+        <button type="button" data-act="teams" data-v="-1" aria-label="Menos um time">−</button>
+        <output id="teams-count">2</output>
+        <button type="button" data-act="teams" data-v="1" aria-label="Mais um time">+</button>
+      </div>
+      <span class="note" id="sizes-note"></span>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button type="button" class="btn primary" data-act="draw" id="draw-btn">Sortear times</button>
+      <button type="button" class="btn secondary" data-act="redraw" id="redraw-btn">Sortear de novo</button>
+      <span class="spacer"></span>
+      <span id="draw-status"></span>
+    </div>
+    <div id="draw-area"></div>
+  </section>
+
+  <section class="block" id="pos-jogo" aria-labelledby="pos-titulo">
+    <h2 id="pos-titulo">3. Depois do jogo</h2>
+    <p class="lead">No app, só o dono recebe esta pergunta, quando o jogo termina. A resposta ajusta as forças para os próximos sorteios.</p>
+    <div id="feedback-area"></div>
+    <div class="history" id="history"></div>
+  </section>
+
+  <section class="block" aria-labelledby="regras-titulo">
+    <h2 id="regras-titulo">Como o sorteio decide</h2>
+    <details class="how" open>
+      <summary>As regras, na ordem de importância</summary>
+      <ol>
+        <li><b>Nunca quebram:</b> times do mesmo tamanho (diferença máxima de 1).</li>
+        <li><b>Nunca quebram:</b> no 5-1, cada posição repartida entre os times, pela posição com que a pessoa entrou na lista.</li>
+        <li><b>Nunca quebram:</b> no grupo misto, mulheres repartidas por igual (diferença máxima de 1).</li>
+        <li>Força total parecida (média das seis notas, pesos iguais).</li>
+        <li>Os melhores levantadores separados, um em cada time.</li>
+        <li>Cada fundamento parecido entre os times.</li>
+        <li>No misto, o time com uma mulher a mais fica com mulheres mais fortes (viés leve).</li>
+        <li>Acaso entre as divisões quase iguais: sortear de novo traz outra divisão tão equilibrada quanto.</li>
+      </ol>
+    </details>
+    <details class="how">
+      <summary>O que o pós-jogo muda</summary>
+      <ol>
+        <li>"Jogou acima" ou "abaixo": todas as notas da pessoa sobem ou descem 1 ponto.</li>
+        <li>Times desequilibrados e ninguém apontado: o app sobe um pouco a força de todos do time mais forte e baixa a do mais fraco (0,1 por jogo com ficha, 0,3 sem ficha, no máximo 1 ponto).</li>
+        <li>Editar a ficha zera o ajuste do app daquela pessoa.</li>
+      </ol>
+    </details>
+  </section>
+  <footer class="small">Os dados ficam guardados só neste navegador. "Voltar ao grupo de exemplo" apaga o que você mudou.</footer>
+</main>
+
+<script src="sorteio.js"></script>
+<script>
+(function () {
+  'use strict';
+  var S = window.Sorteio;
+  var KEY = 'saqz-sorteio-simulador-v1';
+  var SKILL_LABELS = ['Ataque', 'Defesa', 'Bloqueio', 'Levantamento', 'Passe', 'Saque'];
+  var SKILL_SHORT = ['Ata', 'Def', 'Blo', 'Lev', 'Pas', 'Saq'];
+  var POSITION_LABELS = { LEVANTADOR: 'Levantador(a)', PONTA: 'Ponta', CENTRAL: 'Central', OPOSTO: 'Oposto(a)', LIBERO: 'Líbero' };
+  var nextId = 1;
+
+  function athlete(name, gender, position, skills, extra) {
+    var a = { id: 'a' + (nextId++), name: name, gender: gender, position: position, skills: skills, adjustment: 0, present: true, guest: false, ratedAt: 0 };
+    Object.keys(extra || {}).forEach(function (k) { a[k] = extra[k]; });
+    return a;
+  }
+
+  function exampleState() {
+    nextId = 1;
+    return {
+      system: '6-0',
+      mixed: true,
+      teams: null,
+      athletes: [
+        athlete('Ana Lima', 'F', 'LEVANTADOR', [2, 4, 2, 5, 4, 3]),
+        athlete('Bia Souza', 'F', 'PONTA', [4, 3, 2, 2, 4, 4]),
+        athlete('Carla Mendes', 'F', 'OPOSTO', [3, 2, 3, 2, 2, 3]),
+        athlete('Duda Alves', 'F', 'CENTRAL', [2, 2, 3, 1, 2, 2], { present: false }),
+        athlete('Gabi Torres', 'F', 'PONTA', [3, 5, 1, 2, 5, 3]),
+        athlete('Júlia Rocha', 'F', 'PONTA', [2, 3, 2, 3, 3, 2]),
+        athlete('Marina Costa', 'F', 'CENTRAL', null),
+        athlete('Bruno Prado', 'M', 'CENTRAL', [4, 2, 5, 2, 2, 3]),
+        athlete('Caio Lima', 'M', 'CENTRAL', [3, 2, 4, 1, 2, 2]),
+        athlete('Diego Ramos', 'M', 'OPOSTO', [5, 3, 4, 2, 3, 5]),
+        athlete('Felipe Nunes', 'M', 'PONTA', [4, 4, 3, 3, 4, 4]),
+        athlete('Igor Santos', 'M', 'CENTRAL', [3, 3, 4, 2, 3, 3]),
+        athlete('Lucas Prado', 'M', 'LEVANTADOR', [3, 3, 2, 5, 3, 3]),
+        athlete('Marcos Lima', 'M', 'PONTA', [3, 3, 3, 2, 3, 3]),
+        athlete('Pedro Henrique', 'M', 'LEVANTADOR', [2, 2, 2, 4, 2, 2]),
+        athlete('Rafa Dias', 'M', 'OPOSTO', [4, 2, 3, 1, 2, 4]),
+        athlete('Thiago Melo', 'M', 'PONTA', null),
+        athlete('Léo (convidado do Rafa)', 'M', 'CENTRAL', null, { guest: true }),
+        athlete('Nina (convidada da Bia)', 'F', 'PONTA', null, { guest: true })
+      ],
+      draw: null,
+      feedback: null,
+      history: [],
+      flash: null,
+      game: 1
+    };
+  }
+
+  var state = load();
+
+  function load() {
+    try {
+      var raw = window.localStorage.getItem(KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && parsed.athletes) {
+          parsed.athletes.forEach(function (a) { var n = parseInt(String(a.id).slice(1), 10); if (n >= nextId) nextId = n + 1; });
+          return parsed;
+        }
+      }
+    } catch (e) { /* sem armazenamento: segue com o exemplo */ }
+    return exampleState();
+  }
+
+  function save() {
+    try { window.localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignora */ }
+  }
+
+  function byId(id) { return state.athletes.filter(function (a) { return a.id === id; })[0]; }
+  function fmt(n, digits) { return n.toFixed(digits === undefined ? 2 : digits).replace('.', ','); }
+  function signed(n) { return (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n), 1); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function present() { return state.athletes.filter(function (a) { return a.present; }); }
+  function fiveOne() { return state.system === '5-1'; }
+  function suggestedTeams(n) { return Math.max(2, Math.floor(n / 6)); }
+  function teamCount() {
+    var n = state.draw ? state.draw.players.length : present().length;
+    var max = Math.max(2, Math.floor(n / 2));
+    var value = state.teams || suggestedTeams(n);
+    return Math.min(Math.max(2, value), max);
+  }
+  function sizesFor(n, teams) {
+    var out = [];
+    for (var t = 0; t < teams; t++) out.push(Math.floor(n / teams) + (t < n % teams ? 1 : 0));
+    return out;
+  }
+  function joinPt(list) {
+    if (list.length <= 1) return list.join('');
+    return list.slice(0, -1).join(', ') + ' e ' + list[list.length - 1];
+  }
+
+  /* ---------- 1. Grupo ---------- */
+  function renderGroup() {
+    document.getElementById('sys-60').setAttribute('aria-pressed', String(state.system === '6-0'));
+    document.getElementById('sys-51').setAttribute('aria-pressed', String(state.system === '5-1'));
+    document.getElementById('mix-1').setAttribute('aria-pressed', String(!!state.mixed));
+    document.getElementById('mix-0').setAttribute('aria-pressed', String(!state.mixed));
+    var here = present();
+    var unrated = here.filter(function (a) { return !a.skills; }).length;
+    var women = here.filter(function (a) { return a.gender === 'F'; }).length;
+    var summary = '<span class="tag blue">' + here.length + ' presentes</span>';
+    if (state.mixed) summary += '<span class="tag">' + women + ' mulheres</span>';
+    summary += unrated ? '<span class="tag warn">' + unrated + ' sem ficha</span>' : '<span class="tag ok">Todos com ficha</span>';
+    document.getElementById('group-summary').innerHTML = summary;
+
+    document.getElementById('athletes').innerHTML = state.athletes.map(function (a) {
+      var tags = [];
+      if (a.guest) tags.push('<span class="tag">Convidado</span>');
+      if (!a.skills) tags.push('<span class="tag warn">Sem ficha</span>');
+      if (a.adjustment) tags.push('<span class="tag lime" title="Ajuste do app depois dos jogos">Ajuste do app ' + signed(a.adjustment) + '</span>');
+      var gender = state.mixed ? '<div class="mini-seg" role="group" aria-label="Gênero de ' + esc(a.name) + '">' +
+        '<button type="button" data-act="gender" data-id="' + a.id + '" data-v="F" aria-pressed="' + (a.gender === 'F') + '">Feminino</button>' +
+        '<button type="button" data-act="gender" data-id="' + a.id + '" data-v="M" aria-pressed="' + (a.gender === 'M') + '">Masculino</button></div>' : '';
+      var position = fiveOne() ? '<select data-act="position" data-id="' + a.id + '" aria-label="Posição de ' + esc(a.name) + '">' +
+        Object.keys(POSITION_LABELS).map(function (p) { return '<option value="' + p + '"' + (a.position === p ? ' selected' : '') + '>' + POSITION_LABELS[p] + '</option>'; }).join('') +
+        '</select>' : '';
+      var skills = SKILL_LABELS.map(function (label, f) {
+        var value = a.skills ? a.skills[f] : 0;
+        var dots = '';
+        for (var v = 1; v <= 5; v++) {
+          dots += '<button type="button" class="dot' + (v <= value ? ' on' : '') + '" data-act="rate" data-id="' + a.id + '" data-f="' + f + '" data-v="' + v + '" aria-label="' + label + ' ' + v + '"></button>';
+        }
+        return '<div class="skill"><span>' + label + '</span><span class="dots">' + dots + '</span></div>';
+      }).join('');
+      return '<article class="athlete' + (a.present ? '' : ' absent') + (a.skills ? '' : ' unrated') + '">' +
+        '<div class="top"><label class="present"><input type="checkbox" data-act="present" data-id="' + a.id + '"' + (a.present ? ' checked' : '') + '> Presente</label>' +
+        '<input class="name" data-act="name" data-id="' + a.id + '" value="' + esc(a.name) + '" aria-label="Nome"></div>' +
+        '<div class="meta">' + gender + position + tags.join('') + '</div>' +
+        '<div class="skills">' + skills + '</div>' +
+        '<div class="foot">' + (a.skills
+          ? '<button type="button" class="btn ghost" data-act="clear" data-id="' + a.id + '">Deixar sem ficha</button>'
+          : '<span class="note">Toque numa bolinha para criar a ficha (as outras começam em 3).</span>') +
+        '<span class="spacer"></span><button type="button" class="btn ghost" data-act="remove" data-id="' + a.id + '" style="color:var(--bad)">Remover</button></div>' +
+        '</article>';
+    }).join('');
+  }
+
+  /* ---------- 2. Sorteio ---------- */
+  function drawOptions() { return { teams: state.draw ? state.draw.teams : teamCount(), fiveOne: fiveOne(), mixed: !!state.mixed }; }
+
+  function snapshot(list) {
+    var average = S.groupAverage(state.athletes.filter(function (a) { return !!a.skills; }));
+    return list.map(function (a) {
+      return {
+        id: a.id, name: a.name, gender: state.mixed ? a.gender : null, position: fiveOne() ? a.position : null,
+        skills: S.effectiveSkills(a, average), rated: !!a.skills, late: false
+      };
+    });
+  }
+
+  function runDraw(again) {
+    var here = present();
+    var teams = teamCount();
+    if (here.length < 4 || here.length < teams * 2) { state.flash = 'Marque pelo menos ' + Math.max(4, teams * 2) + ' presentes para sortear ' + teams + ' times.'; render(); return; }
+    var players = snapshot(here);
+    var key = here.map(function (a) { return a.id; }).join(',') + '|' + teams + '|' + state.system + '|' + state.mixed;
+    var avoid = again && state.draw && state.draw.key === key ? state.draw.avoid.concat([state.draw.signature]) : [];
+    var result = S.draw(players, { teams: teams, fiveOne: fiveOne(), mixed: !!state.mixed, avoid: avoid });
+    var published = state.draw && state.draw.status === 'PUBLISHED' ? state.draw.publishedTeams : null;
+    state.draw = {
+      key: key, teams: teams, players: players, teamOf: result.teamOf, signature: result.signature, avoid: avoid,
+      candidates: result.candidates, seed: result.seed, status: 'DRAFT', createdAt: Date.now(), changes: 0,
+      draws: (state.draw && state.draw.key === key ? state.draw.draws : 0) + 1,
+      publishedTeams: published
+    };
+    state.feedback = null;
+    state.selected = null;
+    state.flash = again ? 'Sorteado de novo entre ' + result.candidates + ' divisões quase iguais.' : null;
+    render();
+  }
+
+  function teamLists(draw) {
+    var teams = [];
+    for (var t = 0; t < draw.teams; t++) teams.push([]);
+    draw.teamOf.forEach(function (t, i) { teams[t].push(i); });
+    return teams;
+  }
+
+  function renderDraw() {
+    var here = present();
+    var teams = teamCount();
+    document.getElementById('teams-count').textContent = teams;
+    var n = state.draw ? state.draw.players.length : here.length;
+    var sizes = sizesFor(n, teams);
+    document.getElementById('sizes-note').textContent = n + ' jogadores: ' + joinPt(sizes.map(String)) + (teams === suggestedTeams(n) ? ' (sugestão)' : '');
+    document.getElementById('redraw-btn').disabled = !state.draw;
+    document.getElementById('draw-btn').textContent = state.draw ? 'Sortear com a lista atual' : 'Sortear times';
+    var status = document.getElementById('draw-status');
+    if (!state.draw) { status.innerHTML = ''; }
+    else if (state.draw.status === 'PUBLISHED') { status.innerHTML = '<span class="status pub">Divulgado para o grupo</span>'; }
+    else {
+      status.innerHTML = '<span class="status draft">Rascunho · só dono e admins veem</span> ' +
+        '<button type="button" class="btn primary" data-act="publish">Divulgar times</button>';
+    }
+    var area = document.getElementById('draw-area');
+    if (!state.draw) {
+      area.innerHTML = (state.flash ? '<div class="flash">' + esc(state.flash) + '</div>' : '') +
+        '<div class="empty">Marque quem está presente e toque em "Sortear times".</div>';
+      return;
+    }
+    var draw = state.draw;
+    var options = { teams: draw.teams, fiveOne: fiveOne(), mixed: !!state.mixed };
+    var e = S.evaluate(draw.players, draw.teamOf, options);
+    var lists = teamLists(draw);
+    var cards = lists.map(function (members, t) {
+      var team = e.teams[t];
+      var bars = team.skills.map(function (v, f) {
+        var h = Math.max(4, Math.min(100, (v - 1) / 4 * 100));
+        return '<div class="bar" title="' + SKILL_LABELS[f] + ' ' + fmt(v) + '"><div class="track"><div class="fill" style="height:' + h + '%"></div></div><b>' + fmt(v, 1) + '</b>' + SKILL_SHORT[f] + '</div>';
+      }).join('');
+      var rows = members.map(function (i) {
+        var p = draw.players[i];
+        var overall = p.skills.reduce(function (s, v) { return s + v; }, 0) / 6;
+        var sub = [];
+        if (p.position) sub.push(POSITION_LABELS[p.position]);
+        if (state.mixed && p.gender) sub.push(p.gender === 'F' ? 'Feminino' : 'Masculino');
+        if (!p.rated) sub.push('sem ficha (média)');
+        if (team.bestSetter === i) sub.push('levantador(a) do time');
+        var moves = '<select data-act="move" data-i="' + i + '" aria-label="Mover ' + esc(p.name) + '"><option value="">Mover…</option>' +
+          lists.map(function (_, u) { return u === t ? '' : '<option value="' + u + '">Time ' + (u + 1) + '</option>'; }).join('') + '</select>';
+        return '<li class="player' + (state.selected === i ? ' selected' : '') + (p.late ? ' late' : '') + '">' +
+          '<button type="button" class="pick" data-act="pick" data-i="' + i + '"><strong>' + esc(p.name) + '</strong><small>' + esc(sub.join(' · ')) + '</small></button>' +
+          '<span class="val" title="Força da pessoa">' + fmt(overall, 1) + '</span>' + moves +
+          '<button type="button" class="x" data-act="drop" data-i="' + i + '" aria-label="Tirar ' + esc(p.name) + ' dos times">Tirar</button></li>';
+      }).join('');
+      var women = state.mixed ? '<span>· ' + team.women + (team.women === 1 ? ' mulher' : ' mulheres') + '</span>' : '';
+      return '<article class="team"><header><h3>Time ' + (t + 1) + '</h3><div class="force">Força <b>' + fmt(team.overall) + '</b><span>· ' + team.size + ' jogadores</span>' + women + '</div></header>' +
+        '<div class="bars" aria-label="Média de cada fundamento">' + bars + '</div><ul class="players">' + rows + '</ul></article>';
+    }).join('');
+
+    var r = e.rules;
+    var overalls = e.teams.map(function (t) { return fmt(t.overall); });
+    var worstSkill = 0;
+    r.skills.ranges.forEach(function (v, f) { if (v > r.skills.ranges[worstSkill]) worstSkill = f; });
+    function res(ok, text) { return '<span class="res ' + (ok === null ? 'na' : ok ? 'ok' : 'bad') + '">' + text + '</span>'; }
+    var checks = [
+      'Tamanhos: ' + joinPt(e.teams.map(function (t) { return String(t.size); })) + ' ' + res(r.sizes.ok, r.sizes.ok ? '✓' : '✗ diferença maior que 1'),
+      fiveOne() ? 'Formação 5-1: ' + res(r.formation.ok, r.formation.ok ? '✓ cada posição repartida' : '✗ alguma posição ficou concentrada') : 'Formação 5-1: ' + res(null, 'não se aplica no 6-0'),
+      state.mixed ? 'Mulheres: ' + joinPt(e.teams.map(function (t) { return String(t.women); })) + ' ' + res(r.gender.ok, r.gender.ok ? '✓' : '✗') : 'Mulheres: ' + res(null, 'não se aplica'),
+      'Força: ' + joinPt(overalls) + ' ' + res(r.strength.range <= 0.15, '(diferença ' + fmt(r.strength.range) + ')'),
+      'Levantadores: ' + res(r.setters.ok, r.setters.ok ? '✓ os melhores em times diferentes' : '✗ dois dos melhores no mesmo time'),
+      'Fundamentos: maior diferença em ' + SKILL_LABELS[worstSkill] + ' ' + res(r.skills.ranges[worstSkill] <= 0.6, '(' + fmt(r.skills.ranges[worstSkill]) + ')'),
+      r.women.applies ? 'Time com uma mulher a mais: ' + (r.women.gap > 0 ? res(true, '✓ com mulheres mais fortes') : res(null, 'mulheres não mais fortes: viés leve, cedeu para as regras de cima')) : 'Time com uma mulher a mais: ' + res(null, 'não se aplica'),
+      'Acaso: escolhido entre ' + draw.candidates + ' divisões quase iguais' + (draw.draws > 1 ? ' · ' + draw.draws + 'º sorteio desta lista' : '') + (draw.changes ? ' · ' + draw.changes + ' mudança(s) à mão' : '')
+    ];
+    var outside = state.athletes.filter(function (a) { return !draw.players.some(function (p) { return p.id === a.id; }); });
+    var late = outside.length ? '<div class="row" style="margin-top:14px"><span class="label">Chegou alguém?</span>' +
+      '<select id="late-pick" aria-label="Quem chegou">' + outside.map(function (a) { return '<option value="' + a.id + '">' + esc(a.name) + '</option>'; }).join('') + '</select>' +
+      '<button type="button" class="btn secondary" data-act="late">Incluir nos times</button></div>' : '';
+    var share = '<div class="row" style="margin-top:14px"><button type="button" class="btn ghost" data-act="copy">Copiar os times (como na imagem do WhatsApp)</button><span class="note" id="copy-note"></span></div>';
+    area.innerHTML = (state.flash ? '<div class="flash">' + esc(state.flash) + '</div>' : '') +
+      '<div class="teams">' + cards + '</div>' + late + share +
+      '<div class="checks"><h3>Conferência das regras</h3><ol>' + checks.map(function (c) { return '<li>' + c + '</li>'; }).join('') + '</ol></div>';
+  }
+
+  function swap(i, j) {
+    var draw = state.draw;
+    var t = draw.teamOf[i];
+    draw.teamOf[i] = draw.teamOf[j];
+    draw.teamOf[j] = t;
+    draw.changes++;
+    state.flash = draw.players[i].name + ' e ' + draw.players[j].name + ' trocaram de time.';
+  }
+
+  /* ---------- 3. Depois do jogo ---------- */
+  function renderFeedback() {
+    var area = document.getElementById('feedback-area');
+    var draw = state.draw;
+    if (!draw || draw.status !== 'PUBLISHED') {
+      area.innerHTML = '<div class="empty">Divulgue os times no passo 2 para responder o pós-jogo.</div>';
+    } else {
+      var f = state.feedback || (state.feedback = { balanced: null, stronger: null, weaker: null, outliers: {} });
+      var teams = draw.teams;
+      var teamChips = function (field) {
+        var chips = '';
+        for (var t = 0; t < teams; t++) {
+          var disabled = field === 'weaker' ? f.stronger === t : field === 'stronger' ? f.weaker === t : false;
+          chips += '<button type="button" class="chip" data-act="fb-team" data-field="' + field + '" data-v="' + t + '" aria-pressed="' + (f[field] === t) + '"' + (disabled ? ' disabled' : '') + '>Time ' + (t + 1) + '</button>';
+        }
+        return chips;
+      };
+      var html = '<div class="q"><h3>Jogo ' + state.game + ': os times ficaram equilibrados?</h3><div class="chips">' +
+        '<button type="button" class="chip" data-act="fb-balanced" data-v="1" aria-pressed="' + (f.balanced === true) + '">Sim</button>' +
+        '<button type="button" class="chip" data-act="fb-balanced" data-v="0" aria-pressed="' + (f.balanced === false) + '">Não</button></div></div>';
+      if (f.balanced === false) {
+        html += '<div class="q"><h3>Qual time foi o mais forte?</h3><div class="chips">' + teamChips('stronger') + '</div></div>';
+        if (teams > 2) html += '<div class="q"><h3>E o mais fraco?</h3><div class="chips">' + teamChips('weaker') + '</div></div>';
+      }
+      if (f.balanced !== null) {
+        var rated = draw.players.map(function (p, i) { return { p: p, i: i }; }).filter(function (x) { return x.p.rated; });
+        html += '<div class="q"><h3>Alguém jogou acima ou abaixo do esperado?</h3><p class="note">Opcional. Apontar alguém troca as notas dessa pessoa e o app não ajusta o resto.</p><div class="outliers">' +
+          rated.map(function (x) {
+            var v = f.outliers[x.p.id] || 0;
+            return '<div class="outlier"><span>' + esc(x.p.name) + '</span>' +
+              '<button type="button" class="chip" data-act="fb-out" data-id="' + x.p.id + '" data-v="-1" aria-pressed="' + (v === -1) + '">Abaixo</button>' +
+              '<button type="button" class="chip" data-act="fb-out" data-id="' + x.p.id + '" data-v="1" aria-pressed="' + (v === 1) + '">Acima</button></div>';
+          }).join('') + '</div></div>';
+        var unknown = draw.players.filter(function (p) { return !p.rated; });
+        if (unknown.length) {
+          html += '<div class="q"><h3>Quem você não conhecia</h3><p class="note">' + esc(joinPt(unknown.map(function (p) { return p.name; }))) +
+            ' jogaram pela média do grupo. No app, dá para criar a ficha aqui; no simulador, crie no passo 1 antes de enviar.</p></div>';
+        }
+        var ready = f.balanced === true || (f.stronger !== null && f.weaker !== null);
+        html += '<div class="row" style="margin-top:14px"><button type="button" class="btn primary" data-act="fb-send"' + (ready ? '' : ' disabled') + '>Enviar resposta</button>' +
+          (ready ? '' : '<span class="note">' + (teams > 2 ? 'Aponte o time mais forte e o mais fraco.' : 'Aponte o time mais forte.') + '</span>') + '</div>';
+      }
+      area.innerHTML = html;
+    }
+    document.getElementById('history').innerHTML = state.history.map(function (h) { return '<div>' + esc(h) + '</div>'; }).join('');
+  }
+
+  function sendFeedback() {
+    var draw = state.draw;
+    var f = state.feedback;
+    var cards = state.athletes;
+    var index = {};
+    cards.forEach(function (a, k) { index[a.id] = k; });
+    var teams = teamLists(draw).map(function (members) { return members.map(function (i) { return index[draw.players[i].id]; }).filter(function (k) { return k !== undefined; }); });
+    var outliers = {};
+    Object.keys(f.outliers).forEach(function (id) { if (f.outliers[id] && index[id] !== undefined) outliers[index[id]] = f.outliers[id]; });
+    var skip = {};
+    cards.forEach(function (a, k) { if (a.ratedAt && a.ratedAt > draw.createdAt) skip[k] = true; });
+    var adjusted = S.applyFeedback(cards, teams, { balanced: f.balanced, stronger: f.stronger, weaker: f.weaker, outliers: outliers, skip: skip });
+    var moved = Object.keys(outliers).length;
+    var line = 'Jogo ' + state.game + ': ' + (f.balanced ? 'equilibrado' : 'desequilibrado, Time ' + (f.stronger + 1) + ' mais forte e Time ' + (f.weaker + 1) + ' mais fraco');
+    if (moved) line += '. ' + moved + ' pessoa(s) apontada(s): notas mudaram 1 ponto';
+    if (adjusted) line += '. O app ajustou a força de ' + adjusted + ' atletas';
+    if (!moved && !adjusted) line += '. Nada mudou nas fichas';
+    state.history.unshift(line + '.');
+    state.game++;
+    state.draw = null;
+    state.feedback = null;
+    state.flash = (adjusted ? 'Pronto. O app ajustou a força de ' + adjusted + ' atletas. ' : 'Resposta registrada. ') + 'Sorteie o próximo jogo para ver o efeito.';
+    render();
+    document.getElementById('sorteio').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  /* ---------- eventos ---------- */
+  document.addEventListener('click', function (event) {
+    var el = event.target.closest('[data-act]');
+    if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
+    var act = el.getAttribute('data-act');
+    var id = el.getAttribute('data-id');
+    var v = el.getAttribute('data-v');
+    var a = id ? byId(id) : null;
+    if (act !== 'pick' && act !== 'toggle-paste' && act !== 'copy') state.flash = null;
+    switch (act) {
+      case 'system': state.system = v; break;
+      case 'mixed': state.mixed = v === '1'; break;
+      case 'gender': a.gender = a.gender === v ? null : v; break;
+      case 'rate':
+        if (!a.skills) a.skills = [3, 3, 3, 3, 3, 3];
+        a.skills[+el.getAttribute('data-f')] = +v;
+        a.adjustment = 0; // editar a ficha zera o ajuste do app
+        a.ratedAt = Date.now();
+        break;
+      case 'clear': a.skills = null; a.adjustment = 0; break;
+      case 'remove': state.athletes = state.athletes.filter(function (x) { return x !== a; }); break;
+      case 'add':
+        var guest = el.getAttribute('data-guest') === '1';
+        state.athletes.push(athlete(guest ? 'Convidado ' + (state.athletes.filter(function (x) { return x.guest; }).length + 1) : 'Atleta ' + (state.athletes.length + 1), null, 'PONTA', guest ? null : [3, 3, 3, 3, 3, 3], { guest: guest }));
+        break;
+      case 'toggle-paste': document.getElementById('paste').classList.toggle('open'); return;
+      case 'paste-apply':
+        var names = document.getElementById('paste-text').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+        if (!names.length) return;
+        nextId = 1;
+        state.athletes = names.map(function (n) { return athlete(n, null, 'PONTA', [3, 3, 3, 3, 3, 3]); });
+        state.draw = null; state.feedback = null; state.flash = null;
+        document.getElementById('paste').classList.remove('open');
+        break;
+      case 'example': state = exampleState(); break;
+      case 'teams':
+        var n = state.draw ? state.draw.players.length : present().length;
+        state.teams = Math.min(Math.max(2, teamCount() + (+v)), Math.max(2, Math.floor(n / 2)));
+        if (state.draw && state.draw.teams !== state.teams) { state.flash = 'Mudou o número de times: toque em "Sortear com a lista atual".'; }
+        break;
+      case 'draw': runDraw(false); return;
+      case 'redraw': runDraw(true); return;
+      case 'publish': state.draw.status = 'PUBLISHED'; state.flash = 'Times divulgados. O grupo vê só os nomes de cada time.'; break;
+      case 'pick':
+        var i = +el.getAttribute('data-i');
+        if (state.selected === null || state.selected === undefined) state.selected = i;
+        else if (state.selected === i) state.selected = null;
+        else if (state.draw.teamOf[state.selected] === state.draw.teamOf[i]) state.selected = i;
+        else { swap(state.selected, i); state.selected = null; }
+        break;
+      case 'drop':
+        var k = +el.getAttribute('data-i');
+        var gone = state.draw.players[k].name;
+        state.draw.players.splice(k, 1);
+        state.draw.teamOf.splice(k, 1);
+        state.draw.changes++;
+        state.selected = null;
+        state.flash = gone + ' saiu dos times.';
+        break;
+      case 'late':
+        var pick = byId(document.getElementById('late-pick').value);
+        if (!pick) return;
+        var extra = snapshot([pick])[0];
+        extra.late = true;
+        var all = state.draw.players.concat([extra]);
+        var teamOf = state.draw.teamOf.concat([-1]);
+        var team = S.placeLate(all, teamOf, all.length - 1, { teams: state.draw.teams, fiveOne: fiveOne(), mixed: !!state.mixed });
+        teamOf[all.length - 1] = team;
+        state.draw.players = all;
+        state.draw.teamOf = teamOf;
+        state.draw.changes++;
+        pick.present = true;
+        state.flash = pick.name + ' entrou no Time ' + (team + 1) + '.';
+        break;
+      case 'copy':
+        var lines = [];
+        teamLists(state.draw).forEach(function (members, t) {
+          lines.push('Time ' + (t + 1));
+          members.forEach(function (idx) { lines.push(state.draw.players[idx].name); });
+          lines.push('');
+        });
+        var note = document.getElementById('copy-note');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(lines.join('\n').trim()).then(function () { note.textContent = 'Copiado.'; }, function () { note.textContent = 'Não deu para copiar neste navegador.'; });
+        } else { note.textContent = 'Não deu para copiar neste navegador.'; }
+        return;
+      case 'fb-balanced': state.feedback.balanced = v === '1'; if (state.feedback.balanced) { state.feedback.stronger = null; state.feedback.weaker = null; } break;
+      case 'fb-team':
+        var field = el.getAttribute('data-field');
+        state.feedback[field] = state.feedback[field] === +v ? null : +v;
+        // Com dois times, apontar o mais forte já diz qual foi o mais fraco.
+        if (state.draw.teams === 2) state.feedback.weaker = state.feedback.stronger === null ? null : 1 - state.feedback.stronger;
+        break;
+      case 'fb-out': state.feedback.outliers[id] = state.feedback.outliers[id] === +v ? 0 : +v; break;
+      case 'fb-send': sendFeedback(); return;
+      default: return;
+    }
+    render();
+  });
+
+  document.addEventListener('change', function (event) {
+    var el = event.target;
+    var act = el.getAttribute('data-act');
+    var a = el.getAttribute('data-id') ? byId(el.getAttribute('data-id')) : null;
+    if (act === 'present') { a.present = el.checked; }
+    else if (act === 'name') { a.name = el.value.trim() || a.name; }
+    else if (act === 'position') { a.position = el.value; }
+    else if (act === 'move') {
+      var i = +el.getAttribute('data-i');
+      if (el.value === '') return;
+      state.draw.teamOf[i] = +el.value;
+      state.draw.changes++;
+      state.flash = state.draw.players[i].name + ' foi para o Time ' + (+el.value + 1) + '.';
+    } else return;
+    render();
+  });
+
+  function render() {
+    renderGroup();
+    renderDraw();
+    renderFeedback();
+    save();
+  }
+
+  render();
+}());
+</script>
+</body>
+</html>
