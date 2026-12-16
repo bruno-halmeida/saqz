@@ -43,6 +43,8 @@
     <string name="teams_draw_rate">Avaliar</string>
     <string name="teams_draw_average_tag">pela média</string>
     <string name="teams_draw_guest_of">convidado(a) de %1$s</string>
+    <string name="teams_draw_guest_of_female">convidada de %1$s</string>
+    <string name="teams_draw_guest_of_male">convidado de %1$s</string>
     <string name="teams_draw_button">Sortear times</string>
     <string name="teams_draw_again">Sortear de novo</string>
     <string name="teams_draw_publish">Divulgar times</string>
@@ -54,7 +56,7 @@
     <string name="teams_draw_old_published">O grupo ainda vê os times divulgados antes. Divulgue para trocar.</string>
     <string name="teams_draw_team">Time %1$d</string>
     <string name="teams_draw_strength">Força %1$s</string>
-    <string name="teams_draw_setter">melhor levantamento</string>
+    <string name="teams_draw_setter">levanta melhor</string>
     <string name="teams_draw_late_tag">chegou depois</string>
     <string name="teams_draw_late">Incluir quem chegou</string>
     <string name="teams_draw_late_title">Quem chegou?</string>

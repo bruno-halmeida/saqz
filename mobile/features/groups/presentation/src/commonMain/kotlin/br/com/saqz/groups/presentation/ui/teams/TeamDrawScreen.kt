@@ -58,6 +58,7 @@ import br.com.saqz.groups.presentation.teams.TeamDrawState
 import br.com.saqz.groups.presentation.teams.TeamDrawViewModel
 import br.com.saqz.groups.presentation.ui.singularLabel
 import br.com.saqz.groups.resources.Res
+import br.com.saqz.groups.resources.teams_card_retry
 import br.com.saqz.groups.resources.teams_draw_again
 import br.com.saqz.groups.resources.teams_draw_and
 import br.com.saqz.groups.resources.teams_draw_average_tag
@@ -69,6 +70,8 @@ import br.com.saqz.groups.resources.teams_draw_conflict
 import br.com.saqz.groups.resources.teams_draw_draft_notice
 import br.com.saqz.groups.resources.teams_draw_failed
 import br.com.saqz.groups.resources.teams_draw_guest_of
+import br.com.saqz.groups.resources.teams_draw_guest_of_female
+import br.com.saqz.groups.resources.teams_draw_guest_of_male
 import br.com.saqz.groups.resources.teams_draw_here
 import br.com.saqz.groups.resources.teams_draw_here_hint
 import br.com.saqz.groups.resources.teams_draw_late
@@ -98,7 +101,6 @@ import br.com.saqz.groups.resources.teams_draw_teams
 import br.com.saqz.groups.resources.teams_draw_title
 import br.com.saqz.groups.resources.teams_draw_unrated_hint
 import br.com.saqz.groups.resources.teams_draw_unrated_title
-import br.com.saqz.groups.resources.teams_card_retry
 import br.com.saqz.groups.resources.teams_gender_female
 import br.com.saqz.groups.resources.teams_gender_male
 import org.jetbrains.compose.resources.stringResource
@@ -234,7 +236,6 @@ private fun TeamSetupContent(state: TeamDrawState, onIntent: (TeamDrawIntent) ->
                                 name = participant.displayName,
                                 meta = participantMeta(participant, state),
                                 divider = index > 0,
-                                modifier = Modifier.padding(horizontal = metrics.horizontalPadding),
                                 trailing = {
                                     SaqzTextLink(
                                         stringResource(Res.string.teams_draw_rate),
@@ -261,8 +262,7 @@ private fun TeamSetupContent(state: TeamDrawState, onIntent: (TeamDrawIntent) ->
                             divider = index > 0,
                             onClick = { onIntent(TeamDrawIntent.TogglePresent(participant.key)) },
                             nameColor = if (present) colors.textPrimary else colors.textPlaceholder,
-                            modifier = Modifier.padding(horizontal = metrics.horizontalPadding)
-                                .testTag(TeamDrawTags.present(participant.key)),
+                            modifier = Modifier.testTag(TeamDrawTags.present(participant.key)),
                             trailing = {
                                 SaqzIcon(
                                     if (present) SaqzIcons.Check else SaqzIcons.Plus,
@@ -386,8 +386,7 @@ private fun TeamCard(team: Team, state: TeamDrawState, onIntent: (TeamDrawIntent
             val selected = state.selected == player.key
             Box(
                 Modifier.fillMaxWidth()
-                    .background(if (selected) colors.primary.copy(alpha = SELECTED_ALPHA) else colors.surface, RoundedCornerShape(0))
-                    .padding(horizontal = metrics.horizontalPadding),
+                    .background(if (selected) colors.primary.copy(alpha = SELECTED_ALPHA) else colors.surface, RoundedCornerShape(0)),
             ) {
                 SaqzMemberRow(
                     name = player.displayName,
@@ -477,21 +476,36 @@ private fun BottomBar(content: @Composable () -> Unit) {
 
 @Composable
 private fun participantMeta(participant: DrawParticipant, state: TeamDrawState): String? = listOfNotNull(
-    participant.hostName?.let { stringResource(Res.string.teams_draw_guest_of, it) },
     participant.position?.takeIf { state.fiveOne }?.singularLabel(),
     participant.gender?.takeIf { state.mixed }?.let { genderLabel(it) },
     stringResource(Res.string.teams_draw_average_tag).takeIf { !participant.rated },
+    participant.hostName?.let { guestOf(it, participant.gender) },
 ).joinToString(" · ").ifEmpty { null }
 
 @Composable
 private fun playerMeta(player: TeamPlayer): String? = listOfNotNull(
-    player.hostName?.let { stringResource(Res.string.teams_draw_guest_of, it) },
     player.position?.singularLabel(),
     player.gender?.let { genderLabel(it) },
-    stringResource(Res.string.teams_draw_setter).takeIf { player.setter },
+    // No 5-1 a posição já diz quem levanta.
+    stringResource(Res.string.teams_draw_setter).takeIf { player.setter && player.position == null },
     stringResource(Res.string.teams_draw_average_tag).takeIf { player.rated == false },
     stringResource(Res.string.teams_draw_late_tag).takeIf { player.late },
+    player.hostName?.let { guestOf(it, player.gender) },
 ).joinToString(" · ").ifEmpty { null }
+
+/** "convidado de Bruno": com o primeiro nome de quem levou e no gênero de quem foi, a linha de apoio cabe numa linha só. */
+@Composable
+private fun guestOf(host: String, gender: AthleteGender?): String = stringResource(
+    when (gender) {
+        AthleteGender.FEMALE -> Res.string.teams_draw_guest_of_female
+        AthleteGender.MALE -> Res.string.teams_draw_guest_of_male
+        null -> Res.string.teams_draw_guest_of
+    },
+    host.firstName(),
+)
+
+/** "Bruno Prado" → "Bruno". */
+internal fun String.firstName(): String = trim().substringBefore(' ').ifBlank { trim() }
 
 @Composable
 private fun genderLabel(gender: AthleteGender): String =

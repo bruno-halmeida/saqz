@@ -168,6 +168,7 @@ private fun FeedbackForm(state: TeamFeedbackState, onIntent: (TeamFeedbackIntent
                 )
             }
             if (state.balanced == false) {
+                TeamRosters(state.teams)
                 TeamChoice(
                     title = stringResource(Res.string.teams_feedback_stronger),
                     teams = state.teams,
@@ -204,9 +205,8 @@ private fun FeedbackForm(state: TeamFeedbackState, onIntent: (TeamFeedbackIntent
                         state.unknownPlayers.forEachIndexed { index, player ->
                             SaqzMemberRow(
                                 name = player.displayName,
-                                meta = player.hostName?.let { stringResource(Res.string.teams_draw_guest_of, it) },
+                                meta = player.hostName?.let { stringResource(Res.string.teams_draw_guest_of, it.firstName()) },
                                 divider = index > 0,
-                                modifier = Modifier.padding(horizontal = metrics.horizontalPadding),
                                 trailing = {
                                     SaqzTextLink(
                                         stringResource(Res.string.teams_draw_rate),
@@ -251,11 +251,23 @@ private fun TeamChoice(title: String, teams: List<FeedbackTeam>, selected: Int?,
             onSelect = { onSelect(teams[it].number) },
             optionTags = teams.map { tag(it.number) },
         )
-        Text(
-            teams.joinToString("\n") { team -> "${team.number}: " + team.players.joinToString(", ") { it.displayName } },
-            style = SaqzTheme.typography.support,
-            color = SaqzTheme.colors.textSecondary,
-        )
+    }
+}
+
+/** Quem jogou em cada time, uma vez só, para o dono lembrar antes de apontar o mais forte e o mais fraco. */
+@Composable
+private fun TeamRosters(teams: List<FeedbackTeam>) {
+    SaqzCard {
+        teams.forEach { team ->
+            Column {
+                Text(
+                    stringResource(Res.string.teams_draw_team, team.number),
+                    style = SaqzTheme.typography.subtitle,
+                    color = SaqzTheme.colors.textPrimary,
+                )
+                SupportText(team.players.joinToString(", ") { it.displayName })
+            }
+        }
     }
 }
 
@@ -264,9 +276,8 @@ private fun OutlierRow(player: FeedbackPlayer, direction: OutlierDirection?, div
     val metrics = SaqzTheme.metrics
     SaqzMemberRow(
         name = player.displayName,
-        meta = player.hostName?.let { stringResource(Res.string.teams_draw_guest_of, it) },
+        meta = player.hostName?.let { stringResource(Res.string.teams_draw_guest_of, it.firstName()) },
         divider = divider,
-        modifier = Modifier.padding(horizontal = metrics.horizontalPadding),
         trailing = {
             Row(horizontalArrangement = Arrangement.spacedBy(metrics.subGrid)) {
                 SaqzChoiceChip(

@@ -3,19 +3,24 @@ package br.com.saqz.groups.presentation.ui.teams
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.saqz.designsystem.ObserveAsEvents
@@ -25,6 +30,7 @@ import br.com.saqz.designsystem.SaqzCard
 import br.com.saqz.designsystem.SaqzChipTone
 import br.com.saqz.designsystem.SaqzEmptyState
 import br.com.saqz.designsystem.SaqzRatingDots
+import br.com.saqz.designsystem.SaqzRatingDotsDefaults
 import br.com.saqz.designsystem.SaqzSegmented
 import br.com.saqz.designsystem.SaqzSpinner
 import br.com.saqz.designsystem.SaqzStatusChip
@@ -148,6 +154,49 @@ internal fun SkillCardScreen(
     }
 }
 
+/**
+ * Uma linha por fundamento, com o nome ao lado das bolinhas. Quando o nome mais longo ("Levantamento") não cabe ao lado
+ * delas (tela estreita ou fonte grande), todos os nomes vão para cima das bolinhas: nenhum quebra no meio da palavra.
+ */
+@Composable
+private fun SkillRatingRows(skills: TeamSkills?, enabled: Boolean, onRate: (TeamSkill, Int) -> Unit) {
+    val colors = SaqzTheme.colors
+    val metrics = SaqzTheme.metrics
+    val style = SaqzTheme.typography.body
+    val labels = TeamSkill.entries.map { stringResource(it.label) }
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val widest = remember(labels, style, density) { with(density) { labels.maxOf { measurer.measure(it, style).size.width }.toDp() } }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val inline = widest + metrics.subGrid + SaqzRatingDotsDefaults.width() <= maxWidth
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(metrics.blockGap)) {
+            TeamSkill.entries.forEachIndexed { index, skill ->
+                val dots: @Composable (Modifier) -> Unit = { dotsModifier ->
+                    SaqzRatingDots(
+                        value = skills?.of(skill),
+                        onSelect = { onRate(skill, it) },
+                        label = labels[index],
+                        modifier = dotsModifier,
+                        enabled = enabled,
+                        tagPrefix = SkillCardTags.skill(skill),
+                    )
+                }
+                if (inline) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(labels[index], style = style, color = colors.textPrimary, modifier = Modifier.weight(1f))
+                        dots(Modifier)
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(labels[index], style = style, color = colors.textPrimary)
+                        dots(Modifier.offset(x = -SaqzRatingDotsDefaults.Inset))
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun SkillCardContent(state: SkillCardState, onIntent: (SkillCardIntent) -> Unit, modifier: Modifier = Modifier) {
     val metrics = SaqzTheme.metrics
@@ -179,19 +228,7 @@ private fun SkillCardContent(state: SkillCardState, onIntent: (SkillCardIntent) 
             }
             Text(stringResource(Res.string.teams_card_hint), style = SaqzTheme.typography.body, color = colors.textSecondary)
             SaqzCard {
-                TeamSkill.entries.forEach { skill ->
-                    val label = stringResource(skill.label)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, style = SaqzTheme.typography.body, color = colors.textPrimary, modifier = Modifier.weight(1f))
-                        SaqzRatingDots(
-                            value = state.skills?.of(skill),
-                            onSelect = { onIntent(SkillCardIntent.Rate(skill, it)) },
-                            label = label,
-                            enabled = !state.saving,
-                            tagPrefix = SkillCardTags.skill(skill),
-                        )
-                    }
-                }
+                SkillRatingRows(state.skills, enabled = !state.saving) { skill, value -> onIntent(SkillCardIntent.Rate(skill, value)) }
                 if (state.skills == null) {
                     SupportText(stringResource(Res.string.teams_card_no_rating))
                 }
@@ -233,10 +270,10 @@ private fun SkillCardContent(state: SkillCardState, onIntent: (SkillCardIntent) 
             if (state.saveFailed) {
                 SupportText(stringResource(Res.string.teams_card_save_failed), colors.errorForeground)
             }
+            // Na última pessoa da sequência não há "próxima".
+            val hasNext = state.mode == SkillCardMode.Sequence && state.position < state.total
             SaqzButton(
-                label = stringResource(
-                    if (state.mode == SkillCardMode.Sequence) Res.string.teams_card_save_next else Res.string.teams_card_save,
-                ),
+                label = stringResource(if (hasNext) Res.string.teams_card_save_next else Res.string.teams_card_save),
                 onClick = { onIntent(SkillCardIntent.Save) },
                 fullWidth = true,
                 loading = state.saving,
