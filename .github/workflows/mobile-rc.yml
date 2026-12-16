@@ -13,6 +13,10 @@ on:
         description: "Versão X.Y.Z (vazio = última tag app-v*/rc-app-v* + 0.0.1)"
         required: false
         type: string
+      ios_rc:
+        description: "Para retomar apenas o iOS, informe a tag rc-app-vX.Y.Z da versão atual sem preencher versão"
+        required: false
+        type: string
       notes:
         description: "O que testar nesta RC (vai para o TestFlight, o Play interno e a tag)"
         required: true
@@ -39,7 +43,7 @@ jobs:
       version: ${{ steps.compute.outputs.version }}
       build: ${{ steps.compute.outputs.build }}
       tag: ${{ steps.compute.outputs.tag }}
-      sha: ${{ steps.push.outputs.sha }}
+      sha: ${{ steps.compute.outputs.existing_sha || steps.push.outputs.sha }}
     steps:
       - name: Obter o código e as tags
         uses: actions/checkout@v7
@@ -49,11 +53,29 @@ jobs:
         id: compute
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          IOS_RC: ${{ inputs.ios_rc }}
         run: |
           set -euo pipefail
           current=$(mobile/ci/version.sh show)
           current_version=${current#version=}; current_version=${current_version%% *}
           current_build=${current##*build=}
+          if [[ -n "$IOS_RC" ]]; then
+            [[ -z "$INPUT_VERSION" && "$IOS_RC" == "rc-app-v$current_version" ]] || {
+              echo "Para retomar o iOS, use rc-app-v$current_version e deixe a versão em branco." >&2
+              exit 1
+            }
+            sha=$(git rev-parse --verify "refs/tags/$IOS_RC^{commit}")
+            git merge-base --is-ancestor "$sha" HEAD
+            git diff --quiet "$sha" HEAD -- mobile/ || { echo "O app mudou desde essa RC. Gere uma nova versão." >&2; exit 1; }
+            {
+              echo "version=$current_version"
+              echo "build=$current_build"
+              echo "tag=$IOS_RC"
+              echo "existing_sha=$sha"
+            } >> "$GITHUB_OUTPUT"
+            echo "Retomar iOS de $IOS_RC (build $current_build) no commit $sha" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if [[ -n "$INPUT_VERSION" ]]; then
             [[ "$INPUT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Versão deve ser X.Y.Z (recebi '$INPUT_VERSION')." >&2; exit 1; }
             version="$INPUT_VERSION"
@@ -80,6 +102,7 @@ jobs:
           echo "RC **$version** (build **$build**), tag \`$tag\`, a partir de $current" >> "$GITHUB_STEP_SUMMARY"
       - name: Gravar no Gradle e no pbxproj, commitar e etiquetar
         id: push
+        if: inputs.ios_rc == ''
         env:
           VERSION: ${{ steps.compute.outputs.version }}
           BUILD: ${{ steps.compute.outputs.build }}
@@ -112,6 +135,7 @@ jobs:
 
   android:
     name: Android · gerar o AAB
+    if: inputs.ios_rc == ''
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -212,7 +236,7 @@ jobs:
     name: iOS · gerar o IPA
     needs: prepare
     runs-on: macos-26
-    timeout-minutes: 120
+    timeout-minutes: 180
     environment: mobile
     env:
       SAQZ_VERSION_NAME: ${{ needs.prepare.outputs.version }}
@@ -238,12 +262,20 @@ jobs:
           key: konan-${{ runner.os }}-${{ hashFiles('mobile/gradle/libs.versions.toml') }}
       - name: Ajustar o Gradle ao runner
         run: |
-          # O runner macOS tem 7 GB; o home do Gradle ganha do gradle.properties do projeto (8 GB e paralelo).
-          # Com 4 GB, paralelo e o daemon do Kotlin à parte, a RC 1.0.2 estourou o heap ao ligar o framework de
-          # release. 5 GB, sem paralelo e com o compilador no próprio daemon ligam em ~8 min (conferido em 14/10/2026).
+          # O otimizador do Kotlin/Native excedeu 5 GB ao ligar o framework da RC 1.0.17.
+          # Mantém o heap de 8 GB do projeto, com um só processo de compilação por vez.
           mkdir -p ~/.gradle
-          printf 'org.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=768m\norg.gradle.parallel=false\norg.gradle.workers.max=2\nkotlin.compiler.execution.strategy=in-process\n' >> ~/.gradle/gradle.properties
+          printf 'org.gradle.parallel=false\norg.gradle.workers.max=1\nkotlin.compiler.execution.strategy=in-process\n' >> ~/.gradle/gradle.properties
           xcodebuild -version
+          sysctl hw.memsize
+      - name: Compilar o framework de produção antes de iniciar o Xcode
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          # Libera a memória da compilação das bibliotecas antes de ligar o framework e a da ligação antes do archive.
+          # Configura apenas os projetos do iOS. O app Android exige o Firebase dele em tarefas de release.
+          ./gradlew --no-daemon --configure-on-demand :compose-app:compileKotlinIosArm64
+          ./gradlew --no-daemon --configure-on-demand :compose-app:linkReleaseFrameworkIosArm64
       - name: Materializar o Firebase de produção
         env:
           PLIST_B64: ${{ secrets.FIREBASE_GOOGLE_SERVICE_INFO_PLIST_B64 }}
