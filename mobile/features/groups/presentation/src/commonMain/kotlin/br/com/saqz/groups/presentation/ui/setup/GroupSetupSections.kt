@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import br.com.saqz.core.common.formatting.formatBrlPlain
 import br.com.saqz.core.common.formatting.parseBrlToCents
 import br.com.saqz.core.common.formatting.sanitizeBrlInput
+import br.com.saqz.designsystem.saqzDashEffect
 import br.com.saqz.groups.resources.group_setup_error_game_fee
 import br.com.saqz.groups.resources.group_setup_game_fee_hint
 import br.com.saqz.groups.resources.group_setup_game_fee_label
@@ -41,7 +42,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -285,7 +285,7 @@ internal fun GroupSlotsErrorStrip(modifier: Modifier = Modifier) {
                     cornerRadius = CornerRadius(metrics.cardRadius.toPx()),
                     style = Stroke(
                         width = metrics.subGrid.toPx() / HairlineDivisor,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash.toPx(), dash.toPx())),
+                        pathEffect = saqzDashEffect(dash.toPx(), dash.toPx()),
                     ),
                 )
             }

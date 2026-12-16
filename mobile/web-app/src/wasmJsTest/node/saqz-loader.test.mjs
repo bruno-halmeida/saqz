@@ -146,6 +146,37 @@ test("o diagnóstico requer o link explícito e não inclui a mensagem nem a pil
   assert.equal(normal.calls.length, 0);
 });
 
+test("erro do Skia depois da abertura oferece modo leve, sem recarregar em loop nem perder o destino", () => {
+  const win = fakeWindow({ search: "?grupo=teste" });
+  const { doc } = fakeDocument();
+  const host = doc.getElementById("saqz-loading");
+  const events = {};
+  win.addEventListener = (name, fn) => { events[name] = fn; };
+  doc.addEventListener = () => {};
+  let appended = 0;
+  doc.body = { appendChild: () => { appended++; } };
+  host.style = {};
+  host.setAttribute = () => {};
+  const query = host.querySelector;
+  const button = { addEventListener: (_, fn) => { events.click = fn; } };
+  doc.querySelector = () => button;
+  host.querySelector = (s) => query(s) || (s.endsWith("button") ? button : {});
+  win.location.href = "https://saqz.app/gestao/?grupo=teste";
+  let target;
+  win.location.replace = (url) => { target = url; };
+  loader.start(win, doc);
+  host.isConnected = false;
+  events.error({ error: new Error("outro erro") });
+  assert.equal(appended, 0);
+  events.error({ error: new Error("Can't wrap nullptr") });
+  events.unhandledrejection({ reason: new Error("Can't wrap nullptr") });
+  assert.equal(appended, 1);
+  assert.equal(target, undefined);
+  assert.equal(button.textContent, "Abrir em modo leve");
+  events.click();
+  assert.equal(target, win.location.href + "&compat=1");
+});
+
 test("conta os bytes do .wasm, entrega o corpo intacto e lembra o tamanho", async () => {
   const body = new Uint8Array(1000).fill(7);
   const win = fakeWindow({ wasmBody: body });

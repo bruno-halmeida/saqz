@@ -22,7 +22,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -34,6 +33,7 @@ import br.com.saqz.designsystem.SaqzChipTone
 import br.com.saqz.designsystem.SaqzIcon
 import br.com.saqz.designsystem.SaqzIcons
 import br.com.saqz.designsystem.SaqzStatusChip
+import br.com.saqz.designsystem.saqzDashEffect
 import br.com.saqz.designsystem.saqzTapTarget
 import br.com.saqz.designsystem.theme.SaqzTheme
 import br.com.saqz.groups.presentation.details.CourtSpotUi
@@ -120,7 +120,7 @@ private fun HalfCourt(court: GroupCourtUi) {
                 val y = size.height / 2
                 drawLine(
                     line, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
+                    pathEffect = saqzDashEffect(4.dp.toPx(), 4.dp.toPx()),
                 )
             }
             .padding(top = NetHeight + SaqzTheme.metrics.grid, bottom = SaqzTheme.metrics.grid)
@@ -204,7 +204,7 @@ private fun DashedCircle(color: Color, modifier: Modifier = Modifier) {
             drawCircle(
                 color,
                 radius = (size.minDimension - stroke) / 2,
-                style = Stroke(width = stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))),
+                style = Stroke(width = stroke, pathEffect = saqzDashEffect(3.dp.toPx(), 2.dp.toPx())),
             )
         },
     )

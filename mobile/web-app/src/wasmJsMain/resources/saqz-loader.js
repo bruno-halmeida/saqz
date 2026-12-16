@@ -250,6 +250,15 @@
     })).join("-");
   }
 
+  // O ComposeViewport cria o canvas dentro do shadow DOM de um filho do body.
+  function composeCanvas(doc) {
+    for (var child of doc.body.children) {
+      var canvas = child.shadowRoot && child.shadowRoot.querySelector("canvas");
+      if (canvas) return canvas;
+    }
+    return doc.querySelector("canvas");
+  }
+
   function diagnose(win, doc) {
     if (queryParam(win.location.search, "diagnostico") !== "1") return;
     var remaining = 12;
@@ -270,7 +279,7 @@
     doc.addEventListener("webglcontextcreationerror", function () { report("gpu-init"); }, true);
     doc.addEventListener("webglcontextrestored", function () { report("gpu-restored"); }, true);
     function check() {
-      var canvas = doc.querySelector("canvas");
+      var canvas = composeCanvas(doc);
       if (!canvas) return report(doc.getElementById("saqz-loading") ? "loading" : "missing");
       var rect = canvas.getBoundingClientRect();
       if (!canvas.width || !canvas.height || !rect.width || !rect.height) return report("zero");
@@ -283,7 +292,50 @@
     win.setTimeout(check, 15000);
   }
 
+  // O Compose remove a abertura antes de desenhar o primeiro quadro. Se o Skia
+  // falhar nessa transição, ainda precisamos de uma saída que não dependa do canvas.
+  function prepareRecovery(win, doc) {
+    if (!win.addEventListener || !doc.addEventListener) return null;
+    var light = queryParam(win.location.search, "compat") === "1";
+    if (light) {
+      // Menos pixels no canvas sem alterar o tamanho em CSS ou as áreas de toque.
+      try { Object.defineProperty(win, "devicePixelRatio", { configurable: true, value: 1 }); } catch (_) {}
+    }
+    var host = doc.getElementById("saqz-loading");
+    var shown = false;
+    function recover() {
+      if (!host || shown) return;
+      shown = true;
+      var button = host.querySelector(".sq-reload button");
+      var message = host.querySelector(".sq-reload p");
+      host.querySelector(".sq-bar").hidden = true;
+      host.querySelector(".sq-reload").hidden = false;
+      message.textContent = "Não conseguimos exibir a tela do Saqz.";
+      button.textContent = light ? "Tentar novamente" : "Abrir em modo leve";
+      host.style.zIndex = "2147483647";
+      host.style.background = "#f5f5f7";
+      host.setAttribute("role", "alert");
+      if (!host.isConnected) doc.body.appendChild(host);
+    }
+    function failure(event) {
+      var error = event.error || event.reason;
+      if (error && /wrap nullptr|after the pad character/i.test(String(error.message || error))) recover();
+    }
+    win.addEventListener("error", failure);
+    win.addEventListener("unhandledrejection", failure);
+    doc.addEventListener("webglcontextlost", function (event) {
+      if (event.target === composeCanvas(doc)) recover();
+    }, true);
+    return function retry() {
+      if (!shown || light) return win.location.reload();
+      var next = new URL(win.location.href);
+      next.searchParams.set("compat", "1");
+      win.location.replace(next.href);
+    };
+  }
+
   function start(win, doc) {
+    var retry = prepareRecovery(win, doc);
     diagnose(win, doc);
     versionTables(win, doc.currentScript);
     var ui = mount(doc);
@@ -291,7 +343,7 @@
     ui.setProgress(0);
     var button = typeof doc.querySelector === "function" ? doc.querySelector("#saqz-loading .sq-reload button") : null;
     if (button && typeof button.addEventListener === "function") {
-      button.addEventListener("click", function () { win.location.reload(); });
+      button.addEventListener("click", retry || function () { win.location.reload(); });
     }
     if (typeof win.setTimeout === "function") win.setTimeout(ui.showReload, RELOAD_AFTER_MS);
     trackWasm(win, ui.setProgress);

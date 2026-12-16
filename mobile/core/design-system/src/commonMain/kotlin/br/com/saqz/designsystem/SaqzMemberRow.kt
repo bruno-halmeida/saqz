@@ -20,7 +20,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -300,7 +299,7 @@ fun SaqzDashedCircle(
                 radius = this.size.minDimension / 2 - stroke / 2,
                 style = Stroke(
                     width = stroke,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(DashLength.toPx(), DashLength.toPx())),
+                    pathEffect = saqzDashEffect(DashLength.toPx(), DashLength.toPx()),
                 ),
             )
         },
