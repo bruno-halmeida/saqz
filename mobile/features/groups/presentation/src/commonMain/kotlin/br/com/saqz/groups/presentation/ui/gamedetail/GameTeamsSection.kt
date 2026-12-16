@@ -25,6 +25,7 @@ import br.com.saqz.groups.presentation.gamedetail.GameTeamsStatus
 import br.com.saqz.groups.resources.Res
 import br.com.saqz.groups.resources.teams_draw_team
 import br.com.saqz.groups.resources.teams_game_draft
+import br.com.saqz.groups.resources.teams_game_draft_over_published
 import br.com.saqz.groups.resources.teams_game_draw_action
 import br.com.saqz.groups.resources.teams_game_draw_hint
 import br.com.saqz.groups.resources.teams_game_edit_action
@@ -92,7 +93,12 @@ internal fun GameTeamsSection(state: GameDetailState, onIntent: (GameDetailInten
                 }
             }
             showDraft -> SaqzCard(tone = SaqzCardTone.Soft) {
-                Text(stringResource(Res.string.teams_game_draft), style = SaqzTheme.typography.body, color = colors.textPrimary)
+                val draft = if (teams.groupSeesPublished) Res.string.teams_game_draft_over_published else Res.string.teams_game_draft
+                Text(
+                    stringResource(draft),
+                    style = SaqzTheme.typography.body,
+                    color = colors.textPrimary,
+                )
                 SaqzButton(
                     stringResource(Res.string.teams_game_view_action),
                     { onIntent(GameDetailIntent.OpenTeamDraw) },

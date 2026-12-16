@@ -476,6 +476,7 @@ class GameDetailViewModel(
                         teams = teams,
                         canDraw = value.canManage && value.setup?.open == true,
                         feedbackPending = value.feedbackPending,
+                        groupSeesPublished = status == GameTeamsStatus.Draft && value.groupSeesPublished,
                     ),
                 )
             }

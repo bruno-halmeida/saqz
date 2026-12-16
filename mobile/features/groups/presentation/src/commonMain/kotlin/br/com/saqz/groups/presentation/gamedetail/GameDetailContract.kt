@@ -173,6 +173,8 @@ data class GameTeamsUi(
     val canDraw: Boolean,
     /** Só o dono: o jogo terminou com times divulgados e espera "Os times ficaram equilibrados?". */
     val feedbackPending: Boolean,
+    /** Rascunho de um novo sorteio enquanto o grupo ainda vê os times divulgados antes. */
+    val groupSeesPublished: Boolean = false,
 )
 
 /** PRES-016 · "Faltou" no jogo encerrado (só gestor). */
