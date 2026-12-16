@@ -126,6 +126,26 @@ test("tabelas de texto acompanham a versão do loader, mesmo com cache da public
   }
 });
 
+test("o diagnóstico requer o link explícito e não inclui a mensagem nem a pilha bruta", async () => {
+  const win = fakeWindow({ search: "?diagnostico=1" });
+  const { doc } = fakeDocument();
+  const events = {};
+  doc.addEventListener = win.addEventListener = (name, fn) => { events[name] = fn; };
+  loader.start(win, doc);
+  events.error({ error: {
+    message: "TypeError: contato@example.test",
+    stack: "https://example.test/convite?token=1234 wasm-function[123] wasm-function[456]",
+  } });
+  events.unhandledrejection({ reason: "nome livre" });
+  assert.deepEqual(win.calls.map((c) => c.url), [
+    "./_diagnostico/start", "./_diagnostico/error-type-123-456", "./_diagnostico/rejection-other",
+  ]);
+  assert.ok(win.calls.every((c) => c.init.credentials === "omit" && c.init.referrerPolicy === "no-referrer"));
+  const normal = fakeWindow({ search: "?diagnostico=0" });
+  loader.start(normal, doc);
+  assert.equal(normal.calls.length, 0);
+});
+
 test("conta os bytes do .wasm, entrega o corpo intacto e lembra o tamanho", async () => {
   const body = new Uint8Array(1000).fill(7);
   const win = fakeWindow({ wasmBody: body });

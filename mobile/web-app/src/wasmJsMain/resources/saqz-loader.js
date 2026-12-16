@@ -229,7 +229,62 @@
     });
   }
 
+  // Nunca transmitir mensagem, URL, conteúdo do canvas ou stack com dados livres.
+  function failureCode(error) {
+    var message = String(error && error.message || error);
+    var codes = [
+      [/call stack|recursion|StackOverflow/i, "stack"],
+      [/out of memory|allocation failed/i, "memory"],
+      [/pad character|base64|illegal symbol/i, "table"],
+      [/wrap nullptr/i, "skia"],
+      [/wasm|unreachable|out of bounds/i, "wasm"],
+      [/WebGL|context lost/i, "gpu"],
+      [/IllegalArgument|Illegal argument/i, "argument"],
+      [/IllegalState/i, "state"],
+      [/TypeError|undefined|null is not/i, "type"],
+    ];
+    var match = codes.find(function (pair) { return pair[0].test(message); });
+    var frames = String(error && error.stack || "").match(/wasm-function\[\d{1,7}\]/g) || [];
+    return [match ? match[1] : "other"].concat(frames.slice(0, 8).map(function (frame) {
+      return frame.replace(/\D/g, "");
+    })).join("-");
+  }
+
+  function diagnose(win, doc) {
+    if (queryParam(win.location.search, "diagnostico") !== "1") return;
+    var remaining = 12;
+    var failures = new Set();
+    function report(code) {
+      if (code.startsWith("error-") || code.startsWith("rejection-")) {
+        if (failures.has(code)) return;
+        failures.add(code);
+      }
+      if (remaining-- <= 0) return;
+      win.fetch("./_diagnostico/" + code, {
+        credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", keepalive: true,
+      }).catch(function () {});
+    }
+    win.addEventListener("error", function (e) { report("error-" + failureCode(e.error || e.message)); });
+    win.addEventListener("unhandledrejection", function (e) { report("rejection-" + failureCode(e.reason)); });
+    doc.addEventListener("webglcontextlost", function () { report("gpu-lost"); }, true);
+    doc.addEventListener("webglcontextcreationerror", function () { report("gpu-init"); }, true);
+    doc.addEventListener("webglcontextrestored", function () { report("gpu-restored"); }, true);
+    function check() {
+      var canvas = doc.querySelector("canvas");
+      if (!canvas) return report(doc.getElementById("saqz-loading") ? "loading" : "missing");
+      var rect = canvas.getBoundingClientRect();
+      if (!canvas.width || !canvas.height || !rect.width || !rect.height) return report("zero");
+      if (rect.bottom <= 0 || rect.top >= win.innerHeight) return report("outside");
+      report(doc.visibilityState === "visible" ? "visible" : "hidden");
+    }
+    report("start");
+    win.setTimeout(check, 3000);
+    win.setTimeout(check, 8000);
+    win.setTimeout(check, 15000);
+  }
+
   function start(win, doc) {
+    diagnose(win, doc);
     versionTables(win, doc.currentScript);
     var ui = mount(doc);
     if (!ui) return;
@@ -244,6 +299,7 @@
   }
 
   var api = {
+    failureCode: failureCode,
     linkContext: linkContext,
     inviteLine: inviteLine,
     attendanceLine: attendanceLine,
