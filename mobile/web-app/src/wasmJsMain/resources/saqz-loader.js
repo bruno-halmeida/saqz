@@ -250,9 +250,9 @@
     })).join("-");
   }
 
-  // O ComposeViewport cria o canvas dentro do shadow DOM de um filho do body.
+  // O ComposeViewport pode aninhar o host do shadow DOM em outro contêiner.
   function composeCanvas(doc) {
-    for (var child of doc.body.children) {
+    for (var child of doc.querySelectorAll("body div")) {
       var canvas = child.shadowRoot && child.shadowRoot.querySelector("canvas");
       if (canvas) return canvas;
     }
