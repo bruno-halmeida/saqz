@@ -101,7 +101,15 @@ private external fun jsCopyText(text: String, done: (String) -> Unit)
   save();
 }""",
 )
-private external fun jsShareFile(base64: String, fileName: String, mimeType: String, text: String, download: Boolean, fallbackOnShareFailure: Boolean, done: (String) -> Unit)
+private external fun jsShareFile(
+    base64: String,
+    fileName: String,
+    mimeType: String,
+    text: String,
+    download: Boolean,
+    fallbackOnShareFailure: Boolean,
+    done: (String) -> Unit,
+)
 
 private fun outcomeOf(code: String) = when (code) {
     "ok" -> BrowserOutcome.DONE
