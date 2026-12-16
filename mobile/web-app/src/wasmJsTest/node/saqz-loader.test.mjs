@@ -311,3 +311,49 @@ test("depois de 20 s na tela de carregamento aparece o Recarregar, que recarrega
   click();
   assert.equal(reloaded, true);
 });
+
+const webkitRendering = require("../../../webpack/webkit-rendering.cjs");
+
+test("o agendamento de quadros usa uma função intermediária e mantém instante e cancelamento", () => {
+  const source = "(_this, p0) => _this.requestAnimationFrame(p0)";
+  const binding = webkitRendering.call({ resourcePath: "saqz-web.import-object.mjs" }, source);
+  const schedule = runInNewContext(binding);
+  const values = [];
+  const wasm = (time) => values.push(time);
+  let frame;
+  const handle = schedule({ requestAnimationFrame: (cb) => { frame = cb; return 13; } }, wasm);
+  assert.equal(handle, 13);
+  assert.notEqual(frame, wasm);
+  assert.deepEqual(values, []);
+  frame(123.75);
+  assert.deepEqual(values, [123.75]);
+});
+
+test("as chamadas do Skiko preservam valores fracionários e continuam intermediadas", () => {
+  const source = 'export let move = (...a) => (move = loadedWasm._["move"])(...a)';
+  const render = webkitRendering.call({ resourcePath: "skiko.mjs" }, source);
+  assert.match(render, /finally/);
+  const native = (x, y) => x + y;
+  const call = runInNewContext(render.replace("export ", "") + "; move", { loadedWasm: { _: { move: native } } });
+  assert.equal(call(0.125, 3.25), 3.375);
+  assert.equal(call(10.5, -3.75), 6.75);
+  assert.throws(() => webkitRendering.call({ resourcePath: "skiko.mjs" }, "unrecognized"), /Skiko/);
+});
+
+test("o diagnóstico diferencia canvas visível de desenho e restaura as funções gráficas", () => {
+  class GL {
+    drawArrays() { return this; }
+    drawElements() {}
+  }
+  const original = GL.prototype.drawArrays;
+  const win = fakeWindow({ search: "?diagnostico=1" });
+  const { doc } = fakeDocument();
+  doc.addEventListener = win.addEventListener = () => {};
+  win.WebGL2RenderingContext = GL;
+  loader.start(win, doc);
+  const gl = new GL();
+  assert.equal(gl.drawArrays(), gl);
+  gl.drawElements();
+  assert.equal(GL.prototype.drawArrays, original);
+  assert.deepEqual(win.calls.map(c => c.url), ["./_diagnostico/start", "./_diagnostico/draw"]);
+});

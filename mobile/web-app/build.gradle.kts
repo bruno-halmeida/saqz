@@ -87,3 +87,8 @@ kotlin {
 tasks.matching { it.name == "wasmJsProductionExecutableCompileSync" }.configureEach {
     mustRunAfter("wasmJsBrowserDevelopmentWebpack")
 }
+
+// O loader é uma dependência local da configuração, fora do código gerado.
+tasks.withType<org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpack>().configureEach {
+    inputs.file(layout.projectDirectory.file("webpack/webkit-rendering.cjs"))
+}

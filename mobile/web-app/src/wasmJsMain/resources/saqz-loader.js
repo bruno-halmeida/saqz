@@ -259,6 +259,32 @@
     return doc.querySelector("canvas");
   }
 
+  // No WebKit 27.2 o canvas pode estar visível sem receber geometria. No
+  // diagnóstico sinalizamos apenas a primeira operação, sem ler a imagem.
+  function observeDrawing(win, report) {
+    var proto = win.WebGL2RenderingContext && win.WebGL2RenderingContext.prototype;
+    if (!proto) return;
+    var restore = [];
+    function stop() {
+      restore.splice(0).forEach(function (reset) { reset(); });
+    }
+    ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced", "drawRangeElements"].forEach(function (name) {
+      var original = proto[name];
+      if (typeof original !== "function") return;
+      function firstDraw() {
+        var result = original.apply(this, arguments);
+        stop();
+        report("draw");
+        return result;
+      }
+      try {
+        proto[name] = firstDraw;
+        restore.push(function () { if (proto[name] === firstDraw) proto[name] = original; });
+      } catch (_) { /* O navegador pode bloquear a instrumentação. */ }
+    });
+    win.setTimeout(stop, 15000);
+  }
+
   function diagnose(win, doc) {
     if (queryParam(win.location.search, "diagnostico") !== "1") return;
     var remaining = 12;
@@ -287,6 +313,7 @@
       report(doc.visibilityState === "visible" ? "visible" : "hidden");
     }
     report("start");
+    observeDrawing(win, report);
     win.setTimeout(check, 3000);
     win.setTimeout(check, 8000);
     win.setTimeout(check, 15000);
