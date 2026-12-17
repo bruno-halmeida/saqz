@@ -115,6 +115,17 @@ class MemberPhotoEndpointIntegrationTest {
         assertEquals(0, revalidated.body().size)
     }
 
+    @Test fun `a small avatar keeps its bytes but not the full photo validator`() {
+        val path = "/api/groups/$group/members/$owner/photo?preview=avatar"
+        val response = bytes(path, member, ifNoneMatch = "\"${hex(ownerPhoto)}\"")
+        assertEquals(200, response.statusCode())
+        assertContentEquals(ownerPhoto, response.body())
+        val tag = response.headers().firstValue("ETag").get()
+        assertEquals(304, bytes(path, member, tag).statusCode())
+        assertEquals(403, bytes(path, stranger, tag).statusCode())
+        assertEquals(401, bytes(path, null, tag).statusCode())
+    }
+
     @Test fun `outsiders are forbidden and missing or foreign targets are not found`() {
         assertEquals(401, bytes("/api/groups/$group/members/$owner/photo", actor = null).statusCode())
         assertEquals(403, bytes("/api/groups/$group/members/$owner/photo", stranger).statusCode())
@@ -136,6 +147,7 @@ class MemberPhotoEndpointIntegrationTest {
         jdbc.sql("INSERT INTO user_blocks (blocker_id, blocked_id) VALUES (:blocker, :blocked)").param("blocker", owner).param("blocked", member).update()
 
         assertEquals(404, bytes("/api/groups/$group/members/$member/photo", owner).statusCode())
+        assertEquals(404, bytes("/api/groups/$group/members/$member/photo?preview=avatar", owner).statusCode())
         assertTrue(roster(owner).getValue(member.toString()).isNull)
         assertEquals(200, bytes("/api/groups/$group/members/$owner/photo", member).statusCode())
         assertEquals(hex(ownerPhoto), roster(member).getValue(owner.toString()).stringValue())

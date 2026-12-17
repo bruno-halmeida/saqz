@@ -22,9 +22,18 @@ import java.util.UUID
 import javax.sql.DataSource
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.dao.PessimisticLockingFailureException
+import org.springframework.jdbc.datasource.DataSourceTransactionManager
+import org.springframework.transaction.TransactionDefinition
+import org.springframework.transaction.support.TransactionTemplate
 
 class JdbcGameOccurrenceRepository(dataSource: DataSource) : GameCommandRepository, GameQueryRepository {
     private val jdbc = JdbcClient.create(dataSource)
+
+    // A restrição de horários pode recusar o INSERT mesmo após a consulta de conflito.
+    // O savepoint mantém a transação de CreateGame utilizável para consultar o jogo vencedor.
+    private val insert = TransactionTemplate(DataSourceTransactionManager(dataSource)).apply {
+        propagationBehavior = TransactionDefinition.PROPAGATION_NESTED
+    }
 
     override fun creationContext(actor: UUID, groupId: UUID): GameCreationContext? = jdbc.sql(CREATION_CONTEXT)
         .param("actor", actor)
@@ -97,7 +106,7 @@ class JdbcGameOccurrenceRepository(dataSource: DataSource) : GameCommandReposito
 
     private fun createOnce(game: Game): GameWriteResult {
         val inserted = try {
-            bind(jdbc.sql(INSERT_GAME), game).update()
+            checkNotNull(insert.execute { bind(jdbc.sql(INSERT_GAME), game).update() })
         } catch (failure: DataIntegrityViolationException) {
             if (!failure.isGameScheduleConflict()) throw failure
             return runCatching { recurringConflict(game.groupId, game.snapshot.startsAt, game.snapshot.durationMinutes, excludingGameId = null) }
@@ -242,6 +251,8 @@ class JdbcGameOccurrenceRepository(dataSource: DataSource) : GameCommandReposito
                 :status, :detachedFromSeries, now(), now()
             FROM access_groups
             WHERE id = :groupId AND deleted_at IS NULL
+            -- Ordena inserções do mesmo grupo antes de disputar a restrição de horário.
+            FOR NO KEY UPDATE
             ON CONFLICT (id) DO NOTHING
         """
 

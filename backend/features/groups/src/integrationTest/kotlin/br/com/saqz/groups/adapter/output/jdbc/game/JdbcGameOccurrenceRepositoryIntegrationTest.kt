@@ -1,5 +1,6 @@
 package br.com.saqz.groups.adapter.output.jdbc.game
 
+import br.com.saqz.groups.adapter.output.jdbc.transaction.JdbcTransactionRunner
 import br.com.saqz.groups.application.create.TransactionRunner
 import br.com.saqz.groups.application.game.CreateGame
 import br.com.saqz.groups.application.game.GameAttendanceCountSource
@@ -255,6 +256,14 @@ class JdbcGameOccurrenceRepositoryIntegrationTest {
     }
 
     @Test fun `concurrent inserts at one start return one schedule conflict`() {
+        sameTimeConflict(transaction())
+    }
+
+    @Test fun `concurrent game inserts inside the command transaction leave a readable schedule conflict`() {
+        sameTimeConflict(JdbcTransactionRunner(dataSource))
+    }
+
+    private fun sameTimeConflict(runner: TransactionRunner) {
         val fixture = fixture()
         val snapshot = assertIs<GameDraftValidation.Valid>(
             GameDraftValidator.validate(
@@ -273,8 +282,14 @@ class JdbcGameOccurrenceRepositoryIntegrationTest {
         try {
             val results = games.map { game ->
                 executor.submit<GameWriteResult> {
-                    barrier.await()
-                    fixture.repository.create(game)
+                    runner.inTransaction {
+                        barrier.await(5, TimeUnit.SECONDS)
+                        val result = fixture.repository.create(game)
+                        if (result is GameWriteResult.ScheduleConflict) {
+                            assertEquals(result.gameId, fixture.repository.find(fixture.group, result.gameId)?.id)
+                        }
+                        result
+                    }
                 }
             }.map { it.get(10, TimeUnit.SECONDS) }
 

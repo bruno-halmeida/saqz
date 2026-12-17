@@ -5,13 +5,13 @@ import br.com.saqz.groups.application.photo.ReadMemberPhotoResult
 import br.com.saqz.sharedkernel.RequestIdentity
 import java.util.UUID
 import org.springframework.http.HttpHeaders
-import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestHeader
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 class MemberPhotoNotFoundException : RuntimeException()
@@ -28,6 +28,7 @@ class MemberPhotoController(
         @PathVariable("groupId") groupId: String,
         @PathVariable("userId") userId: String,
         @RequestHeader(HttpHeaders.IF_NONE_MATCH, required = false) ifNoneMatch: String?,
+        @RequestParam("preview", required = false) preview: String? = null,
     ): ResponseEntity<ByteArray> {
         val actor = actorResolver.resolve(identity)
         val group = parseUuid(groupId) ?: throw GroupNotFoundException()
@@ -38,15 +39,7 @@ class MemberPhotoController(
             ReadMemberPhotoResult.NotFound -> throw MemberPhotoNotFoundException()
         }
         // Mesmo validador forte do `/api/session/photo`: o digest do conteúdo.
-        val etag = "\"${photo.digest}\""
-        val builder = ResponseEntity.status(if (ifNoneMatch == etag) HttpStatus.NOT_MODIFIED else HttpStatus.OK)
-            .header(HttpHeaders.CACHE_CONTROL, "private, no-cache")
-            .header(HttpHeaders.ETAG, etag)
-        return if (ifNoneMatch == etag) {
-            builder.build()
-        } else {
-            builder.contentType(MediaType.IMAGE_JPEG).contentLength(photo.byteSize).body(photo.bytes)
-        }
+        return photoResponse(photo.bytes, MediaType.IMAGE_JPEG, photo.digest, ifNoneMatch, preview)
     }
 
     private fun parseUuid(raw: String): UUID? = runCatching { UUID.fromString(raw) }.getOrNull()

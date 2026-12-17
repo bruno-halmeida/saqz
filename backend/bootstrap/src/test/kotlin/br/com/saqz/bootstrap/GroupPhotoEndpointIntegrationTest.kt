@@ -161,6 +161,36 @@ class GroupPhotoEndpointIntegrationTest {
         assertContentEquals(validPng, response.body())
     }
 
+    @Test fun `previews are bounded and private without altering the original or sharing validators`() {
+        val photo = BufferedImage(960, 480, BufferedImage.TYPE_INT_RGB)
+        val pixels = java.util.Random(27)
+        for (y in 0 until photo.height) for (x in 0 until photo.width) photo.setRGB(x, y, pixels.nextInt())
+        val source = ByteArrayOutputStream().use { output ->
+            assertTrue(ImageIO.write(photo, "png", output))
+            output.toByteArray()
+        }
+        assertEquals(204, put(source).statusCode())
+        val tags = mutableSetOf("\"photo-1\"")
+        for ((preview, limit) in listOf("cover" to 32_000, "avatar" to 3_000)) {
+            val response = get(ifNoneMatch = "\"photo-1\"", preview = preview)
+            assertEquals(200, response.statusCode())
+            assertTrue(response.body().size in 1..limit)
+            assertEquals(response.body().size.toString(), header(response, "Content-Length"))
+            assertEquals("image/jpeg", header(response, "Content-Type"))
+            assertEquals("private, no-cache", header(response, "Cache-Control"))
+            val image = ImageIO.read(response.body().inputStream())
+            assertTrue(image.width <= if (preview == "cover") 768 else 96)
+            assertTrue(kotlin.math.abs(image.width - 2 * image.height) <= 1)
+            val tag = header(response, "ETag")
+            assertTrue(tags.add(tag))
+            assertEquals(304, get(tag, preview).statusCode())
+            assertContentEquals(source, get(tag).body())
+        }
+        assertContentEquals(source, get(preview = "unknown").body())
+        read.snapshot = snapshot(null, 8)
+        assertProblem(get(tags.last(), "avatar"), 404, "GROUP_NOT_FOUND")
+    }
+
     @Test fun `athlete can read private photo as current member`() {
         assertEquals(204, put(validPng).statusCode())
         read.snapshot = snapshot(GroupRole.ATHLETE, 8)
@@ -245,8 +275,8 @@ class GroupPhotoEndpointIntegrationTest {
         return send(builder)
     }
 
-    private fun get(ifNoneMatch: String? = null): HttpResponse<ByteArray> {
-        val builder = request("GET").GET()
+    private fun get(ifNoneMatch: String? = null, preview: String? = null): HttpResponse<ByteArray> {
+        val builder = request("GET", preview?.let { "?preview=$it" }.orEmpty()).GET()
         if (ifNoneMatch != null) builder.header("If-None-Match", ifNoneMatch)
         return send(builder)
     }
@@ -257,8 +287,8 @@ class GroupPhotoEndpointIntegrationTest {
         return send(builder)
     }
 
-    private fun request(method: String): HttpRequest.Builder = HttpRequest.newBuilder(
-        URI("http://127.0.0.1:$port/api/groups/$groupId/photo"),
+    private fun request(method: String, query: String = ""): HttpRequest.Builder = HttpRequest.newBuilder(
+        URI("http://127.0.0.1:$port/api/groups/$groupId/photo$query"),
     ).header("Authorization", "Bearer photo-token").method(method, HttpRequest.BodyPublishers.noBody())
 
     private fun send(builder: HttpRequest.Builder): HttpResponse<ByteArray> =

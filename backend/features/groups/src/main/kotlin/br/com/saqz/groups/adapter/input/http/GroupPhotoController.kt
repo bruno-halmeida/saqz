@@ -8,7 +8,6 @@ import br.com.saqz.groups.application.photo.UploadGroupPhotoResult
 import br.com.saqz.sharedkernel.RequestIdentity
 import java.util.UUID
 import org.springframework.http.HttpHeaders
-import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
@@ -17,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestHeader
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RequestPart
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.multipart.MultipartFile
@@ -59,21 +59,17 @@ class GroupPhotoController(
         @AuthenticationPrincipal identity: RequestIdentity,
         @PathVariable("groupId") groupId: String,
         @RequestHeader(HttpHeaders.IF_NONE_MATCH, required = false) ifNoneMatch: String?,
+        @RequestParam("preview", required = false) preview: String? = null,
     ): ResponseEntity<ByteArray> {
         val actor = actorResolver.resolve(identity)
         return when (val result = service.read(actor, parseGroupId(groupId))) {
-            is ReadGroupPhotoResult.Success -> {
-                val etag = "\"photo-${result.photo.version}\""
-                val builder = ResponseEntity.status(
-                    if (ifNoneMatch == etag) HttpStatus.NOT_MODIFIED else HttpStatus.OK,
-                )
-                    .header(HttpHeaders.CACHE_CONTROL, "private, no-cache")
-                    .header(HttpHeaders.ETAG, etag)
-                if (ifNoneMatch == etag) builder.build() else builder
-                    .contentType(MediaType.parseMediaType(result.photo.mediaType.value))
-                    .contentLength(result.photo.byteSize)
-                    .body(result.photo.bytes)
-            }
+            is ReadGroupPhotoResult.Success -> photoResponse(
+                original = result.photo.bytes,
+                contentType = MediaType.parseMediaType(result.photo.mediaType.value),
+                version = "photo-${result.photo.version}",
+                ifNoneMatch = ifNoneMatch,
+                preview = preview,
+            )
             ReadGroupPhotoResult.GroupNotFound -> throw GroupNotFoundException()
         }
     }
